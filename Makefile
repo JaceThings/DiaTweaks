@@ -218,7 +218,7 @@ CHAT_MODEL := src/dylib/Patches/DiaChatModel
 AGENT_TRANSPORT := $(addprefix src/dylib/Patches/AgentTransport/,AgentRelay.m AgentSocket.m AgentFilters.m AgentFrames.m AgentWriter.m)
 CHAT_MODEL_OBJS := $(call OBJSAN,$(CHAT_MODEL)/DiaChatModel.m $(CHAT_MODEL)/Fallback.m $(CHAT_MODEL)/AgentRequest.m $(AGENT_TRANSPORT)) $(S_HOOK)
 
-build/dia-chat-model: tests/dia-chat-model.m $(CHAT_MODEL_OBJS) $(wildcard src/dylib/StdPatch/*.h src/dylib/Patches/AgentTransport/*.h) | build
+build/dia-chat-model: tests/dia-chat-model.m $(CHAT_MODEL)/Providers.h $(CHAT_MODEL_OBJS) $(wildcard src/dylib/StdPatch/*.h src/dylib/Patches/AgentTransport/*.h) | build
 	clang $(CFLAGS) $(SANITIZE) -Isrc/dylib -framework AppKit -framework QuartzCore -o $@ tests/dia-chat-model.m $(CHAT_MODEL_OBJS)
 
 check-dia-chat-model: build/dia-chat-model
@@ -661,6 +661,7 @@ check: build/diapatch build/diapatch-tests build/group-tabs build/mouse-back-for
 	build/combinatorial-stability
 	build/combinatorial-stability --dia-1-60
 	build/combinatorial-stability --dia-1-58
+	tests/providers
 	scripts/build-tweaks --check
 	scripts/check-patches
 
