@@ -2,6 +2,9 @@
 
 extern DPPatch DPPeek, DPPeekPinnedLinks;
 
+// Extra layer around a card so its shadow isn't cut off while the card is warped.
+static const CGFloat DPPeekShadowRoom = 48;
+
 typedef NS_ENUM(NSInteger, DPPeekExit) { DPPeekClose, DPPeekTab, DPPeekSplit };
 typedef NS_ENUM(NSInteger, DPPeekStep) { DPPeekBack, DPPeekForward, DPPeekReload };
 
@@ -89,6 +92,22 @@ NSString *DPPeekPinnedLinksProblem(void);
 void DPPeekLayoutHints(NSView *controls, CGFloat availableRight);
 CATransform3D DPPeekScaled(NSView *view, CGFloat scale);
 CASpringAnimation *DPPeekSpring(NSString *keyPath, CFTimeInterval response, CGFloat dampingRatio);
+CASpringAnimation *DPPeekDim(BOOL dimming, CFTimeInterval response);
+extern const CAFrameRateRange DPPeekFrameRate;
+
+// One card warped between its resting rect and a link, all in the same coordinate space; area is what the pull is measured against.
+typedef struct {
+    NSRect card, outer, link, area;
+    CFTimeInterval response;
+    CGFloat radius, linkRadius, shadow;
+    BOOL genie, opening, flipped, fadesShadow;
+    BOOL skipMesh, hasAwayFrom;
+    CGFloat awayFrom[3];  // Per row, 0 resting and 1 inside the link, for a warp that picks up another one halfway.
+} DPPeekGenieSpec;
+// Keyframes by the key path they animate: meshTransform (unless skipMesh), cornerRadius, shadowOpacity and, when closing, opacity.
+NSDictionary<NSString *, CAKeyframeAnimation *> *DPPeekGenieAnimations(DPPeekGenieSpec spec);
+CFTimeInterval DPPeekGenieRows(DPPeekGenieSpec spec, CFTimeInterval rows[3]);
+CGFloat DPPeekRemaining(CFTimeInterval t, CFTimeInterval response);
 
 void DPPeekShowTabBadge(DPPeekCard *peek, id source);
 void DPPeekHideTabBadge(DPPeekCard *peek);
@@ -100,6 +119,9 @@ void DPPeekSyncTabs(NSWindow *window);
 void DPPeekCloseForSource(id source);
 void DPPeekUpdateSyncTimer(void);
 
+double DPPeekSetting(NSString *key, double fallback);
+NSView *DPPeekSwitchRow(NSString *title, NSString *detail, NSString *key, double fallback, void (*changed)(void));
+NSView *DPPeekSliderRow(NSString *title, NSString *key, double fallback, double min, double max, double scale, NSString *unit, void (*changed)(void));
 double DPPeekDarkness(void);
 double DPPeekResponse(void);
 BOOL DPPeekGenie(void);

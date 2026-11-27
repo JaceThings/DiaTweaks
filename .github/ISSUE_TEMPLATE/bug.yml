@@ -122,6 +122,7 @@ body:
         - Peek on Shift-Click
         - Peek from Pinned Tabs
         - Drag Links to Peek
+        - Genie Animation for Peek
         - Hide Link Address
         - Split TLS ClientHello
         - Patches pane in Settings

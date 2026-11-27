@@ -28,6 +28,8 @@
 #define DPDiaPinnedTabOutline   "_TtC5TabUIP33_CFF5B89D7BC9743BBA6108D119E2E37020SelectionOutlineView"
 #define DPDiaContentPane        "_TtC11ContentPane15ContentPaneView"
 #define DPDiaContentContainer   "_TtC6Window20ContentContainerView"
+#define DPDiaPeekHostView       "_TtC15TabPresentation21WorkspacePeekHostView"
+#define DPDiaPeekViewController "_TtC15TabPresentation27WorkspacePeekViewController"
 #define DPDiaSplitPane          "_TtC5ARCUI24SplitViewContentPaneView"
 #define DPDiaFloatingSidebar    "_TtC6Window28FloatingSidebarContainerView"
 #define DPDiaWindowBackgroundTile "_TtC15WindowTreatment24WindowBackgroundBaseView"

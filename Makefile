@@ -334,6 +334,18 @@ PEEK_CHAT := $(addprefix src/dylib/Patches/Peek/,Peek.h Chat.m ChatContext.m Key
 build/peek-chat: tests/peek-chat.m $(PEEK_CHAT) $(S_HOOK) $(S_VIEWS) $(wildcard src/dylib/StdPatch/*.h) | build
 	clang $(CFLAGS) -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc/dylib -framework AppKit -framework QuartzCore -o $@ tests/peek-chat.m $(S_HOOK) $(S_VIEWS)
 
+PEEK_ANIMATION := $(call OBJSAN,src/dylib/StdPatch/Hint.m src/dylib/Settings/Controls.m src/dylib/Patches/Peek/Motion.m src/dylib/Patches/Peek/Settings.m \
+	$(wildcard src/dylib/Patches/PeekAnimation/*.m)) $(S_HOOK) $(S_VIEWS)
+
+build/peek-animation: tests/peek-animation.m tests/runloop.h tests/watchdog.h $(PEEK_ANIMATION) $(wildcard src/dylib/StdPatch/*.h src/dylib/Patches/Peek/Peek.h src/dylib/Patches/PeekAnimation/*.h src/dylib/Settings/Settings.h) | build
+	clang $(CFLAGS) $(SANITIZE) -Isrc/dylib -framework AppKit -framework QuartzCore -o $@ tests/peek-animation.m $(PEEK_ANIMATION)
+
+check-peek-animation: build/peek-animation
+	$(call CLEAN_PLIST,com.diapatches.peek-animation.%s,build/peek-animation)
+
+check: check-peek-animation
+.PHONY: check-peek-animation
+
 HIDE_TOOLBAR_OFF := $(addprefix $(HIDE_TOOLBAR_DIR)/,HideToolbar.h HideToolbar.m Layout.m Hover.m Permission.m KeepBookmarks.m PlainTab.m ProgressLine.m ProgressColors.m LoadingProgress.m)
 build/hide-toolbar-off: tests/hide-toolbar-off.m $(HIDE_TOOLBAR_OFF) $(O_HOOK) $(O_VIEWS) $(wildcard src/dylib/StdPatch/*.h) | build
 	clang $(CFLAGS) -Isrc/dylib -framework AppKit -framework QuartzCore -framework Metal -o $@ tests/hide-toolbar-off.m $(O_HOOK) $(O_VIEWS)
