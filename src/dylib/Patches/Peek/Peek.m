@@ -248,5 +248,5 @@ DP_PATCH(DPPeek) {
                               {DPSettingNumber, @"peekDarkness", .defaultNumber = 0.45, .min = 0, .max = 1},
                               {DPSettingNumber, @"peekSpeed", .defaultNumber = 0.9, .min = 0.25, .max = 3}),
     .rows = DPPeekSettingsRows,
-    .hint = @"Dia now includes its own Peek, so DiaTweaks won’t keep maintaining a separate one from scratch. Future tweaks like the Genie animation and AI Side Chat support will build on Dia’s Peek instead.",
+    .hint = @"Dia now includes its own Peek, so DiaTweaks builds on it instead. See Genie Animation for Peek, AI Side Chat in Peek, Preload Peek on Hover and Show Peek Indicator on Tabs under Links.",
 };

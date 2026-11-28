@@ -369,6 +369,17 @@ check-peek-native-preload: build/peek-native-preload
 check: check-peek-native-preload
 .PHONY: check-peek-native-preload
 
+PEEK_TAB_INDICATOR := $(call OBJSAN,src/dylib/Patches/Peek/Tab.m src/dylib/Patches/PeekAnimation/Host.m src/dylib/Patches/PeekTabIndicator/PeekTabIndicator.m) $(S_HOOK) $(S_VIEWS)
+
+build/peek-tab-indicator: tests/peek-tab-indicator.m tests/peek-classes.h $(PEEK_TAB_INDICATOR) $(wildcard src/dylib/StdPatch/*.h src/dylib/Patches/Peek/Peek.h src/dylib/Patches/PeekAnimation/*.h src/dylib/Patches/PeekTabIndicator/*.h) | build
+	clang $(CFLAGS) $(SANITIZE) -Isrc/dylib -framework AppKit -framework QuartzCore -o $@ tests/peek-tab-indicator.m $(PEEK_TAB_INDICATOR)
+
+check-peek-tab-indicator: build/peek-tab-indicator
+	$(call CLEAN_PLIST,com.diapatches.peek-tab-indicator-test.%s,build/peek-tab-indicator)
+
+check: check-peek-tab-indicator
+.PHONY: check-peek-tab-indicator
+
 HIDE_TOOLBAR_OFF := $(addprefix $(HIDE_TOOLBAR_DIR)/,HideToolbar.h HideToolbar.m Layout.m Hover.m Permission.m KeepBookmarks.m PlainTab.m ProgressLine.m ProgressColors.m LoadingProgress.m)
 build/hide-toolbar-off: tests/hide-toolbar-off.m $(HIDE_TOOLBAR_OFF) $(O_HOOK) $(O_VIEWS) $(wildcard src/dylib/StdPatch/*.h) | build
 	clang $(CFLAGS) -Isrc/dylib -framework AppKit -framework QuartzCore -framework Metal -o $@ tests/hide-toolbar-off.m $(O_HOOK) $(O_VIEWS)
