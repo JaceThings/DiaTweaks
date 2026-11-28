@@ -358,6 +358,17 @@ check-peek-native-chat: build/peek-native-chat
 check: check-peek-native-chat
 .PHONY: check-peek-native-chat
 
+PEEK_NATIVE_PRELOAD := $(call OBJSAN,src/dylib/Patches/Peek/Peek.m src/dylib/Patches/PeekAnimation/Host.m) $(S_HOOK) $(S_VIEWS)
+
+build/peek-native-preload: tests/peek-native-preload.m tests/peek-classes.h tests/runloop.h $(PEEK_NATIVE_PRELOAD) $(addprefix src/dylib/Patches/,Peek/Pages.m PeekPreload/PeekPreload.m PeekPreload/PeekPreload.h) $(wildcard src/dylib/StdPatch/*.h src/dylib/Patches/Peek/Peek.h src/dylib/Patches/PeekAnimation/*.h) | build
+	clang $(CFLAGS) $(SANITIZE) -Isrc/dylib -framework AppKit -framework QuartzCore -o $@ tests/peek-native-preload.m $(PEEK_NATIVE_PRELOAD)
+
+check-peek-native-preload: build/peek-native-preload
+	$(call CLEAN_PLIST,com.diapatches.peek-native-preload-test,DIATWEAKS_DOMAIN=com.diapatches.peek-native-preload-test build/peek-native-preload)
+
+check: check-peek-native-preload
+.PHONY: check-peek-native-preload
+
 HIDE_TOOLBAR_OFF := $(addprefix $(HIDE_TOOLBAR_DIR)/,HideToolbar.h HideToolbar.m Layout.m Hover.m Permission.m KeepBookmarks.m PlainTab.m ProgressLine.m ProgressColors.m LoadingProgress.m)
 build/hide-toolbar-off: tests/hide-toolbar-off.m $(HIDE_TOOLBAR_OFF) $(O_HOOK) $(O_VIEWS) $(wildcard src/dylib/StdPatch/*.h) | build
 	clang $(CFLAGS) -Isrc/dylib -framework AppKit -framework QuartzCore -framework Metal -o $@ tests/hide-toolbar-off.m $(O_HOOK) $(O_VIEWS)
