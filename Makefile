@@ -346,6 +346,18 @@ check-peek-animation: build/peek-animation
 check: check-peek-animation
 .PHONY: check-peek-animation
 
+PEEK_NATIVE_CHAT := $(addprefix src/dylib/Patches/Peek/,Peek.h Chat.m ChatContext.m Keys.m Visibility.m Selection.m Card.m Pages.m Handoff.m Motion.m Tab.m) \
+	$(addprefix src/dylib/Patches/PeekAnimation/,PeekAnimation.h Host.m) $(addprefix src/dylib/Patches/PeekChat/,PeekChat.h PeekChat.m)
+
+build/peek-native-chat: tests/peek-native-chat.m tests/peek-classes.h $(PEEK_NATIVE_CHAT) $(S_HOOK) $(S_VIEWS) $(wildcard src/dylib/StdPatch/*.h) | build
+	clang $(CFLAGS) $(SANITIZE) -Isrc/dylib -framework AppKit -framework QuartzCore -o $@ tests/peek-native-chat.m $(S_HOOK) $(S_VIEWS)
+
+check-peek-native-chat: build/peek-native-chat
+	$(call CLEAN_PLIST,com.diapatches.peek-native-chat-test,DIATWEAKS_DOMAIN=com.diapatches.peek-native-chat-test build/peek-native-chat)
+
+check: check-peek-native-chat
+.PHONY: check-peek-native-chat
+
 HIDE_TOOLBAR_OFF := $(addprefix $(HIDE_TOOLBAR_DIR)/,HideToolbar.h HideToolbar.m Layout.m Hover.m Permission.m KeepBookmarks.m PlainTab.m ProgressLine.m ProgressColors.m LoadingProgress.m)
 build/hide-toolbar-off: tests/hide-toolbar-off.m $(HIDE_TOOLBAR_OFF) $(O_HOOK) $(O_VIEWS) $(wildcard src/dylib/StdPatch/*.h) | build
 	clang $(CFLAGS) -Isrc/dylib -framework AppKit -framework QuartzCore -framework Metal -o $@ tests/hide-toolbar-off.m $(O_HOOK) $(O_VIEWS)
