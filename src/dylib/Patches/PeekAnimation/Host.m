@@ -25,7 +25,7 @@ static CFMutableSetRef DPPeekMounted;
 NSInteger DPPeekMountedCount;
 
 BOOL DPPeekKnowsHost(void) {
-    Class host = objc_getClass(DPDiaPeekHostView), controller = objc_getClass(DPDiaPeekViewController);
+    Class host = objc_getClass(DPPeekHostViewName()), controller = objc_getClass(DPPeekViewControllerName());
     ptrdiff_t offsets[DPPeekIvars];
     for (int i = 0; host && i < DPPeekIvars; i++) {
         Ivar ivar = class_getInstanceVariable(host, DPPeekIvarNames[i]);
@@ -50,7 +50,7 @@ static id DPPeekObject(NSView *host, int ivar) {
     return slot ? *(__unsafe_unretained id *)slot : nil;
 }
 
-static void DPPeekRead(NSView *host, int ivar, void *out, size_t size) { memcpy(out, DPPeekSlot(host, ivar), size); }
+static void DPPeekReadIvar(NSView *host, int ivar, void *out, size_t size) { memcpy(out, DPPeekSlot(host, ivar), size); }
 
 BOOL DPPeekReadHost(NSView *host, DPPeekHostInfo *info) {
     *info = (DPPeekHostInfo){};
@@ -59,12 +59,12 @@ BOOL DPPeekReadHost(NSView *host, DPPeekHostInfo *info) {
     info->container = DPPeekObject(host, DPPeekIvarContainer);
     info->source = DPPeekObject(host, DPPeekIvarSource);
     info->content = DPPeekObject(host, DPPeekIvarContent);
-    DPPeekRead(host, DPPeekIvarExpanded, &info->expanded, sizeof info->expanded);
-    DPPeekRead(host, DPPeekIvarAnimating, &info->animating, sizeof info->animating);
-    DPPeekRead(host, DPPeekIvarFrame, &info->expandedFrame, sizeof info->expandedFrame);
-    DPPeekRead(host, DPPeekIvarSourceRect, &info->sourceRect, sizeof info->sourceRect);
-    DPPeekRead(host, DPPeekIvarSourceRadius, &info->cornerRadius, sizeof info->cornerRadius);
-    DPPeekRead(host, DPPeekIvarProgress, &info->progress, sizeof info->progress);
+    DPPeekReadIvar(host, DPPeekIvarExpanded, &info->expanded, sizeof info->expanded);
+    DPPeekReadIvar(host, DPPeekIvarAnimating, &info->animating, sizeof info->animating);
+    DPPeekReadIvar(host, DPPeekIvarFrame, &info->expandedFrame, sizeof info->expandedFrame);
+    DPPeekReadIvar(host, DPPeekIvarSourceRect, &info->sourceRect, sizeof info->sourceRect);
+    DPPeekReadIvar(host, DPPeekIvarSourceRadius, &info->cornerRadius, sizeof info->cornerRadius);
+    DPPeekReadIvar(host, DPPeekIvarProgress, &info->progress, sizeof info->progress);
     return info->transition && info->card && info->container && info->source && NSWidth(info->expandedFrame) >= 1 &&
            NSHeight(info->expandedFrame) >= 1 && isfinite(NSMinX(info->expandedFrame)) && isfinite(NSMinY(info->expandedFrame));
 }
@@ -73,6 +73,19 @@ BOOL DPPeekDismissing(NSView *host) {
     NSResponder *controller = host.nextResponder;
     if (DPPeekDismissingOffset < 0 || ![controller isKindOfClass:DPPeekControllerClass]) return NO;
     return *(BOOL *)((uint8_t *)(__bridge void *)controller + DPPeekDismissingOffset);
+}
+
+NSString *DPPeekWindowTabID(NSWindow *window) {
+    NSString *identifier = window.identifier;
+    id windows = identifier ? DPValueForKey(NSApp.delegate, @"appleScriptWindows") : nil;
+    if (![windows isKindOfClass:NSArray.class]) return nil;
+    for (id scripted in windows) {
+        if (![[DPValueForKey(scripted, @"windowId") description] isEqualToString:identifier]) continue;
+        id tab = DPValueForKey(scripted, @"activeTab");
+        id tabID = DPValueForKey(tab, @"tabId");
+        return [tabID isKindOfClass:NSString.class] && [tabID length] ? tabID : nil;
+    }
+    return nil;
 }
 
 NSView *DPPeekHostAbove(NSView *view) {
@@ -94,7 +107,7 @@ void DPPeekMountAll(void) {
     if (!pthread_main_np()) return;
     if (DPPeekMounted) CFSetRemoveAllValues(DPPeekMounted);
     DPPeekMountedCount = 0;
-    for (NSView *host in DPFindAllViews(DPDiaPeekHostView)) DPPeekMount(host, host.window != nil);
+    for (NSView *host in DPFindAllViews(DPPeekHostViewName())) DPPeekMount(host, host.window != nil);
 }
 
 DPPeekState *DPPeekStateOf(NSView *host, BOOL create) {
@@ -155,6 +168,11 @@ void DPPeekSync(NSView *host) {
     if (!info.expanded) return;
     if (info.content) state.content = info.content;
     state.handedOff = NO;
+    // Which tab the Peek is on tells leaving it for another tab from expanding it; the frames of an animation don't need asking again.
+    if ((!info.animating || !state.tabID) && !host.isHiddenOrHasHiddenAncestor && host.window) {
+        NSString *tab = DPPeekWindowTabID(host.window);
+        if (tab) state.tabID = tab;
+    }
     DPPeekDimView *dim = DPPeekDimFor(host, YES);
     DPWithoutAnimation(^{
         if (!NSEqualRects(dim.frame, host.bounds)) dim.frame = host.bounds;
@@ -176,5 +194,5 @@ void DPPeekRestore(NSView *host) {
 }
 
 void DPPeekRetintAll(void) {
-    for (NSView *host in DPFindAllViews(DPDiaPeekHostView)) DPPeekSync(host);
+    for (NSView *host in DPFindAllViews(DPPeekHostViewName())) DPPeekSync(host);
 }

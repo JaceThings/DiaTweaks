@@ -33,9 +33,13 @@ void DPPeekNoteHidden(NSView *host, BOOL hidden) {
     else if (!state.hiddenAt && host.window && !host.isHiddenOrHasHiddenAncestor) state.hiddenAt = CACurrentMediaTime();
 }
 
+// A page back inside any Peek host, not only the one being taken away, is a parked Peek returning rather than a page landing in a tab.
 static BOOL DPPeekLanded(DPPeekHandoff *handoff) {
     NSView *content = handoff.content;
-    return content.superview && content.window == handoff.window && ![content isDescendantOf:handoff.host];
+    if (!content.superview || content.window != handoff.window) return NO;
+    for (NSView *up = content; up; up = up.superview)
+        if (up == handoff.host || [up isKindOfClass:DPPeekHostClass]) return NO;
+    return YES;
 }
 
 static void DPPeekFade(DPPeekDimView *ghost, CGFloat from) {
@@ -87,6 +91,12 @@ id DPPeekBeginHandoff(NSView *host) {
     if (!state || state.handedOff || !window || !host.superview || !DPPeekReadHost(host, &info)) return nil;
     BOOL leaving = info.expanded && !host.isHiddenOrHasHiddenAncestor, justHidden = state.opening && state.hiddenAt && CACurrentMediaTime() - state.hiddenAt < 0.5;
     if (!(leaving || justHidden) || DPPeekDismissing(host)) {
+        state.hiddenAt = 0;
+        return nil;
+    }
+    // Switching to another tab parks the Peek with its page still in the host, where an expand has already moved the page out.
+    NSString *nowTab = state.tabID ? DPPeekWindowTabID(window) : nil;
+    if (nowTab && ![nowTab isEqualToString:state.tabID] && state.content && [state.content isDescendantOf:host]) {
         state.hiddenAt = 0;
         return nil;
     }

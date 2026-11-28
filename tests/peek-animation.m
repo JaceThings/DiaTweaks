@@ -1,6 +1,7 @@
 #import "Patches/PeekAnimation/PeekAnimation.h"
 #import "runloop.h"
 #import "watchdog.h"
+#import "peek-classes.h"
 #import <objc/message.h>
 
 static int failures;
@@ -30,7 +31,7 @@ CATransform3D DPPeekScaled(NSView *view, CGFloat scale) { return CATransform3DMa
 - (CALayer *)makeBackingLayer { return [DPTestFlippedLayer layer]; }
 @end
 
-@interface _TtC15TabPresentation21WorkspacePeekHostView : NSView {
+@interface DPTestPeekHostView : NSView {
   @public
     NSView *transitionView, *cardView, *contentContainerView, *transitionSourceImageView, *contentView;
     NSRect expandedFrame, sourceRectInWindow;
@@ -42,23 +43,62 @@ CATransform3D DPPeekScaled(NSView *view, CGFloat scale) { return CATransform3DMa
 
 static int gLayouts, gUpdates;
 
-@implementation _TtC15TabPresentation21WorkspacePeekHostView
+@implementation DPTestPeekHostView
 - (BOOL)isFlipped { return YES; }
 - (void)layout { gLayouts++; [super layout]; }
 - (void)updateLayer { gUpdates++; }
 @end
 
-@interface _TtC15TabPresentation27WorkspacePeekViewController : NSViewController {
+@interface DPTestPeekViewController : NSViewController {
   @public
     BOOL hasPresented, isDismissing;
 }
 @end
-@implementation _TtC15TabPresentation27WorkspacePeekViewController
+@implementation DPTestPeekViewController
 - (void)removeFromParentViewController { [super removeFromParentViewController]; }
 @end
 
-typedef _TtC15TabPresentation21WorkspacePeekHostView Host;
-typedef _TtC15TabPresentation27WorkspacePeekViewController Controller;
+typedef DPTestPeekHostView Host;
+typedef DPTestPeekViewController Controller;
+
+// Dia's scripting as the Peek tweaks read it: the application delegate lists windows by their identifier, each with the tab in front.
+@interface DPScriptTabMock : NSObject
+@property (nonatomic, copy) NSString *tabId;
+@end
+@implementation DPScriptTabMock
+@end
+
+@interface DPScriptWindowMock : NSObject
+@property (nonatomic, copy) NSString *windowId;
+@property (nonatomic, strong) DPScriptTabMock *activeTab;
+@end
+@implementation DPScriptWindowMock
+@end
+
+@interface DPScriptAppMock : NSObject <NSApplicationDelegate>
+@property (nonatomic, strong) NSArray *appleScriptWindows;
+@end
+@implementation DPScriptAppMock
+@end
+
+static DPScriptAppMock *gScriptApp;
+
+static DPScriptWindowMock *Script(NSWindow *window, NSString *activeTab) {
+    window.identifier = [NSString stringWithFormat:@"peek-window-%p", window];
+    DPScriptWindowMock *script = [DPScriptWindowMock new];
+    script.windowId = window.identifier;
+    script.activeTab = [DPScriptTabMock new];
+    script.activeTab.tabId = activeTab;
+    gScriptApp = [DPScriptAppMock new];
+    gScriptApp.appleScriptWindows = @[ [DPScriptWindowMock new], script ];
+    NSApp.delegate = gScriptApp;
+    return script;
+}
+
+static void NoScripting(void) {
+    NSApp.delegate = nil;
+    gScriptApp = nil;
+}
 
 static const CGFloat kWidth = 800, kHeight = 560, kPad = DPPeekShadowRoom;
 static NSRect gLink;  // The link rectangle in host coordinates, for the host being driven.
@@ -1290,11 +1330,172 @@ static void TestUnseenOnce(void) {
     [window close];
 }
 
+static void DrainTurns(int turns) {
+    for (int turn = 0; turn < turns; turn++) DPDrainMainQueue(0);
+}
+
+// Leaving a tab with a Peek open parks it, page and all, and must not look like expanding it into a tab.
+static void TestParking(void) {
+    DPPeekAnimation.on = YES;
+    NSWindow *window = MakeWindow();
+    NSView *root = window.contentView;
+    DPScriptWindowMock *script = Script(window, @"tab-A");
+    Host *host = MakeHost(window, NSMakeRect(220, 380, 300, 40), YES);
+    Controller *controller = [Controller new];
+    controller.view = host;
+    controller->hasPresented = YES;
+    OpenAndSettle(host);
+    Settle();
+    DPPeekState *state = DPPeekStateOf(host, NO);
+    NSView *content = host->contentView;
+    CHECK([state.tabID isEqualToString:@"tab-A"], "an open Peek knows which tab it is on, got %@", state.tabID);
+
+    script.activeTab.tabId = @"tab-B";
+    [controller removeFromParentViewController];
+    [host removeFromSuperview];
+    CHECK(GhostCount(root) == 0 && !state.handedOff && state.hiddenAt == 0, "leaving for another tab adds no backdrop over it and doesn't hand the Peek off");
+    [host setHidden:YES];
+    host->expanded = NO;
+    host->isAnimating = NO;
+    [host setHidden:YES];
+    [host layout];
+    DrainTurns(8);
+    CHECK(GhostCount(root) == 0 && content.layer.animationKeys.count == 0, "parking leaves no backdrop and animates no page");
+
+    // Back on the first tab, Dia builds a new host around the same page.
+    script.activeTab.tabId = @"tab-A";
+    Host *second = MakeHost(window, NSMakeRect(220, 380, 300, 40), YES);
+    [content removeFromSuperview];
+    [second->contentContainerView addSubview:content];
+    second->contentView = content;
+    OpenAndSettle(second);
+    DrainTurns(8);
+    CHECK(GhostCount(root) == 0 && ![content.layer animationForKey:@"dpPeekGrow"], "coming back grows nothing and adds no backdrop");
+    CHECK([DPPeekStateOf(second, NO).tabID isEqualToString:@"tab-A"], "the new host knows its tab");
+
+    // Closing it later for real still hands nothing off, but expanding it still does.
+    NSView *destination = [[NSView alloc] initWithFrame:NSMakeRect(40, 30, 900, 560)];
+    destination.wantsLayer = YES;
+    [root addSubview:destination];
+    script.activeTab.tabId = @"tab-C";
+    Teardown(second, destination, LandsBefore);
+    CHECK(FindGhost(root) && GhostCount(root) == 1 && [content.layer animationForKey:@"dpPeekGrow"],
+          "expanding into a new tab, which Dia selects, still hands the Peek off");
+    CHECK(DPPumpUntil(^BOOL { return GhostCount(root) == 0 && content.layer.animationKeys.count == 0; }), "and settles");
+    NoScripting();
+    [window close];
+}
+
+static void TestExpandKeepsTab(void) {
+    DPPeekAnimation.on = YES;
+    NSWindow *window = MakeWindow();
+    NSView *root = window.contentView;
+    DPScriptWindowMock *script = Script(window, @"tab-A");
+    NSView *destination = [[NSView alloc] initWithFrame:NSMakeRect(40, 30, 900, 560)];
+    destination.wantsLayer = YES;
+    [root addSubview:destination];
+    Host *host = MakeHost(window, NSMakeRect(220, 380, 300, 40), YES);
+    Controller *controller = [Controller new];
+    controller.view = host;
+    OpenAndSettle(host);
+    Settle();
+    NSView *content = host->contentView;
+    CHECK([DPPeekStateOf(host, NO).tabID isEqualToString:@"tab-A"], "the Peek is on the first tab");
+    // Expanding into a split view leaves the tab in front where it was, with the page already out of the host.
+    CHECK([script.activeTab.tabId isEqualToString:@"tab-A"], "the tab doesn't change");
+    Teardown(host, destination, LandsAfter);
+    CHECK(GhostCount(root) == 1, "expanding without changing tab still hands the Peek off");
+    CHECK(DPPumpUntil(^BOOL { return [content.layer animationForKey:@"dpPeekGrow"] != nil; }), "and grows the page in its place");
+    CHECK(DPPumpUntil(^BOOL { return GhostCount(root) == 0 && content.layer.animationKeys.count == 0; }), "and settles");
+    NoScripting();
+    [window close];
+}
+
+// With nothing to say which tab is in front, a page that comes back inside another Peek is not a page that landed in a tab.
+static void TestReturnIntoAnotherHost(void) {
+    DPPeekAnimation.on = YES;
+    NoScripting();
+    NSWindow *window = MakeWindow();
+    NSView *root = window.contentView;
+    Host *host = MakeHost(window, NSMakeRect(220, 380, 300, 40), YES);
+    Controller *controller = [Controller new];
+    controller.view = host;
+    OpenAndSettle(host);
+    Settle();
+    NSView *content = host->contentView;
+    [host removeFromSuperview];
+    CHECK(GhostCount(root) == 1, "without scripting a host leaving while showing is still handed off");
+    Host *second = MakeHost(window, NSMakeRect(220, 380, 300, 40), YES);
+    [content removeFromSuperview];
+    [second->contentContainerView addSubview:content];
+    second->contentView = content;
+    DrainTurns(8);
+    CHECK(![content.layer animationForKey:@"dpPeekGrow"], "a page back inside a Peek isn't grown as if it had landed in a tab");
+    CHECK(DPPumpUntil(^BOOL { return GhostCount(root) == 0; }), "and the backdrop still goes");
+    [second removeFromSuperview];
+    [window close];
+}
+
+static void TestRetargetBadShadow(void) {
+    DPPeekAnimation.on = YES;
+    NSWindow *window = MakeWindow();
+    Host *host = MakeHost(window, NSMakeRect(220, 380, 300, 40), YES);
+    CALayer *card = Layer(host, @"C");
+    DiaSetExpanded(host, YES, NO, nil);
+    DPDrainMainQueue(0.06);
+    DPPeekState *state = DPPeekStateOf(host, NO);
+    CAKeyframeAnimation *mesh = Keyframes(Layer(host, @"T"), @"dpPeekmeshTransform");
+    for (id toValue in @[ @42, @"not a path", [NSNull null], [NSValue valueWithRect:NSMakeRect(0, 0, 1, 1)] ]) {
+        CABasicAnimation *held = [CABasicAnimation animationWithKeyPath:@"shadowPath"];
+        held.toValue = toValue;
+        held.duration = 1;
+        [card addAnimation:held forKey:@"dpPeekshadowPath"];
+        host->expandedFrame = NSMakeRect(100, 0, NSWidth(host->expandedFrame) == 700 ? 760 : 700, 500);
+        [host layout];
+        CHECK(Keyframes(Layer(host, @"T"), @"dpPeekmeshTransform") && NSEqualRects(state.cardFrame, host->expandedFrame) && Basic(card, @"dpPeekshadowPath").toValue == toValue,
+              "a held shadow that isn't a path is left alone by a retarget, which still warps the card, for %@", [toValue class]);
+    }
+    CHECK(mesh != nil, "the card was warping to begin with");
+    CHECK(DPPumpUntil(^BOOL { return !host->isAnimating; }), "the open completes");
+    [window close];
+}
+
+// A pass that has settled has nothing left to absorb, so the next spring starts a new warp instead of joining it.
+static void TestSettledPass(void) {
+    DPPeekAnimation.on = YES;
+    NSWindow *window = MakeWindow();
+    Host *host = MakeHost(window, NSMakeRect(220, 380, 300, 40), YES);
+    OpenAndSettle(host);
+    DPPeekState *state = DPPeekStateOf(host, NO);
+    CHECK(DPPumpUntil(^BOOL { return CACurrentMediaTime() - state.startedAt >= state.duration && OurCount(host) == 0; }), "the open pass has settled");
+    CHECK(state.handled != 0 && state.opening, "and left its bits behind");
+    CFTimeInterval before = state.startedAt;
+    state.handled = 1;
+    host->isAnimating = YES;
+    CABasicAnimation *spring = [CABasicAnimation animationWithKeyPath:@"cornerRadius"];
+    spring.fromValue = @0;
+    spring.toValue = @12;
+    spring.duration = 0.2;
+    __block BOOL done = NO;
+    [CATransaction begin];
+    [CATransaction setCompletionBlock:^{ done = YES; }];
+    [Layer(host, @"C") addAnimation:spring forKey:@"cornerRadius"];
+    CHECK(state.startedAt > before && Keyframes(Layer(host, @"T"), @"dpPeekmeshTransform") != nil,
+          "a spring that arrives after the last pass settled starts a new warp instead of being absorbed by it");
+    [CATransaction commit];
+    CHECK(DPPumpUntil(^BOOL { return done; }), "the new warp completes");
+    host->isAnimating = NO;
+    Settle();
+    CHECK(OurCount(host) == 0, "and leaves nothing behind, %lu left", (unsigned long)OurCount(host));
+    [window close];
+}
+
 int main(void) {
     @autoreleasepool {
         DPArmTestWatchdog(120);
         setenv("DIATWEAKS_DOMAIN", [NSString stringWithFormat:@"com.diapatches.peek-animation.%d", getpid()].UTF8String, 1);
         [NSApplication sharedApplication];
+        CHECK(DPTestPeekNamesOnly(YES), "only this Dia's Peek classes are registered");
         DPPeekAnimation.install();
         DPHook("CALayer", @selector(addAnimation:forKey:), (IMP)CountMeshAdds);
         CHECK(!DPPeekAnimation.unavailable && DPPeekKnowsHost(), "the fake Dia has everything the tweak reads");
@@ -1324,6 +1525,12 @@ int main(void) {
         DPRunTest(TestReduceMotionExpand);
         DPRunTest(TestDegenerate);
         DPRunTest(TestToggle);
+        DPRunTest(TestParking);
+        DPRunTest(TestExpandKeepsTab);
+        DPRunTest(TestReturnIntoAnotherHost);
+        DPRunTest(TestRetargetBadShadow);
+        DPRunTest(TestSettledPass);
+        NoScripting();
         unsetenv("DIATWEAKS_DOMAIN");
         if (failures) return 1;
         puts("PASS: Peek animation off, open, close, tug, expand, Reduce Motion, options and toggling");

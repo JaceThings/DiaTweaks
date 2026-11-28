@@ -122,22 +122,24 @@ void DPPeekRetarget(NSView *host, DPPeekHostInfo *info, DPPeekState *state) {
     }
     CABasicAnimation *shadow = (CABasicAnimation *)[info->card.layer animationForKey:@"dpPeekshadowPath"];
     if (![shadow isKindOfClass:CABasicAnimation.class] || NSWidth(was) < 1 || NSHeight(was) < 1) return;
+    CFTypeRef shown = (__bridge CFTypeRef)shadow.toValue;
+    if (!shown || CFGetTypeID(shown) != CGPathGetTypeID()) return;
     CGAffineTransform scale = CGAffineTransformMakeScale(NSWidth(card) / NSWidth(was), NSHeight(card) / NSHeight(was));
-    id path = CFBridgingRelease(CGPathCreateCopyByTransformingPath((__bridge CGPathRef)shadow.toValue, &scale));
+    id path = CFBridgingRelease(CGPathCreateCopyByTransformingPath((CGPathRef)shown, &scale));
     [info->card.layer addAnimation:DPPeekHold(@"shadowPath", path, state) forKey:@"dpPeekshadowPath"];
 }
 
 // Dia adds its springs one after another, so a new pass is whichever one flips open/closed or repeats a key.
 static DPPeekState *DPPeekPass(NSView *host, DPPeekHostInfo *info, uint64_t bit) {
     DPPeekState *state = DPPeekStateOf(host, YES);
-    if (state.handled && state.opening == info->expanded && !(state.handled & bit)) {
+    // By time, since Dia clears a layer's animations before it adds the springs of the one that interrupts.
+    BOOL flying = state.active && CACurrentMediaTime() - state.startedAt < state.duration;
+    if (flying && state.handled && state.opening == info->expanded && !(state.handled & bit)) {
         state.handled |= bit;
         return state;
     }
     CALayer *transition = info->transition.layer, *card = info->card.layer, *dim = DPPeekDimFor(host, NO).layer;
     CGFloat shown = (dim.presentationLayer ?: dim).opacity, away[3] = {}, opacity = 1, rest = info->expanded ? 1 : 0;
-    // By time, since Dia clears a layer's animations before it adds the springs of the one that interrupts.
-    BOOL flying = state.active && CACurrentMediaTime() - state.startedAt < state.duration;
     BOOL reopening = flying && !state.opening && info->expanded;
     if (flying) DPPeekAway(state, away);
     if (reopening) opacity = (transition.presentationLayer ?: transition).opacity;

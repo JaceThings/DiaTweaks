@@ -16,6 +16,7 @@ extern DPPatch DPPeekAnimation;
 @property (nonatomic) CFTimeInterval duration, hiddenAt, startedAt;
 @property (nonatomic) uint64_t handled;
 @property (nonatomic) NSRect cardFrame, areaFrame;
+@property (nonatomic, copy) NSString *tabID;
 @property (nonatomic, weak) NSView *content;
 @end
 
@@ -37,6 +38,8 @@ NSArray<NSView *> *DPPeekAnimationSettingsRows(void);
 BOOL DPPeekKnowsHost(void);
 BOOL DPPeekReadHost(NSView *host, DPPeekHostInfo *info);
 BOOL DPPeekDismissing(NSView *host);
+// The tab in front in window as Dia's scripting says, nil when it doesn't say.
+NSString *DPPeekWindowTabID(NSWindow *window);
 NSView *DPPeekHostAbove(NSView *view);
 void DPPeekMount(NSView *host, BOOL mounted);
 void DPPeekMountAll(void);

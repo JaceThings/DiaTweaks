@@ -51,18 +51,18 @@ static void DPInstallPeekAnimation(void) {
         return (void)NSLog(@"DiaPatches: Genie Animation for Peek doesn't know this Dia's Peek, so it stays off");
     }
     DPHook("CALayer", @selector(addAnimation:forKey:), (IMP)DPLayer_addAnimation);
-    DPHook(DPDiaPeekHostView, @selector(viewDidMoveToWindow), (IMP)DPPeekHost_viewDidMoveToWindow);
-    DPHook(DPDiaPeekHostView, @selector(layout), (IMP)DPPeekHost_layout);
-    DPHook(DPDiaPeekHostView, @selector(updateLayer), (IMP)DPPeekHost_updateLayer);
-    DPHook(DPDiaPeekHostView, @selector(setHidden:), (IMP)DPPeekHost_setHidden);
-    DPHook(DPDiaPeekHostView, @selector(removeFromSuperview), (IMP)DPPeekHost_removeFromSuperview);
-    DPHook(DPDiaPeekViewController, @selector(removeFromParentViewController), (IMP)DPPeekController_removeFromParentViewController);
+    DPHook(DPPeekHostViewName(), @selector(viewDidMoveToWindow), (IMP)DPPeekHost_viewDidMoveToWindow);
+    DPHook(DPPeekHostViewName(), @selector(layout), (IMP)DPPeekHost_layout);
+    DPHook(DPPeekHostViewName(), @selector(updateLayer), (IMP)DPPeekHost_updateLayer);
+    DPHook(DPPeekHostViewName(), @selector(setHidden:), (IMP)DPPeekHost_setHidden);
+    DPHook(DPPeekHostViewName(), @selector(removeFromSuperview), (IMP)DPPeekHost_removeFromSuperview);
+    DPHook(DPPeekViewControllerName(), @selector(removeFromParentViewController), (IMP)DPPeekController_removeFromParentViewController);
     DPPeekMountAll();
 }
 
 static void DPApplyPeekAnimation(DPPatch *patch) {
     DPPeekMountAll();
-    for (NSView *host in DPFindAllViews(DPDiaPeekHostView)) {
+    for (NSView *host in DPFindAllViews(DPPeekHostViewName())) {
         if (patch->on) DPPeekSync(host);
         else DPPeekRestore(host);
     }
@@ -70,13 +70,13 @@ static void DPApplyPeekAnimation(DPPatch *patch) {
 
 static NSString *DPVerifyPeekAnimation(DPPatch *patch) {
     if (!DPIsHooked(CALayer.class, @selector(addAnimation:forKey:), (IMP)DPLayer_addAnimation)) return @"Peek's animations don't reach Dia's layers";
-    Class host = objc_getClass(DPDiaPeekHostView), controller = objc_getClass(DPDiaPeekViewController);
+    Class host = objc_getClass(DPPeekHostViewName()), controller = objc_getClass(DPPeekViewControllerName());
     if (host && !DPIsHooked(host, @selector(layout), (IMP)DPPeekHost_layout)) return @"Peek's backdrop doesn't follow its card";
     if (host && !DPIsHooked(host, @selector(viewDidMoveToWindow), (IMP)DPPeekHost_viewDidMoveToWindow)) return @"Peek's animations don't know when it's on screen";
     if (host && !DPIsHooked(host, @selector(removeFromSuperview), (IMP)DPPeekHost_removeFromSuperview)) return @"Peek's backdrop doesn't fade when it expands";
     if (controller && !DPIsHooked(controller, @selector(removeFromParentViewController), (IMP)DPPeekController_removeFromParentViewController))
         return @"Peek's page doesn't grow when it expands";
-    for (NSView *view in DPFindViews(DPDiaPeekHostView)) {
+    for (NSView *view in DPFindViews(DPPeekHostViewName())) {
         DPPeekHostInfo info;
         NSView *dim = DPPeekDimFor(view, NO);
         if (!patch->on) {

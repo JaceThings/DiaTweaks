@@ -337,7 +337,7 @@ build/peek-chat: tests/peek-chat.m $(PEEK_CHAT) $(S_HOOK) $(S_VIEWS) $(wildcard 
 PEEK_ANIMATION := $(call OBJSAN,src/dylib/StdPatch/Hint.m src/dylib/Settings/Controls.m src/dylib/Patches/Peek/Motion.m src/dylib/Patches/Peek/Settings.m \
 	$(wildcard src/dylib/Patches/PeekAnimation/*.m)) $(S_HOOK) $(S_VIEWS)
 
-build/peek-animation: tests/peek-animation.m tests/runloop.h tests/watchdog.h $(PEEK_ANIMATION) $(wildcard src/dylib/StdPatch/*.h src/dylib/Patches/Peek/Peek.h src/dylib/Patches/PeekAnimation/*.h src/dylib/Settings/Settings.h) | build
+build/peek-animation: tests/peek-animation.m tests/peek-classes.h tests/runloop.h tests/watchdog.h $(PEEK_ANIMATION) $(wildcard src/dylib/StdPatch/*.h src/dylib/Patches/Peek/Peek.h src/dylib/Patches/PeekAnimation/*.h src/dylib/Settings/Settings.h) | build
 	clang $(CFLAGS) $(SANITIZE) -Isrc/dylib -framework AppKit -framework QuartzCore -o $@ tests/peek-animation.m $(PEEK_ANIMATION)
 
 check-peek-animation: build/peek-animation
