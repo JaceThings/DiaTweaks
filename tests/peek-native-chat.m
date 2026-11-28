@@ -244,7 +244,16 @@ id DPScriptWindow(NSWindow *window) { return nil; }
 NSString *DPTabID(id tab) { return nil; }
 NSString *DPActiveTabIDIn(id scriptWindow) { return gActiveTabID; }
 NSString *DPActiveTabID(NSWindow *window) { return gActiveTabID; }
-void DPOnLaunch(void (^block)(void)) { block(); }
+static NSMutableArray<void (^)(void)> *gLaunchBlocks;
+void DPOnLaunch(void (^block)(void)) {
+    if (!gLaunchBlocks) gLaunchBlocks = [NSMutableArray array];
+    [gLaunchBlocks addObject:[block copy]];
+}
+static void DPFinishLaunch(void) {
+    NSArray<void (^)(void)> *blocks = [gLaunchBlocks copy];
+    [gLaunchBlocks removeAllObjects];
+    for (void (^block)(void) in blocks) block();
+}
 
 // Settings and the hover monitor live in files this harness doesn't compile.
 // There are no tab rows here for a 👀 to land on.
@@ -278,6 +287,8 @@ BOOL DPPeekIsShortcut(NSEvent *event, NSMenuItem *item) {
 #import "Patches/Peek/Handoff.m"
 #import "Patches/PeekAnimation/Host.m"
 #import "Patches/PeekChat/PeekChat.m"
+#import "Patches/PeekTabIndicator/PeekTabIndicator.m"
+#import "Patches/PeekPreload/PeekPreload.m"
 
 static NSEvent *MakeKeyEvent(NSWindow *window, NSString *chars, unsigned short code, NSEventModifierFlags mods) {
     return [NSEvent keyEventWithType:NSEventTypeKeyDown location:NSZeroPoint modifierFlags:mods timestamp:0
@@ -392,10 +403,29 @@ int main(void) {
         gBrowser = [ArcBrowser new];
         DPPeekInstallPages();
         DPPeekInstallChatContext();
+        // Install in Dia's order: Preload Peek on Hover is installLate, so it goes after the other two.
         DPPeekChat.install();
-        CHECK(!DPPeekChat.unavailable, "the fake Dia has everything the tweak reads");
+        DPPeekTabIndicator.install();
+        DPPeekPreload.install();
+        CHECK(!DPPeekChat.unavailable && !DPPeekTabIndicator.unavailable && !DPPeekPreload.unavailable, "the fake Dia has everything the three tweaks read");
+        Class delegateClass = objc_getClass(DPDiaWebContent), pageClass = objc_getClass(DPDiaWebContents);
+        SEL created = @selector(webContents:didCreateNewWebContent:targetURL:disposition:);
+        BOOL (^hooked)(void) = ^BOOL {
+            return DPIsHooked(delegateClass, created, (IMP)DPWebContent_didCreate) && DPIsHooked(delegateClass, created, (IMP)DPPeekTabIndicatorCreate) &&
+                   DPIsHooked(delegateClass, created, (IMP)DPPreload_didCreate) && DPIsHooked(pageClass, @selector(close), (IMP)DPWebContents_close) &&
+                   DPIsHooked(pageClass, @selector(close), (IMP)DPPeekTabIndicatorPage_close) &&
+                   DPIsHooked(delegateClass, @selector(webContents:finalizeDiscardRequest:), (IMP)DPPeekTabIndicatorDiscard);
+        };
+        CHECK(hooked(), "the three tweaks hook Dia's pages and delegate when they install, not when Dia has launched");
+        CHECK(class_getMethodImplementation(delegateClass, created) == (IMP)DPPreload_didCreate,
+              "Preload Peek on Hover is outermost on a new page, so it swaps its warm page in before the others look");
+        CHECK(DPPeekPreload.verify(&DPPeekPreload) == nil, "Preload's verify passes before Dia has launched");
+        DPFinishLaunch();
+        CHECK(hooked() && class_getMethodImplementation(delegateClass, created) == (IMP)DPPreload_didCreate,
+              "Dia launching hooks nothing twice and leaves Preload outermost");
         DPPeekChat.apply(&DPPeekChat);
         CHECK(DPPeekChat.verify(&DPPeekChat) == nil, "verify is clean while the tweak is off");
+        CHECK(DPPeekTabIndicator.verify(&DPPeekTabIndicator) == nil && DPPeekPreload.verify(&DPPeekPreload) == nil, "the other two verify clean while they are off");
 
         DPMenuTarget *menuTarget = [DPMenuTarget new];
         NSMenu *mainMenu = [NSMenu new];
@@ -708,6 +738,79 @@ int main(void) {
             [host2 removeFromSuperview];
             [round close];
         }
+
+        // All three on together: Preload swaps its warm page into the Peek Dia just made, and the other two have to follow that page.
+        {
+            DPPeekChat.on = DPPeekTabIndicator.on = DPPeekPreload.on = YES;
+            DPPeekChat.apply(&DPPeekChat);
+            DPPeekTabIndicator.apply(&DPPeekTabIndicator);
+            DPPeekPreload.apply(&DPPeekPreload);
+
+            NSWindow *together = [[DPShownWindow alloc] initWithContentRect:NSMakeRect(-30000, -30000, 1200, 800)
+                                                             styleMask:NSWindowStyleMaskTitled backing:NSBackingStoreBuffered defer:NO];
+            together.releasedWhenClosed = NO;
+            _TtC11ContentPane15ContentPaneView *pane = [[_TtC11ContentPane15ContentPaneView alloc] initWithFrame:together.contentView.bounds];
+            [together.contentView addSubview:pane];
+            ArcWebContents *linkTab = MakePage(@"link-tab", @"Link Tab", @"link.example", @"link-selection");
+            linkTab.nativeView = [[NSView alloc] initWithFrame:pane.bounds];
+            [pane addSubview:linkTab.nativeView];
+            gActiveTabID = linkTab.identifier;
+            NSURL *url = [NSURL URLWithString:@"https://warm.example/page"];
+
+            // Holding Shift over the link warmed a page for the window.
+            DPPeekWarm(together, linkTab, url);
+            ArcWebContents *warm = [DPPeekWarmSlots objectForKey:together].page;
+            CHECK(DPPeekHasWarm() && warm && [warm.tag isEqualToString:@"warm"], "a Shift-hover warms a page for the window");
+
+            // Dia then makes its own page for the Peek and hands it to the delegate.
+            ArcWebContents *fresh = MakePage(@"fresh", @"Fresh", @"warm.example", nil);
+            webChromium.lastPage = nil;
+            [webChromium webContents:linkTab didCreateNewWebContent:fresh targetURL:url disposition:DPPeekDisposition];
+            CHECK(webChromium.lastPage == warm && webChromium.lastSource == linkTab, "Dia is handed the warm page, not the one it made");
+            CHECK(!DPPeekHasWarm() && fresh.closes == 1 && warm.closes == 0, "the page Dia made is discarded and the warm page is kept");
+            CHECK([DPPeekChatOrigins objectForKey:warm] == linkTab && [DPPeekChatOrigins objectForKey:fresh] == nil,
+                  "Chat pairs the warm page with the tab that opened it, not the page Dia made");
+
+            Host *peekHost = MakeHost(together, warm);
+            peekHost->expanded = YES;
+            [peekHost layout];
+            DrainMain();
+            DPNativePeekChatSession *session = DPPeekChatSessionOf(peekHost);
+            CHECK(session.page == warm && session.source == linkTab && session.chatBridge != nil, "Chat attaches the warm page to its tab once its host mounts");
+            ArcBrowserContextPageContentExtraction *together_extractor = [ArcBrowserContextPageContentExtraction new];
+            __block NSDictionary *content = nil;
+            [together_extractor getExtractedContentForWebContents:linkTab completion:^(NSDictionary *c) { content = c; }];
+            CHECK([content[@"tag"] isEqualToString:@"warm"], "the assistant reads the warm page from the tab that opened it");
+            CHECK(DPPeekTabIndicatorCount() == 1 && DPPeekTabIndicatorEntryFor(warm) != nil && DPPeekTabIndicatorEntryFor(fresh) == nil,
+                  "Parking keeps the warm page, not the one Dia made");
+            CHECK(class_getMethodImplementation(delegateClass, created) == (IMP)DPPreload_didCreate, "Preload is still outermost after a full run");
+            CHECK(DPPeekChat.verify(&DPPeekChat) == nil && DPPeekTabIndicator.verify(&DPPeekTabIndicator) == nil && DPPeekPreload.verify(&DPPeekPreload) == nil,
+                  "all three verify clean together");
+
+            // Leaving the tab as Dia 1.59 does: the page goes with the host and Parking keeps it, Chat lets go.
+            ArcWebContents *frontTab = MakePage(@"front-tab", @"Front Tab", @"front.example", nil);
+            frontTab.nativeView = [[NSView alloc] initWithFrame:pane.bounds];
+            [pane addSubview:frontTab.nativeView];
+            gActiveTabID = frontTab.identifier;
+            [peekHost removeFromSuperview];
+            [peekHost setHidden:YES];
+            peekHost->expanded = NO;
+            [peekHost setHidden:YES];
+            DrainMain();
+            CHECK(DPPeekTabIndicatorCount() == 1 && DPPeekTabIndicatorEntryFor(warm) != nil, "leaving the tab keeps the warm page parked with Chat and Preload on");
+            content = nil;
+            [together_extractor getExtractedContentForWebContents:linkTab completion:^(NSDictionary *c) { content = c; }];
+            CHECK([content[@"tag"] isEqualToString:@"link-tab"], "Chat lets go of the tab it was following");
+
+            [peekHost cancelOperation:nil];
+            CHECK(DPPeekTabIndicatorCount() == 0, "Esc closes the parked page");
+            DPPeekChat.on = DPPeekTabIndicator.on = DPPeekPreload.on = NO;
+            DPPeekChat.apply(&DPPeekChat);
+            DPPeekTabIndicator.apply(&DPPeekTabIndicator);
+            DPPeekPreload.apply(&DPPeekPreload);
+            [together close];
+        }
+
 
         // Shift-click a link inside a Peek: Dia makes the next page for the chain, but the tab the user is on is still where it began.
         {

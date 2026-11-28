@@ -347,7 +347,8 @@ check: check-peek-animation
 .PHONY: check-peek-animation
 
 PEEK_NATIVE_CHAT := $(addprefix src/dylib/Patches/Peek/,Peek.h Chat.m ChatContext.m Keys.m Visibility.m Selection.m Card.m Pages.m Handoff.m Motion.m Tab.m) \
-	$(addprefix src/dylib/Patches/PeekAnimation/,PeekAnimation.h Host.m) $(addprefix src/dylib/Patches/PeekChat/,PeekChat.h PeekChat.m)
+	$(addprefix src/dylib/Patches/PeekAnimation/,PeekAnimation.h Host.m) $(addprefix src/dylib/Patches/PeekChat/,PeekChat.h PeekChat.m) \
+	$(addprefix src/dylib/Patches/PeekTabIndicator/,PeekTabIndicator.h PeekTabIndicator.m) $(addprefix src/dylib/Patches/PeekPreload/,PeekPreload.h PeekPreload.m)
 
 build/peek-native-chat: tests/peek-native-chat.m tests/peek-classes.h $(PEEK_NATIVE_CHAT) $(S_HOOK) $(S_VIEWS) $(wildcard src/dylib/StdPatch/*.h) | build
 	clang $(CFLAGS) $(SANITIZE) -Isrc/dylib -framework AppKit -framework QuartzCore -o $@ tests/peek-native-chat.m $(S_HOOK) $(S_VIEWS)
@@ -431,6 +432,32 @@ UNLOAD_TAB := $(call OBJSAN,src/dylib/Patches/UnloadTab/UnloadTab.m src/dylib/Pa
 
 build/unload-tab: tests/unload-tab.m tests/peek-classes.h tests/watchdog.h $(UNLOAD_TAB) $(wildcard src/dylib/Patches/UnloadTab/*.h src/dylib/Patches/PinnedTabCloseButton/PinnedTabs.h src/dylib/Patches/CommandBar/Tabs.h src/dylib/Commands/GroupTabs/GroupTabs.h src/dylib/StdPatch/*.h) | build
 	clang $(CFLAGS) $(SANITIZE) -Isrc/dylib -framework AppKit -framework QuartzCore -o $@ tests/unload-tab.m $(UNLOAD_TAB)
+
+# Dia 1.60 renamed Peek's host view and controller, so each test that stands in for them is built again under the new names.
+# A variant builds after the test it copies, so it rebuilds whenever that test would.
+define DIA_160_TEST
+build/$(1)-dia160: tests/$(1).m tests/peek-classes.h build/$(1) | build
+	clang $$(CFLAGS) $$(SANITIZE) -DDP_TEST_DIA_160 -Isrc/dylib -framework AppKit -framework QuartzCore -o $$@ tests/$(1).m $(2)
+endef
+
+define DIA_160_CHECK
+check-$(1)-dia160: build/$(1)-dia160
+	$$(call CLEAN_PLIST,$(2),$(3) build/$(1)-dia160)
+
+check: check-$(1)-dia160
+.PHONY: check-$(1)-dia160
+endef
+
+$(eval $(call DIA_160_TEST,little-dia-tab-links,src/dylib/Patches/LittleDia/LinkKey.m $(S_HOOK) $(S_VIEWS)))
+$(eval $(call DIA_160_TEST,unload-tab,$(UNLOAD_TAB)))
+$(eval $(call DIA_160_TEST,peek-animation,$(PEEK_ANIMATION)))
+$(eval $(call DIA_160_TEST,peek-native-chat,$(S_HOOK) $(S_VIEWS)))
+$(eval $(call DIA_160_TEST,peek-native-preload,$(PEEK_NATIVE_PRELOAD)))
+$(eval $(call DIA_160_TEST,peek-tab-indicator,$(PEEK_TAB_INDICATOR)))
+$(eval $(call DIA_160_CHECK,peek-animation,com.diapatches.peek-animation.%s,))
+$(eval $(call DIA_160_CHECK,peek-native-chat,com.diapatches.peek-native-chat-test-dia160,DIATWEAKS_DOMAIN=com.diapatches.peek-native-chat-test-dia160))
+$(eval $(call DIA_160_CHECK,peek-native-preload,com.diapatches.peek-native-preload-test-dia160,DIATWEAKS_DOMAIN=com.diapatches.peek-native-preload-test-dia160))
+$(eval $(call DIA_160_CHECK,peek-tab-indicator,com.diapatches.peek-tab-indicator-test.%s,))
 
 PROFILE_COLOR_PICKER := $(call OBJSAN,$(wildcard src/dylib/Patches/ProfileColorPicker/*.m)) $(S_HOOK) $(S_VIEWS)
 
@@ -520,6 +547,8 @@ COMBINATORIAL := $(S_HOOK) $(S_VIEWS) $(S_APP) $(S_MESSAGES) $(S_BARTABS) \
 	src/dylib/Patches/Peek/Visibility.m src/dylib/Patches/Peek/Motion.m src/dylib/Patches/Peek/Selection.m \
 	src/dylib/Patches/Peek/Handoff.m \
 	src/dylib/Patches/Peek/Tab.m src/dylib/Patches/Peek/Zoom.m \
+	$(wildcard src/dylib/Patches/PeekAnimation/*.m) src/dylib/Patches/PeekChat/PeekChat.m \
+	src/dylib/Patches/PeekPreload/PeekPreload.m src/dylib/Patches/PeekTabIndicator/PeekTabIndicator.m \
 	$(LAUNCH_FLAGS) src/dylib/Patches/SplitClientHello/SplitClientHello.m \
 	src/dylib/Patches/SplitClientHello/Split.m src/dylib/Patches/SplitClientHello/Write.m src/dylib/Patches/SplitClientHello/Send.m \
 	$(LOCAL_CORE))
@@ -567,7 +596,7 @@ check-delete-profile-menu: build/delete-profile-menu
 check: check-delete-profile-menu
 .PHONY: check-delete-profile-menu
 
-check: build/diapatch build/diapatch-tests build/group-tabs build/mouse-back-forward build/vertical-tab-glow build/split-client-hello build/peek-cursor build/link-key build/peek-tabs build/peek-chat build/safe-mode build/pause build/hook-table build/updates-runtime build/settings-preview build/runtime-guards build/tidy-tabs build/drag-offset build/small-tab-shape build/toolbar-permission build/launch-flags build/little-dia-stack build/little-dia-profile build/little-dia-over build/little-dia-focus build/tracking build/hide-toolbar-settle build/command-bar-swap build/command-bar-spare build/tab-titles build/show-address-field build/destination-toggle-engine-name build/hide-chat-button build/hide-connect-app-prompt build/hide-ntp-prompts build/open-sidebar-instantly build/ai-history-search build/native-messaging build/diapatch-passkeys build/passkeys-origin build/app-icon-signing build/little-dia-route build/little-dia-tab-links build/chat-card build/peek-lifecycle build/hide-toolbar-off build/hide-toolbar-focus-bookmarks build/little-dia-launcher build/pinned-cmd-click build/command-bar-lifecycle build/window-patches build/pinned-tab-close-button build/pinned-split-close build/sidebar-tab-bugs build/unload-tab build/profile-color-picker build/historical-regressions build/abi-kvc-kvo build/view-reuse-layout build/combinatorial-stability build/local-tweaks build/patches.json
+check: build/diapatch build/diapatch-tests build/group-tabs build/mouse-back-forward build/vertical-tab-glow build/split-client-hello build/peek-cursor build/link-key build/peek-tabs build/peek-chat build/safe-mode build/pause build/hook-table build/updates-runtime build/settings-preview build/runtime-guards build/tidy-tabs build/drag-offset build/small-tab-shape build/toolbar-permission build/launch-flags build/little-dia-stack build/little-dia-profile build/little-dia-over build/little-dia-focus build/tracking build/hide-toolbar-settle build/command-bar-swap build/command-bar-spare build/tab-titles build/show-address-field build/destination-toggle-engine-name build/hide-chat-button build/hide-connect-app-prompt build/hide-ntp-prompts build/open-sidebar-instantly build/ai-history-search build/native-messaging build/diapatch-passkeys build/passkeys-origin build/app-icon-signing build/little-dia-route build/little-dia-tab-links build/little-dia-tab-links-dia160 build/chat-card build/peek-lifecycle build/hide-toolbar-off build/hide-toolbar-focus-bookmarks build/little-dia-launcher build/pinned-cmd-click build/command-bar-lifecycle build/window-patches build/pinned-tab-close-button build/pinned-split-close build/sidebar-tab-bugs build/unload-tab build/unload-tab-dia160 build/profile-color-picker build/historical-regressions build/abi-kvc-kvo build/view-reuse-layout build/combinatorial-stability build/local-tweaks build/patches.json
 	tests/tweaks-update
 	build/diapatch-tests
 	build/group-tabs
@@ -600,6 +629,7 @@ check: build/diapatch build/diapatch-tests build/group-tabs build/mouse-back-for
 	build/little-dia-over
 	build/little-dia-route
 	build/little-dia-tab-links
+	build/little-dia-tab-links-dia160
 	build/little-dia-focus
 	build/chat-card
 	build/hide-toolbar-settle
@@ -623,11 +653,14 @@ check: build/diapatch build/diapatch-tests build/group-tabs build/mouse-back-for
 	build/pinned-split-close
 	build/sidebar-tab-bugs
 	build/unload-tab
+	build/unload-tab-dia160
 	$(call CLEAN_PLIST,com.diapatches.profile-color-picker.%s,build/profile-color-picker)
 	build/historical-regressions
 	build/abi-kvc-kvo
 	$(call CLEAN_PLIST,com.diapatches.view-reuse-layout.%s,build/view-reuse-layout)
 	build/combinatorial-stability
+	build/combinatorial-stability --dia-1-60
+	build/combinatorial-stability --dia-1-58
 	scripts/build-tweaks --check
 	scripts/check-patches
 

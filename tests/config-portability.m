@@ -368,6 +368,10 @@ static void DPCheckManifest(void) {
                                                          @{ @"key" : @"nativePeekDarkness", @"type" : @"number", @"default" : @0.45, @"min" : @0, @"max" : @1 },
                                                          @{ @"key" : @"nativePeekSpeed", @"type" : @"number", @"default" : @0.9, @"min" : @0.25, @"max" : @3 } ]),
                 @"with their ranges");
+    for (NSString *key in @[ @"peekChat", @"peekPreload", @"peekTabIndicator" ]) {
+        expect(byKey[key] && ![byKey[key][@"defaultOn"] boolValue] && byKey[key][@"requires"] == NSNull.null, [key stringByAppendingString:@" is built in, off by default and doesn't need Peek"]);
+        expectEqual(byKey[key][@"settings"], @[], [key stringByAppendingString:@" has no settings of its own"]);
+    }
     expectEqual([byKey[@"littleDia"][@"settings"] valueForKey:@"key"], (@[ @"littleDiaWidth", @"littleDiaHeight" ]), @"Little Dia declares its size");
     NSMutableArray<NSString *> *commandBarKeys = [NSMutableArray new];
     for (NSString *key in @[ @"commandBar", @"commandBarBlur", @"commandBarDarken", @"commandBarShadow" ])
