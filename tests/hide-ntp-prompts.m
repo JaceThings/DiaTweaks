@@ -298,8 +298,10 @@ int main(void) {
                   [realTable layoutSubtreeIfNeeded];
                   return [realSuggestions tableView:realTable heightOfRow:0] < 0.01;
               }));
-        check("real NSTableView subtracts collapsed setup row from intrinsic height",
-              fabs(realSuggestions.intrinsicContentSize.height - 28) < 0.01);
+        check("real NSTableView reports the setup row as collapsed",
+              DPIsCollapsedSetupRow(realTable, 0) && !DPIsCollapsedSetupRow(realTable, 1));
+        check("real NSTableView measures the collapsed setup row at its real 28pt",
+              DPUncollapsedSuggestionRowHeight(realTable, 0) == 28);
         check("real NSTableView keeps non-setup row height", [realSuggestions tableView:realTable heightOfRow:1] == 28);
         check("real NSTableView hides setup cell", realDS.cells[0].hidden);
 
@@ -344,7 +346,7 @@ int main(void) {
                   return [realSuggestions tableView:realTable heightOfRow:0] == 28;
               }));
 
-        // All rows collapsed -> intrinsicContentSize height drops to 0.
+        // All rows collapsed: each one still measures its real 28pt, which the command bar takes off the page itself.
         realDS.titles = [@[ @"Upgrade Chat" ] mutableCopy];
         realDS.cells = [@[ makeCell(@"Upgrade Chat") ] mutableCopy];
         realSuggestions.baseIntrinsicHeight = 28;
@@ -352,10 +354,10 @@ int main(void) {
         [realTable layoutSubtreeIfNeeded];
         [window layoutIfNeeded];
         DPDrainMainQueue(0.05);
-        check("real NSTableView intrinsic height is 0 when every row is a setup suggestion",
+        check("real NSTableView still measures a lone collapsed setup row at 28pt",
               DPPumpUntil(^BOOL {
                   [realTable layoutSubtreeIfNeeded];
-                  return realSuggestions.intrinsicContentSize.height == 0;
+                  return DPIsCollapsedSetupRow(realTable, 0) && DPUncollapsedSuggestionRowHeight(realTable, 0) == 28;
               }));
 
         DPHideSetupSuggestions.on = NO;

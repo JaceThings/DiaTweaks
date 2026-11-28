@@ -1,22 +1,15 @@
 #import "CompactCommandBar.h"
 
 static const CGFloat DPCommandBarSpacing = 14;
-static char DPCompactedKey;
-
-static CGFloat DPHiddenRowHeight(NSView *suggestions, CGFloat *visibleOut) {
-    CGFloat aiHidden = DPHiddenSuggestionsHeight(suggestions);
-    CGFloat intrinsic = suggestions ? suggestions.intrinsicContentSize.height : -1;
-    CGFloat visible = intrinsic >= 0 ? MAX(0, intrinsic - aiHidden) : 0;
-    if (visibleOut) *visibleOut = visible;
-    return intrinsic >= 0 ? MAX(aiHidden, NSHeight(suggestions.frame) - visible) : aiHidden;
-}
+static char DPCompactedKey, DPShiftedToolbarKey;
 
 NSSize DPCompactSize(NSView *container, NSSize size) {
-    if (!DPCompactCommandBar.on && !DPTurnOffAI.on) return size;
+    if (!DPTrimsSuggestions()) return size;
     NSView *commandBar = DPCommandBarPart(container, DPDiaCommandBar), *toolbar = DPCompactToolbar(commandBar);
     NSView *input = DPCommandBarPart(commandBar, DPDiaCommandBarInput), *suggestions = DPCommandBarPart(commandBar, DPDiaCommandBarSuggestions);
-    CGFloat visible = 0, hidden = DPHiddenRowHeight(suggestions, &visible);
+    CGFloat hidden = DPHiddenSuggestionsHeight(suggestions);
     if (toolbar && input && suggestions) {
+        CGFloat visible = suggestions.intrinsicContentSize.height - hidden;
         CGFloat emptyGap = visible > 0.5 ? 0 : MAX(0, NSMinY(suggestions.frame) - NSMaxY(input.frame));
         size.height -= MAX(0, NSHeight(toolbar.frame) + emptyGap - NSMinY(input.frame));
     }
@@ -53,6 +46,7 @@ static void DPRefit(NSView *commandBar) {
     if (fabs(full.height - DPCompactSize(box, full).height - DPTrim(box)) < 0.5) return;
     if (!DPMayAdjust(box)) return;
     [box setFrameSize:full];
+    box.needsLayout = YES;
     if (DPIsKind(box, DPDiaPopover) && !box.superview.isFlipped) [box setFrameOrigin:NSMakePoint(NSMinX(before), NSMaxY(before) - NSHeight(box.frame))];
     box.superview.superview.needsLayout = YES;
 }
@@ -71,12 +65,16 @@ static void DPCommandBar_layout(NSView *self, SEL _cmd) {
     DPCallOriginal(DPCommandBar_layout, self);
     DPRefit(self);
     NSView *toolbar = DPCommandBarPart(self, DPDiaCommandBarToolbar), *suggestions = DPCommandBarPart(self, DPDiaCommandBarSuggestions);
-    CGFloat hidden = DPHiddenRowHeight(suggestions, NULL);
+    CGFloat hidden = DPHiddenSuggestionsHeight(suggestions);
     BOOL compact = DPCompactToolbar(self) != nil;
-    if (hidden && toolbar && !compact) {
+    // AppKit's engine has nothing dirty once the hidden rows go again, so a toolbar we lifted is put back here.
+    if (toolbar && !compact && (hidden || DPGet(toolbar, &DPShiftedToolbarKey))) {
+        DPSet(toolbar, &DPShiftedToolbarKey, hidden ? @YES : nil);
         NSRect frame = toolbar.frame;
         frame.origin.y = NSMaxY(suggestions.frame) - hidden;
         if (!NSEqualRects(toolbar.frame, frame) && DPMayAdjust(toolbar)) toolbar.frame = frame;
+    } else if (compact && toolbar) {
+        DPSet(toolbar, &DPShiftedToolbarKey, nil);
     }
     NSStackView *stack = DPToolbarStack(toolbar);
     if (!stack || (!compact && !DPGet(stack, &DPCompactedKey))) return;

@@ -202,7 +202,7 @@ build/show-address-field: tests/show-address-field.m src/dylib/Patches/ShowAddre
 build/destination-toggle-engine-name: tests/destination-toggle-engine-name.m src/dylib/Patches/DestinationToggleEngineName/DestinationToggleEngineName.m src/dylib/Patches/DestinationToggleEngineName/DestinationToggleEngineName.h $(S_HOOK) $(S_VIEWS) $(wildcard src/dylib/StdPatch/*.h) | build
 	clang $(CFLAGS) -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc/dylib -framework AppKit -o $@ tests/destination-toggle-engine-name.m $(S_HOOK) $(S_VIEWS)
 
-build/turn-off-ai-rows: tests/turn-off-ai-rows.m src/dylib/Patches/TurnOffAI/Rows.m $(S_HOOK) $(S_VIEWS) $(wildcard src/dylib/StdPatch/*.h src/dylib/Patches/TurnOffAI/*.h) | build
+build/turn-off-ai-rows: tests/turn-off-ai-rows.m src/dylib/Patches/TurnOffAI/Rows.m src/dylib/Patches/HideSetupSuggestions/HideSetupSuggestions.m $(S_HOOK) $(S_VIEWS) $(wildcard src/dylib/StdPatch/*.h src/dylib/Patches/TurnOffAI/*.h src/dylib/Patches/HideSetupSuggestions/*.h) | build
 	clang $(CFLAGS) -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc/dylib -framework AppKit -framework QuartzCore -o $@ $(filter %.m %.o,$^)
 
 check-turn-off-ai-rows: build/turn-off-ai-rows
@@ -248,6 +248,15 @@ NTP_PROMPTS := src/dylib/Patches/HideTrialButton/HideTrialButton.m \
 
 build/hide-ntp-prompts: tests/hide-ntp-prompts.m $(NTP_PROMPTS) src/dylib/StdPatch/Hide.m src/dylib/StdPatch/HideHosts.m $(S_HOOK) $(S_VIEWS) $(wildcard src/dylib/StdPatch/*.h) | build
 	clang $(CFLAGS) -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc/dylib -framework AppKit -o $@ tests/hide-ntp-prompts.m $(S_HOOK) $(S_VIEWS)
+
+build/hide-setup-suggestions: tests/hide-setup-suggestions.m tests/runloop.h tests/watchdog.h src/dylib/Patches/HideSetupSuggestions/HideSetupSuggestions.[hm] $(S_HOOK) $(S_VIEWS) $(wildcard src/dylib/StdPatch/*.h) | build
+	clang $(CFLAGS) $(SANITIZE) -Isrc/dylib -framework AppKit -o $@ tests/hide-setup-suggestions.m $(S_HOOK) $(S_VIEWS)
+
+check-hide-setup-suggestions: build/hide-setup-suggestions
+	build/hide-setup-suggestions
+
+check: check-hide-setup-suggestions
+.PHONY: check-hide-setup-suggestions
 
 LAUNCH_FLAGS := src/dylib/Patches/LaunchFlags/Parse.m src/dylib/Patches/LaunchFlags/LaunchFlags.m src/dylib/Patches/LaunchFlags/Rows.m
 
@@ -424,11 +433,12 @@ VIEW_REUSE_LAYOUT := $(call OBJSAN,$(wildcard src/dylib/Patches/EdgeToEdge/*.m) 
 	src/dylib/Patches/CompactCommandBar/NewTab.m src/dylib/Patches/LittleDia/Window.m \
 	src/dylib/Patches/LittleDia/Over.m src/dylib/Patches/LittleDia/Bar.m src/dylib/Patches/LittleDia/Address.m \
 	src/dylib/Patches/TurnOffAI/TurnOffAI.m src/dylib/Patches/TurnOffAI/Rows.m \
+	src/dylib/Patches/HideSetupSuggestions/HideSetupSuggestions.m \
 	src/dylib/Patches/HideToolbar/PlainTab.m src/dylib/Patches/HideToolbar/ProgressLine.m \
 	$(wildcard src/dylib/Patches/HideVerticalTabGlow/*.m)) \
 	$(S_HOOK) $(S_VIEWS)
 
-build/view-reuse-layout: tests/view-reuse-layout.m tests/watchdog.h $(VIEW_REUSE_LAYOUT) $(wildcard src/dylib/StdPatch/*.h) | build
+build/view-reuse-layout: tests/view-reuse-layout.m tests/watchdog.h $(VIEW_REUSE_LAYOUT) $(wildcard src/dylib/StdPatch/*.h src/dylib/Patches/HideSetupSuggestions/*.h) | build
 	clang $(CFLAGS) $(SANITIZE) -Isrc/dylib -framework AppKit -framework QuartzCore -framework Metal -o $@ tests/view-reuse-layout.m $(VIEW_REUSE_LAYOUT)
 
 COMBINATORIAL := $(S_HOOK) $(S_VIEWS) $(S_APP) $(S_MESSAGES) $(S_BARTABS) \
