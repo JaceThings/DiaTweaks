@@ -30,6 +30,9 @@
 #define DPDiaContentContainer   "_TtC6Window20ContentContainerView"
 #define DPDiaPeekHostView       "_TtC15TabPresentation21WorkspacePeekHostView"
 #define DPDiaPeekViewController "_TtC15TabPresentation27WorkspacePeekViewController"
+// Dia 1.60 dropped the Workspace prefix; DPPeekHostViewName and DPPeekViewControllerName pick whichever this Dia has.
+#define DPDiaPeekHostView160       "_TtC15TabPresentation12PeekHostView"
+#define DPDiaPeekViewController160 "_TtC15TabPresentation18PeekViewController"
 #define DPDiaSplitPane          "_TtC5ARCUI24SplitViewContentPaneView"
 #define DPDiaFloatingSidebar    "_TtC6Window28FloatingSidebarContainerView"
 #define DPDiaWindowBackgroundTile "_TtC15WindowTreatment24WindowBackgroundBaseView"
@@ -120,4 +123,4 @@
 #define DPDiaAppsUpsellBar      "_TtC13AppsUpsellBar17AppsUpsellBarView"
 
 // Dia's ArcWebContentsNavigationDisposition, numbered differently from Chromium's.
-enum { DPIgnoreAction = 0, DPCurrentTab = 1, DPForegroundTab = 2, DPBackgroundTab = 3, DPNewWindow = 5, DPPopup = 6, DPSplitView = 9 };
+enum { DPIgnoreAction = 0, DPCurrentTab = 1, DPForegroundTab = 2, DPBackgroundTab = 3, DPNewWindow = 5, DPPopup = 6, DPSplitView = 9, DPPeekDisposition = 11 };
