@@ -284,6 +284,14 @@ static CABasicAnimation *Basic(CALayer *layer, NSString *key) {
 
 static void Settle(void) { DPDrainMainQueue(0.05); }
 
+// Pumps the run loop in 2ms slices until the animation is exactly where a mid-flight check needs it, so a runner that stalls neither overshoots the window nor cuts it short.
+static BOOL PumpMidFlight(NSTimeInterval limit, BOOL (^ready)(void)) {
+    NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:limit];
+    while (!ready() && deadline.timeIntervalSinceNow > 0)
+        [NSRunLoop.mainRunLoop runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.002]];
+    return ready();
+}
+
 static CGFloat Alpha(CGColorRef color) { return color ? CGColorGetAlpha(color) : -1; }
 
 static void SetDefault(NSString *key, id value) {
@@ -308,7 +316,10 @@ static void TestInterrupted(void) {
     for (int clears = 0; clears < 2; clears++) {
         Host *host = MakeHost(window, NSMakeRect(220, 380, 300, 40), YES);
         DiaSetExpanded(host, YES, NO, nil);
-        DPDrainMainQueue(0.1);
+        PumpMidFlight(2, ^BOOL {
+            CALayer *p = DPPeekDimFor(host, NO).layer.presentationLayer;
+            return p && p.opacity > 0.08;
+        });
         CHECK(host->isAnimating && Basic(Layer(host, @"T"), @"dpPeekbounds"), "the open is still running");
         gSeedFromPresentation = YES;
         gClearFirst = clears;
@@ -799,21 +810,11 @@ static void TestHiddenStamp(void) {
     [window close];
 }
 
-static IMP gReduceStub;
-static IMP gReduceOriginal;
+static BOOL gReduceMotion;
 
-static void StubReduceMotion(BOOL on) {
-    Method method = class_getInstanceMethod(NSWorkspace.class, @selector(accessibilityDisplayShouldReduceMotion));
-    if (on && !gReduceStub) {
-        gReduceOriginal = method_getImplementation(method);
-        gReduceStub = imp_implementationWithBlock(^BOOL(id self) { return YES; });
-        method_setImplementation(method, gReduceStub);
-    } else if (!on && gReduceStub) {
-        method_setImplementation(method, gReduceOriginal);
-        imp_removeBlock(gReduceStub);
-        gReduceStub = gReduceOriginal = NULL;
-    }
-}
+static BOOL DPWorkspace_shouldReduceMotion(NSWorkspace *self, SEL _cmd) { return gReduceMotion; }
+
+static void StubReduceMotion(BOOL on) { gReduceMotion = on; }
 
 static void TestReduceMotionExpand(void) {
     DPPeekAnimation.on = YES;
@@ -832,6 +833,7 @@ static void TestReduceMotionExpand(void) {
     Teardown(host, destination, LandsBefore);
     for (int turn = 0; turn < 6; turn++) DPDrainMainQueue(0);
     StubReduceMotion(NO);
+    CHECK(!NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion, "Reduce Motion is off again afterwards");
     CHECK(GhostCount(root) == 0 && content.layer.animationKeys.count == 0 && host.superview == nil,
           "with Reduce Motion expanding Peek fades nothing and grows nothing");
     [window close];
@@ -961,15 +963,19 @@ static CGFloat MeshGapAt(CAKeyframeAnimation *mesh, double fraction, id other) {
 
 static void TestReversal(void) {
     DPPeekAnimation.on = YES;
+    SetDefault(@"nativePeekSpeed", @0.45);
     NSWindow *window = MakeWindow();
     Host *host = MakeHost(window, NSMakeRect(220, 380, 300, 40), YES);
     CALayer *transition = Layer(host, @"T");
     gSeedFromPresentation = gClearFirst = YES;
 
     DiaSetExpanded(host, YES, NO, nil);
-    DPDrainMainQueue(0.08);
     DPPeekState *state = DPPeekStateOf(host, NO);
     DPPeekDimView *dim = DPPeekDimFor(host, NO);
+    PumpMidFlight(2, ^BOOL {
+        CALayer *p = dim.layer.presentationLayer;
+        return p && p.opacity > 0.12 && CACurrentMediaTime() - state.startedAt >= 0.18;
+    });
     CAKeyframeAnimation *opening = [Keyframes(transition, @"dpPeekmeshTransform") copy];
     CGFloat dimShown = dim.layer.presentationLayer.opacity;
     id rested = opening.values.lastObject, full = opening.values.firstObject;
@@ -986,7 +992,10 @@ static void TestReversal(void) {
     CHECK(!Keyframes(transition, @"dpPeekopacity") || [Keyframes(transition, @"dpPeekopacity").values.firstObject doubleValue] > 0.99, "and the card is still whole as it starts to fade");
     CHECK(![transition animationForKey:@"dpPeekreopenFade"], "nothing smooths the opacity of a card that never faded");
 
-    DPDrainMainQueue(0.13);
+    PumpMidFlight(2, ^BOOL {
+        CALayer *tp = transition.presentationLayer, *dp = dim.layer.presentationLayer;
+        return tp && dp && tp.opacity < 0.85 && dp.opacity < 0.85;
+    });
     dimShown = dim.layer.presentationLayer.opacity;
     CGFloat shown = transition.presentationLayer.opacity;
     CAKeyframeAnimation *leaving = [Keyframes(transition, @"dpPeekmeshTransform") copy];
@@ -1016,6 +1025,7 @@ static void TestReversal(void) {
     CHECK(![transition animationForKey:@"dpPeekreopenFade"] && !Keyframes(transition, @"dpPeekopacity"), "and reopening one adds no smoothing");
     CHECK(MeshGap(Keyframes(transition, @"dpPeekmeshTransform").values.firstObject, full) < 1e-6, "but starts inside the link, %.6f apart", MeshGap(Keyframes(transition, @"dpPeekmeshTransform").values.firstObject, full));
     CHECK(DPPumpUntil(^BOOL { return !host->isAnimating; }), "and opens");
+    SetDefault(@"nativePeekSpeed", nil);
     [window close];
 }
 
@@ -1031,8 +1041,8 @@ static void TestMidOpenExpand(void) {
     controller.view = host;
     controller->hasPresented = YES;
     DiaSetExpanded(host, YES, NO, nil);
-    DPDrainMainQueue(0.06);
     DPPeekState *state = DPPeekStateOf(host, NO);
+    PumpMidFlight(2, ^BOOL { return CACurrentMediaTime() - state.startedAt >= 0.06 && Layer(host, @"T").presentationLayer != nil; });
     CHECK(host->isAnimating && state.active && CACurrentMediaTime() - state.startedAt < state.duration, "Peek is still opening");
     NSRect link = [destination convertRect:[host convertRect:gLink toView:nil] fromView:nil];
     NSRect card = [destination convertRect:[host convertRect:host->expandedFrame toView:nil] fromView:nil];
@@ -1094,8 +1104,8 @@ static void TestRetarget(void) {
     Host *host = MakeHost(window, NSMakeRect(220, 380, 300, 40), YES);
     CALayer *transition = Layer(host, @"T"), *card = Layer(host, @"C"), *container = Layer(host, @"X");
     DiaSetExpanded(host, YES, NO, nil);
-    DPDrainMainQueue(0.06);
     DPPeekState *state = DPPeekStateOf(host, NO);
+    PumpMidFlight(2, ^BOOL { return CACurrentMediaTime() - state.startedAt >= 0.06 && Layer(host, @"T").presentationLayer != nil; });
     CAKeyframeAnimation *before = Keyframes(transition, @"dpPeekmeshTransform");
     CAKeyframeAnimation *old = [before copy];
     double cut = (CACurrentMediaTime() - state.startedAt) / state.duration;
@@ -1125,7 +1135,7 @@ static void TestRetarget(void) {
     CHECK(DPPumpUntil(^BOOL { return !host->isAnimating && OurCount(host) == 0; }), "it settles and leaves nothing behind");
 
     DiaSetExpanded(host, NO, NO, nil);
-    DPDrainMainQueue(0.06);
+    PumpMidFlight(2, ^BOOL { return CACurrentMediaTime() - state.startedAt >= 0.06; });
     CAKeyframeAnimation *closing = Keyframes(transition, @"dpPeekmeshTransform");
     host->expandedFrame = NSMakeRect(100, 0, 760, 540);
     [host layout];
@@ -1252,8 +1262,11 @@ static void TestGhosts(void) {
     OpenAndSettle(third);
     Settle();
     Teardown(third, destination, LandsAfter);
-    DPDrainMainQueue(0.08);
     DPPeekDimView *fading = FindGhost(root);
+    PumpMidFlight(2, ^BOOL {
+        CALayer *p = fading.layer.presentationLayer;
+        return p && p.opacity > 0.05 && p.opacity < 0.92;
+    });
     CGFloat level = fading.layer.presentationLayer.opacity;
     CHECK(fading && level > 0.02 && level < 0.98, "a backdrop is fading, %.3f", level);
     Host *next = MakeHost(window, NSMakeRect(220, 380, 300, 40), YES);
@@ -1442,8 +1455,8 @@ static void TestRetargetBadShadow(void) {
     Host *host = MakeHost(window, NSMakeRect(220, 380, 300, 40), YES);
     CALayer *card = Layer(host, @"C");
     DiaSetExpanded(host, YES, NO, nil);
-    DPDrainMainQueue(0.06);
     DPPeekState *state = DPPeekStateOf(host, NO);
+    PumpMidFlight(2, ^BOOL { return CACurrentMediaTime() - state.startedAt >= 0.06; });
     CAKeyframeAnimation *mesh = Keyframes(Layer(host, @"T"), @"dpPeekmeshTransform");
     for (id toValue in @[ @42, @"not a path", [NSNull null], [NSValue valueWithRect:NSMakeRect(0, 0, 1, 1)] ]) {
         CABasicAnimation *held = [CABasicAnimation animationWithKeyPath:@"shadowPath"];
@@ -1498,6 +1511,8 @@ int main(void) {
         CHECK(DPTestPeekNamesOnly(YES), "only this Dia's Peek classes are registered");
         DPPeekAnimation.install();
         DPHook("CALayer", @selector(addAnimation:forKey:), (IMP)CountMeshAdds);
+        DPHookClass(NSWorkspace.class, @selector(accessibilityDisplayShouldReduceMotion), (IMP)DPWorkspace_shouldReduceMotion);
+        CHECK(!NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion, "Reduce Motion is off by default for this test");
         CHECK(!DPPeekAnimation.unavailable && DPPeekKnowsHost(), "the fake Dia has everything the tweak reads");
         DPRunTest(TestMounted);
         DPRunTest(TestOff);
