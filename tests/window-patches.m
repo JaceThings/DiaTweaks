@@ -208,8 +208,10 @@ static int gSubviewReads;
 @end
 
 @interface _TtC15BoostCommandBar15SuggestionsView : NSView
+@property(nonatomic) CGFloat intrinsicHeight;
 @end
 @implementation _TtC15BoostCommandBar15SuggestionsView
+- (NSSize)intrinsicContentSize { return self.intrinsicHeight >= 0 ? NSMakeSize(NSWidth(self.bounds), self.intrinsicHeight) : [super intrinsicContentSize]; }
 @end
 
 @interface _TtC15BoostCommandBar11ToolbarView : NSView
@@ -702,6 +704,36 @@ int main(void) {
         DPCompactWithChat.on = NO;
         [panel setFrameSize:NSMakeSize(600, 120)];
         CHECK(NSHeight(panel.frame) == 120 && DPTrim(panel) == 0, "AssistantPanel restores full height and clears trim when off");
+
+        // New Tab bar with setup row collapsed (intrinsicHeight == 0 while frame still holds 40pt) collapses to 1 line (61pt).
+        _TtC15BoostCommandBar8RootView *ntpBar = [[_TtC15BoostCommandBar8RootView alloc] initWithFrame:NSMakeRect(0, 0, 652, 160)];
+        _TtC15BoostCommandBar18InputContainerView *ntpInput = [[_TtC15BoostCommandBar18InputContainerView alloc] initWithFrame:NSMakeRect(0, 19, 652, 23)];
+        _TtC15BoostCommandBar15SuggestionsView *ntpSug = [[_TtC15BoostCommandBar15SuggestionsView alloc] initWithFrame:NSMakeRect(0, 60, 652, 40)];
+        ntpSug.intrinsicHeight = 0;
+        _TtC15BoostCommandBar11ToolbarView *ntpToolbar = [[_TtC15BoostCommandBar11ToolbarView alloc] initWithFrame:NSMakeRect(0, 100, 652, 60)];
+        [ntpBar addSubview:ntpInput];
+        [ntpBar addSubview:ntpSug];
+        [ntpBar addSubview:ntpToolbar];
+        _TtC20AssistantPanelUIBase22AssistantPanelRootView *ntpPanel = [[_TtC20AssistantPanelUIBase22AssistantPanelRootView alloc] initWithFrame:NSMakeRect(0, 0, 652, 160)];
+        NSView *ntpWrap = [[NSView alloc] initWithFrame:ntpPanel.bounds];
+        [ntpWrap addSubview:ntpBar];
+        [ntpPanel addSubview:ntpWrap];
+        NSView *ntpPage = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 1000, 800)];
+        NSView *ntpInner = [[NSView alloc] initWithFrame:ntpPage.bounds];
+        [ntpInner addSubview:ntpPanel];
+        [ntpPage addSubview:ntpInner];
+        [pop addSubview:ntpPage];
+        DPCompactCommandBar.on = YES;
+        DPCompactWithChat.on = YES;
+        gHiddenSuggestionsHeight = 0;
+        CHECK(fabs(DPCompactSize(ntpPanel, NSMakeSize(652, 160)).height - 61) < 0.01,
+              "DPCompactSize collapses empty gap and hidden setup row on New Tab bar to 61pt");
+        ntpSug.frame = NSMakeRect(0, 60, 652, 80);
+        ntpSug.intrinsicHeight = 40;
+        CHECK(fabs(DPCompactSize(ntpPanel, NSMakeSize(652, 200)).height - 119) < 0.01,
+              "DPCompactSize keeps visible suggestion height when 1 setup row is collapsed and 1 real row shows");
+        DPCompactCommandBar.on = NO;
+        DPCompactWithChat.on = NO;
 
         DPDragWindowFromPage.on = YES;
         [NSCursor.arrowCursor set];

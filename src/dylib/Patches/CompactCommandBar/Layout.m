@@ -3,15 +3,24 @@
 static const CGFloat DPCommandBarSpacing = 14;
 static char DPCompactedKey;
 
+static CGFloat DPHiddenRowHeight(NSView *suggestions, CGFloat *visibleOut) {
+    CGFloat aiHidden = DPHiddenSuggestionsHeight(suggestions);
+    CGFloat intrinsic = suggestions ? suggestions.intrinsicContentSize.height : -1;
+    CGFloat visible = intrinsic >= 0 ? MAX(0, intrinsic - aiHidden) : 0;
+    if (visibleOut) *visibleOut = visible;
+    return intrinsic >= 0 ? MAX(aiHidden, NSHeight(suggestions.frame) - visible) : aiHidden;
+}
+
 NSSize DPCompactSize(NSView *container, NSSize size) {
     if (!DPCompactCommandBar.on && !DPTurnOffAI.on) return size;
     NSView *commandBar = DPCommandBarPart(container, DPDiaCommandBar), *toolbar = DPCompactToolbar(commandBar);
     NSView *input = DPCommandBarPart(commandBar, DPDiaCommandBarInput), *suggestions = DPCommandBarPart(commandBar, DPDiaCommandBarSuggestions);
+    CGFloat visible = 0, hidden = DPHiddenRowHeight(suggestions, &visible);
     if (toolbar && input && suggestions) {
-        CGFloat emptyGap = suggestions.intrinsicContentSize.height > 0 ? 0 : NSMinY(suggestions.frame) - NSMaxY(input.frame);
+        CGFloat emptyGap = visible > 0.5 ? 0 : MAX(0, NSMinY(suggestions.frame) - NSMaxY(input.frame));
         size.height -= MAX(0, NSHeight(toolbar.frame) + emptyGap - NSMinY(input.frame));
     }
-    size.height -= DPHiddenSuggestionsHeight(suggestions);
+    size.height -= hidden;
     return size;
 }
 
@@ -62,7 +71,7 @@ static void DPCommandBar_layout(NSView *self, SEL _cmd) {
     DPCallOriginal(DPCommandBar_layout, self);
     DPRefit(self);
     NSView *toolbar = DPCommandBarPart(self, DPDiaCommandBarToolbar), *suggestions = DPCommandBarPart(self, DPDiaCommandBarSuggestions);
-    CGFloat hidden = DPHiddenSuggestionsHeight(suggestions);
+    CGFloat hidden = DPHiddenRowHeight(suggestions, NULL);
     BOOL compact = DPCompactToolbar(self) != nil;
     if (hidden && toolbar && !compact) {
         NSRect frame = toolbar.frame;
