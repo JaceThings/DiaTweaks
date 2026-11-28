@@ -151,7 +151,7 @@ build/little-dia-launcher: tests/little-dia-launcher.m tests/runloop.h src/dylib
 build/tracking: tests/tracking.m tests/runloop.h src/dylib/Commands/GroupTabs/Tracking.m $(O_MESSAGES) $(O_HOOK) $(O_VIEWS) $(wildcard src/dylib/StdPatch/*.h) | build
 	clang $(CFLAGS) -Isrc/dylib -framework AppKit -o $@ tests/tracking.m $(O_HOOK) $(O_VIEWS) $(O_MESSAGES)
 
-build/little-dia-tab-links: tests/little-dia-tab-links.m src/dylib/Patches/LittleDia/TabLinks.m src/dylib/Patches/LittleDia/LinkKey.m src/dylib/Patches/LittleDia/LittleDia.h $(S_HOOK) $(S_VIEWS) $(wildcard src/dylib/StdPatch/*.h) | build
+build/little-dia-tab-links: tests/little-dia-tab-links.m tests/peek-classes.h src/dylib/Patches/LittleDia/TabLinks.m src/dylib/Patches/LittleDia/LinkKey.m src/dylib/Patches/LittleDia/LittleDia.h $(S_HOOK) $(S_VIEWS) $(wildcard src/dylib/StdPatch/*.h) | build
 	clang $(CFLAGS) -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc/dylib -framework AppKit -o $@ tests/little-dia-tab-links.m src/dylib/Patches/LittleDia/LinkKey.m $(S_HOOK) $(S_VIEWS)
 
 build/little-dia-over: tests/little-dia-over.m src/dylib/Patches/LittleDia/Route.m $(O_HOOK) $(O_VIEWS) $(wildcard src/dylib/StdPatch/*.h) | build
@@ -395,7 +395,7 @@ build/sidebar-tab-bugs: tests/sidebar-tab-bugs.m $(SIDEBAR_TAB_BUGS) $(wildcard 
 UNLOAD_TAB := $(call OBJSAN,src/dylib/Patches/UnloadTab/UnloadTab.m src/dylib/Patches/UnloadTab/Pages.m src/dylib/Patches/UnloadTab/Recent.m \
 	src/dylib/Patches/PinnedTabCloseButton/PinnedTabs.m) $(S_BARTABS) $(S_MESSAGES) $(S_HOOK) $(S_VIEWS)
 
-build/unload-tab: tests/unload-tab.m tests/watchdog.h $(UNLOAD_TAB) $(wildcard src/dylib/Patches/UnloadTab/*.h src/dylib/Patches/PinnedTabCloseButton/PinnedTabs.h src/dylib/Patches/CommandBar/Tabs.h src/dylib/Commands/GroupTabs/GroupTabs.h src/dylib/StdPatch/*.h) | build
+build/unload-tab: tests/unload-tab.m tests/peek-classes.h tests/watchdog.h $(UNLOAD_TAB) $(wildcard src/dylib/Patches/UnloadTab/*.h src/dylib/Patches/PinnedTabCloseButton/PinnedTabs.h src/dylib/Patches/CommandBar/Tabs.h src/dylib/Commands/GroupTabs/GroupTabs.h src/dylib/StdPatch/*.h) | build
 	clang $(CFLAGS) $(SANITIZE) -Isrc/dylib -framework AppKit -framework QuartzCore -o $@ tests/unload-tab.m $(UNLOAD_TAB)
 
 PROFILE_COLOR_PICKER := $(call OBJSAN,$(wildcard src/dylib/Patches/ProfileColorPicker/*.m)) $(S_HOOK) $(S_VIEWS)

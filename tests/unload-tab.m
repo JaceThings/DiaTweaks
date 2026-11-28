@@ -6,6 +6,7 @@
 #import <objc/message.h>
 #import "Patches/PinnedTabCloseButton/PinnedTabMinusButton.m"
 #import "watchdog.h"
+#import "peek-classes.h"
 
 DPPatch DPPinnedTabCloseButton;
 
@@ -307,6 +308,11 @@ static void Check(BOOL ok, NSString *msg) {
 @interface DPPeekCard : NSView
 @end
 @implementation DPPeekCard
+@end
+
+@interface DPTestPeekHostView : NSView
+@end
+@implementation DPTestPeekHostView
 @end
 
 @interface _TtC18ExtensionSidePanel23WebContentContainerView : NSView
@@ -1041,6 +1047,24 @@ static void TestNonTabIsolationAndEdgeCases(_TtC3ADK18WebContentChromium *chromi
     [chatPanel addSubview:chatPage.nativeView];
     [chatPage setVisibility:2];
 
+    // Dia's own Peek mounts a pane of its own inside its host, so the page sits under a ContentPaneView that is no tab's.
+    DPTestPeekHostView *peekHost = [[DPTestPeekHostView alloc] initWithFrame:win.contentView.bounds];
+    [win.contentView addSubview:peekHost];
+    _TtC11ContentPane15ContentPaneView *peekPane = [[_TtC11ContentPane15ContentPaneView alloc] initWithFrame:NSMakeRect(0, 0, 400, 300)];
+    peekPane.contentPaneID = @"D4444444-4444-4444-4444-444444444442";
+    [peekHost addSubview:peekPane];
+    ArcWebContents *nativePeek = [ArcWebContents new];
+    nativePeek.url = [NSURL URLWithString:@"https://shared-peek.test/"];
+    nativePeek.nativeView = [[NSView alloc] initWithFrame:peekPane.bounds];
+    [peekPane addSubview:nativePeek.nativeView];
+    [nativePeek setVisibility:2];
+    Check(!DPPageIsTracked(nativePeek) && DPPageForPane(win, @"D4444444-4444-4444-4444-444444444442") == nil,
+          @"a native Peek's page under its own ContentPaneView is excluded from tracking");
+    [nativePeek setVisibility:0];
+    DPRecordVisiblePanePages();
+    Check(!DPPageIsTracked(nativePeek) && DPPageForPane(win, @"D4444444-4444-4444-4444-444444444442") == nil,
+          @"and recording the visible panes doesn't take it back");
+
     Check([DPTabContextMenu(coldDock) itemWithTitle:@"Unload Tab"] == nil,
           @"cold pinned tab never matches Peek, popup, or Side Chat WebContents at same URL");
 
@@ -1048,8 +1072,9 @@ static void TestNonTabIsolationAndEdgeCases(_TtC3ADK18WebContentChromium *chromi
     NSMenuItem *bgItem = [DPTabContextMenu(bgDock) itemWithTitle:@"Unload Tab"];
     Check(bgItem != nil && bgItem.enabled, @"real background tab matches cleanly despite non-tab WebContents at same URL");
     Trigger(bgItem);
-    Check(realBgPage.discardCount == 1 && markedPeek.discardCount == 0 && extPage.discardCount == 0 && peekPage.discardCount == 0 && popupPage.discardCount == 0,
-          @"only real tab page is discarded; Peek, ExtensionSidePanel, and popup pages remain untouched");
+    Check(realBgPage.discardCount == 1 && markedPeek.discardCount == 0 && extPage.discardCount == 0 && peekPage.discardCount == 0 && popupPage.discardCount == 0
+              && nativePeek.discardCount == 0,
+          @"only real tab page is discarded; Peek, native Peek, ExtensionSidePanel, and popup pages remain untouched");
 
     __block BOOL raceSwitched = NO;
     stCold.onFocus = ^(DPTestScriptTab *t) {
@@ -1150,6 +1175,7 @@ static void TestTabBeforeInHoldingProfile(void) {
 int main(void) {
     @autoreleasepool {
         [NSApplication sharedApplication];
+        Check(DPTestPeekNamesOnly(NO), @"only this Dia's Peek host class is registered");
         DPArmTestWatchdog(120);
         DPUnloadTab.install();
         DPUnloadTab.on = YES;
