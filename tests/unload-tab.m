@@ -44,6 +44,13 @@ static void DrainMainQueue(void) {
         [NSRunLoop.mainRunLoop runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.05]];
 }
 
+// Pages.m waits before discarding a page it just hid, so run the loop past that wait too.
+static void WaitPastHideUnload(void) {
+    NSDate *until = [NSDate dateWithTimeIntervalSinceNow:0.4];
+    while (until.timeIntervalSinceNow > 0) [NSRunLoop.mainRunLoop runMode:NSDefaultRunLoopMode beforeDate:until];
+    DrainMainQueue();
+}
+
 static int failures;
 static void Check(BOOL ok, NSString *msg) {
     if (ok) return;
@@ -615,6 +622,8 @@ static void TestRegularAndSidebarPinnedTabs(_TtC3ADK18WebContentChromium *chromi
     Check(regItem != nil && regItem.enabled, @"front regular tab offers enabled Unload Tab when other tabs exist");
     Trigger(regItem);
     DrainMainQueue();
+    Check(focusedBefore && regPage.discardCount == 0, @"front tab isn't discarded the moment it's hidden");
+    WaitPastHideUnload();
     Check(focusedBefore, @"front tab focuses another tab before discarding");
     Check(regPage.discardCount == 1, @"front tab discards after visibility leaves visible");
 
@@ -738,7 +747,7 @@ static void TestDockAndTopTabPinnedTabs(_TtC3ADK18WebContentChromium *chromium) 
     NSMenuItem *frontItem = [DPTabContextMenu(frontDock) itemWithTitle:@"Unload Tab"];
     Check(frontItem != nil && frontItem.enabled, @"front dock tile offers enabled Unload Tab even when selectionStyle is nil");
     Trigger(frontItem);
-    DrainMainQueue();
+    WaitPastHideUnload();
     Check(switchedAway && frontPage.discardCount == 1, @"front dock tile switches to before and discards on hide");
 
     [frontPage setVisibility:2];
@@ -1018,7 +1027,7 @@ static void TestOffPausedAndVerify(_TtC3ADK18WebContentChromium *chromium) {
         [page1 setVisibility:0];
     };
     Trigger([DPTabContextMenu(tab1) itemWithTitle:@"Unload Tab"]);
-    DrainMainQueue();
+    WaitPastHideUnload();
     Check(page1.discardCount == 0, @"turning tweak off prevents queued unload-on-hide from discarding");
 
     Check([DPTabContextMenu(tab1) itemWithTitle:@"Unload Tab"] == nil, @"off state adds no Unload Tab to TabView");
@@ -1143,7 +1152,7 @@ static void TestNonTabIsolationAndEdgeCases(_TtC3ADK18WebContentChromium *chromi
     stBg.onFocus = stCold.onFocus;
     NSMenuItem *raceItem = [DPTabContextMenu(frontTab) itemWithTitle:@"Unload Tab"];
     Trigger(raceItem);
-    DrainMainQueue();
+    WaitPastHideUnload();
     Check(raceSwitched && frontPage.discardCount == 0, @"switching back to visible before async discard prevents unloading visible tab");
 
     [realBgPage setVisibility:2];
@@ -1182,7 +1191,7 @@ static void TestNonTabIsolationAndEdgeCases(_TtC3ADK18WebContentChromium *chromi
     }
     Check(ephItem != nil && ephItem.enabled, @"front tab with ephemeral AppleScript tabs offers enabled Unload Tab");
     Trigger(ephItem);
-    DrainMainQueue();
+    WaitPastHideUnload();
     Check([focusedEphID isEqualToString:coldTabID] && frontPage.discardCount == 1,
           @"ephemeral AppleScript wrapper still focuses previous tab and discards front tab after autoreleasepool drain");
 
@@ -1291,7 +1300,7 @@ static void TestTabGroups(_TtC3ADK18WebContentChromium *chromium) {
     item = [PopGroupMenu(group, nil) itemWithTitle:@"Unload Tabs in Group"];
     Check(item != nil && item.enabled, @"group holding the front tab offers Unload Tabs in Group");
     Trigger(item);
-    DrainMainQueue();
+    WaitPastHideUnload();
     Check(focusedX && sw.activeTab == stX, @"front tab in the group gives way to the tab before it outside the group");
     Check(p1.discardCount == 2 && p2.discardCount == 2 && p3.discardCount == 2, @"every tab in the group unloads when the front tab can leave");
 
@@ -1306,7 +1315,7 @@ static void TestTabGroups(_TtC3ADK18WebContentChromium *chromium) {
     [p3 setVisibility:2];
     Check(DPTabBefore(win) == st2, @"the tab before the front tab is in the group");
     Trigger([PopGroupMenu(group, nil) itemWithTitle:@"Unload Tabs in Group"]);
-    DrainMainQueue();
+    WaitPastHideUnload();
     Check(sw.activeTab == st3 && p3.discardCount == 2, @"front tab stays loaded when the tab before it is in the group");
     Check(p1.discardCount == 3 && p2.discardCount == 3, @"the group's other tabs unload around the front tab");
     item = [PopGroupMenu(group, nil) itemWithTitle:@"Unload Tabs in Group"];
