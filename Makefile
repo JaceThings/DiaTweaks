@@ -374,7 +374,7 @@ check-peek-native-preload: build/peek-native-preload
 check: check-peek-native-preload
 .PHONY: check-peek-native-preload
 
-build/peek-drag-links: tests/peek-drag-links.m tests/peek-classes.h tests/runloop.h src/dylib/Patches/Peek/DragLinks.m $(S_HOOK) $(S_VIEWS) $(wildcard src/dylib/StdPatch/*.h src/dylib/Patches/Peek/Peek.h src/dylib/Patches/PeekAnimation/*.h) | build
+build/peek-drag-links: tests/peek-drag-links.m tests/peek-classes.h tests/runloop.h src/dylib/Patches/Peek/DragLinks.m src/dylib/Patches/Peek/PinnedLinks.m $(S_HOOK) $(S_VIEWS) $(wildcard src/dylib/StdPatch/*.h src/dylib/Patches/Peek/Peek.h src/dylib/Patches/PeekAnimation/*.h) | build
 	clang $(CFLAGS) $(SANITIZE) -Isrc/dylib -framework AppKit -framework QuartzCore -o $@ tests/peek-drag-links.m $(S_HOOK) $(S_VIEWS)
 
 check-peek-drag-links: build/peek-drag-links

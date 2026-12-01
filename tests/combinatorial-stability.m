@@ -237,6 +237,7 @@ double DPPeekSetting(NSString *key, double fallback) { return fallback; }
 NSView *DPPeekSwitchRow(NSString *title, NSString *detail, NSString *key, double fallback, void (*changed)(void)) { return [NSView new]; }
 NSView *DPPeekSliderRow(NSString *title, NSString *key, double fallback, double min, double max, double scale, NSString *unit, void (*changed)(void)) { return [NSView new]; }
 DPPatch DPPeekPinnedLinks = { .key = @"peekPinnedLinks", .title = @"Peek Pinned Links", .detail = @"", .symbol = @"eye", .tint = @"systemMintColor", .requires = @"peek" };
+BOOL DPPeekPinnedNative;
 
 #pragma mark - Global Test Harness State & Helpers
 

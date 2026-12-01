@@ -95,6 +95,8 @@ void DPPeekNoteDraggedLink(NSWindow *window, NSRect screenLink) {
 }
 
 #import "Patches/Peek/DragLinks.m"
+NSString *DPPeekPinnedLinksProblem(void) { return nil; }
+#import "Patches/Peek/PinnedLinks.m"
 
 // What AppKit tells a drop target, at a point in the card panel's coordinates.
 @interface DPFakeDrop : NSObject <NSDraggingInfo>
@@ -168,6 +170,28 @@ static void TestUnavailable(void) {
     DPPeek.on = YES;
     DPInstallPeekDragLinks();
     CHECK(!DPPeekDragLinks.unavailable && gInstalledPages == 0, "DiaTweaks' own Peek is enough on its own, without Dia's page hooks");
+}
+
+// Peek from Pinned Tabs hands links to Dia's Peek, so it needs Dia's Peek known or DiaTweaks' own Peek on.
+static void TestPinnedAvailability(void) {
+    gKnowsHost = NO;
+    DPPeek.on = NO;
+    DPPeekPinnedLinks.on = YES;
+    DPPeekPinnedLinks.unavailable = NO;
+    DPPeekPinnedLinks.install();
+    CHECK(DPPeekPinnedLinks.unavailable && !DPPeekPinnedLinks.on && !DPPeekPinnedNative, "with neither Peek Peek from Pinned Tabs is unavailable and off");
+    DPPeekPinnedLinks.unavailable = NO;
+    DPPeek.on = YES;
+    DPPeekPinnedLinks.on = YES;
+    DPPeekPinnedLinks.install();
+    CHECK(!DPPeekPinnedLinks.unavailable && DPPeekPinnedLinks.on && !DPPeekPinnedNative, "DiaTweaks' own Peek is enough on its own");
+    gKnowsHost = YES;
+    DPPeek.on = NO;
+    DPPeekPinnedLinks.install();
+    CHECK(!DPPeekPinnedLinks.unavailable && DPPeekPinnedNative, "Dia's Peek known lets it hand links to Dia");
+    CHECK(DPPeekPinnedLinks.section && [DPPeekPinnedLinks.section isEqualToString:@"Links"] && !DPPeekPinnedLinks.requires, "it sits in Links and doesn't need DiaTweaks' Peek");
+    // It needed DiaTweaks' Peek, which has been off since 1.2, so an update mustn't start opening pinned tabs' links in Peek.
+    CHECK(!DPPeekPinnedLinks.defaultOn, "it starts off");
 }
 
 static void TestCardGating(void) {
@@ -279,6 +303,7 @@ int main(void) {
         DPPeekDragZoneFade = 0.03;
 
         TestUnavailable();
+        TestPinnedAvailability();
         gPage = [DPFakePage new];
         gPage.nativeView = host;
         gPages = @[ gPage ];

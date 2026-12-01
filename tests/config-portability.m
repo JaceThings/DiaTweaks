@@ -360,6 +360,7 @@ static void DPCheckManifest(void) {
     expectEqual(byKey[@"commandBarBlur"][@"settings"][1], (@{ @"key" : @"commandBarBlurWindow", @"type" : @"bool", @"default" : @NO, @"min" : NSNull.null, @"max" : NSNull.null }), @"a bool setting has no range");
     expect(byKey[@"peek"] && byKey[@"peekPinnedLinks"] && byKey[@"peekDragLinks"], @"Peek and its two companions are built in, so the manifest lists them");
     expect(byKey[@"peek"] && ![byKey[@"peek"][@"defaultOn"] boolValue], @"Peek is off by default");
+    expect(byKey[@"peekPinnedLinks"] && ![byKey[@"peekPinnedLinks"][@"defaultOn"] boolValue], @"Peek from Pinned Tabs is off by default");
     expectEqual([byKey[@"peek"][@"settings"] valueForKey:@"key"], (@[ @"peekToolbar", @"peekGenie", @"peekDarkness", @"peekSpeed" ]), @"Peek declares four settings");
     expectEqual(byKey[@"peek"][@"settings"][0], (@{ @"key" : @"peekToolbar", @"type" : @"bool", @"default" : @YES, @"min" : NSNull.null, @"max" : NSNull.null }), @"Peek's switch has no range");
     expect(byKey[@"peekAnimation"] && ![byKey[@"peekAnimation"][@"defaultOn"] boolValue] && byKey[@"peekAnimation"][@"requires"] == NSNull.null, @"Genie Animation for Peek is built in, off by default and doesn't need Peek");
