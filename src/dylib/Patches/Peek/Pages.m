@@ -287,6 +287,16 @@ static id DPPeekMakePage(NSWindow *window, id source, void (^attach)(id page)) {
     return page;
 }
 
+// A page for Dia's own Peek, made from the source's factory like a warm page but handed straight to Dia, so it counts as a tab page.
+id DPPeekMakeNativePage(NSWindow *window, id source, NSURL *url) {
+    id page = DPPeekMakePage(window, source, ^(id page) {});
+    if (!page) return nil;
+    DPPeekMarkNonTab(page, NO);
+    DPPeekTrackPage(page);
+    DPPeekLoad(page, url);
+    return page;
+}
+
 // A warmed page holds a hidden renderer, and Chromium only reports a link once, so leaving it unopened must not keep it alive.
 static void DPPeekArmCool(NSWindow *window, DPPeekWarmSlot *slot) {
     NSUInteger stamp = ++slot.stamp;

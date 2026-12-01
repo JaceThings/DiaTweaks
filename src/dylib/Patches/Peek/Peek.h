@@ -221,3 +221,6 @@ NSTimeInterval DPPeekCoverDelay(void);
 void DPPeekCloseAll(void);
 void DPPeekHideDragZone(void);
 void DPPeekOpenDragged(NSURL *url, NSPoint origin);
+id DPPeekMakeNativePage(NSWindow *window, id source, NSURL *url);
+// Where a dragged link began, in screen points, for Genie when Dia's own Peek has no link of its own to grow out of.
+void DPPeekNoteDraggedLink(NSWindow *window, NSRect screenLink);
