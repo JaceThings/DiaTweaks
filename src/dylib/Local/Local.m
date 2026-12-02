@@ -276,8 +276,10 @@ static void DPLocalMake(NSMutableDictionary *job, NSString *pch) {
     [NSFileManager.defaultManager createDirectoryAtPath:output.stringByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:NULL];
     [NSFileManager.defaultManager removeItemAtPath:temporary error:NULL];
     // Rename over the old file: a running Dia may still have it mapped, and rename never disturbs that.
-    if (DPLocalCompile(job[@"sources"], job[@"includeDirs"], job[@"defines"], pch, temporary, &error)
-        && rename(temporary.fileSystemRepresentation, output.fileSystemRepresentation) == 0) {
+    BOOL built = DPLocalCompile(job[@"sources"], job[@"includeDirs"], job[@"defines"], pch, temporary, &error);
+    // Dia quarantines what clang writes for it, and macOS won't load a quarantined ad-hoc dylib.
+    if (built) removexattr(temporary.fileSystemRepresentation, "com.apple.quarantine", 0);
+    if (built && rename(temporary.fileSystemRepresentation, output.fileSystemRepresentation) == 0) {
         job[@"dylib"] = output;
         return;
     }
