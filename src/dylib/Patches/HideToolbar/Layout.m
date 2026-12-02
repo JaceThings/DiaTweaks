@@ -1,6 +1,7 @@
 #import "HideToolbar.h"
 #import "Patches/EdgeToEdge/EdgeToEdge.h"
 #import "Patches/LittleDia/LittleDia.h"
+#import "Patches/PeekURLBar/PeekURLBar.h"
 
 NSHashTable<NSView *> *DPPanes;
 static char DPFrameKey, DPFillsKey, DPLittleDiaHidKey;
@@ -55,6 +56,7 @@ NSString *DPVerifyKeptInPlace(DPPatch *patch) {
         DPToolbarHover *hover = [DPToolbarHover forPane:pane];
         NSView *bar = DPSubview(pane, DPDiaToolbar);
         if (!DPHideToolbar.on || !bar || bar.hiddenOrHasHiddenAncestor || hover.revealed || DPToolbarHasPermissionRequest(hover)) continue;
+        if (DPHidePeekURLBar.on && DPPaneInPeek(pane)) continue;
         BOOL kept = DPKeptInPlace(pane);
         if (kept && bar.alphaValue < 0.99) return @"toolbar stays hidden where an option keeps it";
         if (!kept && bar.alphaValue > 0.01) return @"toolbar shows where nothing keeps it";
@@ -63,7 +65,9 @@ NSString *DPVerifyKeptInPlace(DPPatch *patch) {
 }
 
 static CGFloat DPHidden(DPToolbarHover *hover) {
-    return DPToolbarHasPermissionRequest(hover) ? 0 : DPHideToolbar.progress * (1 - hover.inPlaceProgress);
+    if (DPToolbarHasPermissionRequest(hover)) return 0;
+    CGFloat hidden = DPHideToolbar.progress * (1 - hover.inPlaceProgress);
+    return hover.inPeek ? MAX(hidden, DPHidePeekURLBar.progress) : hidden;
 }
 
 void DPApplyToolbarOpacity(DPToolbarHover *hover) {
@@ -78,8 +82,11 @@ void DPApplyToolbarOpacity(DPToolbarHover *hover) {
 }
 
 void DPApplyToolbar(NSView *pane) {
-    BOOL active = DPHideToolbar.on || DPHideToolbar.progress > 0;
+    // Hide URL Bar in Peek hides a Peek pane's bar on its own; the ancestor walk only runs while it is on or fading.
+    BOOL peek = (DPHidePeekURLBar.on || DPHidePeekURLBar.progress > 0) && DPPaneInPeek(pane);
+    BOOL active = DPHideToolbar.on || DPHideToolbar.progress > 0 || peek;
     DPToolbarHover *hover = [DPToolbarHover forPane:pane];
+    hover.inPeek = peek;
     BOOL over = DPLittleDiaIsOver(pane.window);
     if (!active && !hover.touched && !over && !DPGet(pane, &DPLittleDiaHidKey)) return;
     NSView *bar = DPSubview(pane, DPDiaToolbar);
@@ -100,6 +107,7 @@ void DPApplyToolbar(NSView *pane) {
     NSView *bars[2] = {bar, bookmarks};
     NSUInteger barCount = bookmarks && !keep ? 2 : 1;
     hover = [DPToolbarHover attachToPane:pane];
+    hover.inPeek = peek;
     [hover updateForBar:bar bookmarks:bookmarks];
 
     CGFloat progress = active ? DPHidden(hover) : 0;
