@@ -256,9 +256,9 @@ static NSString *DPLocalPrepareDylib(NSString *path, NSString *identifier, NSStr
     [files createDirectoryAtPath:folder withIntermediateDirectories:YES attributes:nil error:NULL];
     [files removeItemAtPath:temporary error:NULL];
     if (![files copyItemAtPath:path toPath:temporary error:NULL]) return DPLocalFail(error, @"Couldn’t copy it into the cache.", nil);
-    removexattr(temporary.fileSystemRepresentation, "com.apple.quarantine", 0);
     if (!DPLocalRun(@[ @"/usr/bin/codesign", @"--force", @"--sign", @"-", temporary ]))
         return DPLocalFail(error, @"Couldn’t sign it, so macOS won’t load it.", temporary);
+    removexattr(temporary.fileSystemRepresentation, "com.apple.quarantine", 0);
     if (rename(temporary.fileSystemRepresentation, copy.fileSystemRepresentation) != 0)
         return DPLocalFail(error, @"Couldn’t put the signed tweak in place.", temporary);
     return copy;
@@ -322,6 +322,7 @@ static const struct mach_header_64 *DPLocalImageFor(NSString *path) {
 }
 
 static NSArray<NSValue *> *DPLocalOpen(NSString *dylib, NSString **error) {
+    removexattr(dylib.fileSystemRepresentation, "com.apple.quarantine", 0);
     void *handle = dlopen(dylib.fileSystemRepresentation, RTLD_NOW | RTLD_LOCAL);
     if (!handle) return DPLocalFail(error, [NSString stringWithFormat:@"Couldn’t load it: %s", dlerror()], nil);
     const struct mach_header_64 *header = DPLocalImageFor(dylib);
