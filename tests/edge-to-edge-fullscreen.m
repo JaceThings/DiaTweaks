@@ -53,6 +53,14 @@ BOOL DPAnimating(void) { return NO; }
 @implementation _TtCC14DynamicPopover28DynamicPopoverViewControllerP33_AB0357A1429F4D6D7F128058B713C93F8RootView
 @end
 
+@interface _TtC10TabSidebar17SidebarHeaderView : NSView
+@end
+@implementation _TtC10TabSidebar17SidebarHeaderView
+- (void)layout {}
+@end
+
+CGFloat DPRowLift(NSRect row, NSRect toolbar, CGFloat moved);
+
 static int failures;
 
 static void Check(BOOL ok, NSString *what) {
@@ -380,6 +388,60 @@ static void TestOffCost(void) {
     [f.container removeFromSuperview];
 }
 
+static CGFloat TopOf(NSView *view, NSWindow *window) {
+    return NSHeight(window.contentView.bounds) - NSMidY([view convertRect:view.bounds toView:nil]);
+}
+
+// #644: in the sidebar layout the header's row (window buttons, sidebar toggle, profile label) sits level with the toolbar
+// beside it, so when Edge-to-Edge lifts the toolbar the row must follow it, and be put back exactly when it's off.
+static void TestSidebarHeaderFollowsToolbar(void) {
+    Check(DPRowLift(NSMakeRect(0, 557, 10, 34), NSMakeRect(0, 560, 10, 40), 6) == 6, @"row lift: up to the toolbar's centre");
+    Check(DPRowLift(NSMakeRect(0, 557, 10, 34), NSMakeRect(0, 559, 10, 40), 6) == 5, @"row lift: measured, not the padding");
+    Check(DPRowLift(NSMakeRect(0, 557, 10, 34), NSMakeRect(0, 580, 10, 40), 6) == 0, @"row lift: never past the toolbar's own lift");
+    Check(DPRowLift(NSMakeRect(0, 557, 10, 34), NSMakeRect(0, 550, 10, 40), 6) == 0, @"row lift: never down");
+
+    SetPatches(NO, NO);
+    _TtC6Window14PlatformWindow *window = MakeWindow(NSMakeSize(900, 600), NO);
+    Fixture f = MakeFixture(window, NSMakeRect(220, 6, 674, 588));
+    f.rounded.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;  // Dia keeps its toolbar at the content's top.
+    f.bar.autoresizingMask = NSViewWidthSizable | NSViewMinYMargin;
+    _TtC10TabSidebar17SidebarHeaderView *header = [[_TtC10TabSidebar17SidebarHeaderView alloc] initWithFrame:NSMakeRect(0, 550, 128, 50)];
+    NSRect stock = NSMakeRect(18, 7, 104, 34);
+    NSStackView *row = [[NSStackView alloc] initWithFrame:stock];
+    [header addSubview:row];
+    [window.contentView addSubview:header];
+    [header layout];
+    Check(NSEqualRects(row.frame, stock), @"header: off leaves Dia's row alone");
+    Check(fabs(TopOf(row, window) - TopOf(f.bar, window)) < 0.01, @"header: the fixture starts with the row level with the toolbar");
+
+    SetPatches(YES, NO);
+    [header layout];  // Dia lays the header out before it places the page.
+    Check(NSEqualRects(row.frame, stock), @"header: nothing to follow until the toolbar is lifted");
+    header.needsLayout = NO;
+    f.container.frame = NSMakeRect(220, 6, 674, 588);  // Dia places the page with Edge-to-Edge on.
+    Check(header.needsLayout, @"header: lifting the toolbar lays the header out again");
+    [header layout];
+    CGFloat lifted = 26 - TopOf(f.bar, window);
+    Check(fabs(lifted - DPWindowPadding) < 0.01, ([NSString stringWithFormat:@"header: Edge-to-Edge lifted the toolbar by its padding (%.1f)", lifted]));
+    Check(fabs(TopOf(row, window) - TopOf(f.bar, window)) < 0.01,
+          ([NSString stringWithFormat:@"header: the row follows the toolbar up (row %.1f, toolbar %.1f)", TopOf(row, window), TopOf(f.bar, window)]));
+    NSRect up = row.frame;
+    [header layout];
+    Check(NSEqualRects(row.frame, up), @"header: laying out again doesn't lift it twice");
+    row.frame = stock;
+    [header layout];
+    Check(NSEqualRects(row.frame, up), @"header: lifts the row again after Dia puts it back");
+
+    SetPatches(NO, NO);
+    header.needsLayout = NO;
+    Relayout(&DPEdgeToEdge);
+    Check(header.needsLayout, @"header: turning Edge-to-Edge off lays the header out again");
+    [header layout];
+    Check(NSEqualRects(row.frame, stock), @"header: off puts Dia's exact row frame back");
+    [header removeFromSuperview];
+    [f.container removeFromSuperview];
+}
+
 int main(void) {
     @autoreleasepool {
         [NSApplication sharedApplication];
@@ -395,6 +457,7 @@ int main(void) {
         TestOffLeavesDiaAlone();
         TestWindowClose();
         TestOffCost();
+        TestSidebarHeaderFollowsToolbar();
     }
     if (failures) return 1;
     puts("PASS: per-window full-screen edge-to-edge, transitions, live toggles, corners, chat card, popover, pause, verify, and off");

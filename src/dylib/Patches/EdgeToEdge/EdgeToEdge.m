@@ -2,7 +2,8 @@
 
 const CGFloat DPWindowPadding = 6;
 NSHashTable<NSView *> *DPContainers;
-static char DPRequestedFrameKey, DPRadiusKey, DPAnimationKey;
+static char DPRequestedFrameKey, DPRadiusKey, DPAnimationKey, DPLiftKey, DPRowLiftKey, DPHeaderLiftedKey, DPHeaderRetriesKey;
+static NSHashTable<NSView *> *DPHeaders;
 
 NSValue *DPRequestedFrame(NSView *container) {
     return DPGet(container, &DPRequestedFrameKey);
@@ -75,6 +76,19 @@ void DPAnimateLayer(NSView *container, CALayer *layer, NSString *key, id value) 
     [layer addAnimation:move forKey:key];
 }
 
+// How far Edge-to-Edge lifted this web content's top, which carries the toolbar with it.
+static CGFloat DPTopLift(NSView *container, NSRect requested, NSRect frame) {
+    return container.superview.isFlipped ? NSMinY(requested) - NSMinY(frame) : NSMaxY(frame) - NSMaxY(requested);
+}
+
+// The sidebar headers line their row up with the toolbar beside them, so lay them out again when that toolbar moves.
+static void DPNoteLift(NSView *container, CGFloat lift) {
+    if (fabs([DPGet(container, &DPLiftKey) doubleValue] - lift) < 0.01) return;
+    DPSet(container, &DPLiftKey, lift > 0 ? @(lift) : nil);
+    for (NSView *header in DPHeaders.allObjects)
+        if (header.window == container.window) header.needsLayout = YES;
+}
+
 static void DPContainer_setFrame(NSView *self, SEL _cmd, NSRect frame) {
     BOOL active = DPEdgeToEdgeActive();
     if (active) {
@@ -95,8 +109,72 @@ static void DPContainer_setFrame(NSView *self, SEL _cmd, NSRect frame) {
     }
     CGFloat amount = active && DPMayAdjust(self) ? DPEdgeToEdgeAmount(self) : 0;
     NSRect adjusted = amount > 0 ? DPEdgeToEdgeFrame(self, frame, amount) : frame;
-    if (recording) DPSetCornerRadius(self, NSEqualRects(adjusted, frame) ? 0 : amount * DPWindowPadding);
+    if (recording) {
+        DPSetCornerRadius(self, NSEqualRects(adjusted, frame) ? 0 : amount * DPWindowPadding);
+        DPNoteLift(self, DPTopLift(self, frame, adjusted));
+    }
     DPCallOriginal(DPContainer_setFrame, self, adjusted);
+}
+
+// The leftmost toolbar in this window whose web content Edge-to-Edge lifted, and how far it went.
+static NSView *DPLiftedToolbar(NSWindow *window, CGFloat *lift) {
+    NSView *best = nil;
+    CGFloat bestX = CGFLOAT_MAX;
+    for (NSView *container in DPContainers.allObjects) {
+        CGFloat moved = [DPGet(container, &DPLiftKey) doubleValue];
+        if (container.window != window || moved < 0.5 || container.hiddenOrHasHiddenAncestor) continue;
+        CGFloat x = NSMinX([container convertRect:container.bounds toView:nil]);
+        if (x >= bestX) continue;
+        NSView *bar = DPFindView(container, ^BOOL(NSView *v) { return DPIsKind(v, DPDiaToolbar) && !v.hiddenOrHasHiddenAncestor; });
+        if (bar) best = bar, bestX = x, *lift = moved;
+    }
+    return best;
+}
+
+CGFloat DPRowLift(NSRect row, NSRect toolbar, CGFloat moved) {
+    CGFloat lift = NSMidY(toolbar) - NSMidY(row);
+    return lift >= 0.5 && lift <= moved + 0.5 ? lift : 0;
+}
+
+// In the sidebar layout Dia centres each header's row (window buttons, sidebar toggle, profile label) on the toolbar beside
+// it, so when the toolbar goes up with the web content, the row follows it: to the toolbar's centre, never past its lift.
+static void DPHeader_layout(NSView *self, SEL _cmd) {
+    DPCallOriginal(DPHeader_layout, self);
+    BOOL active = DPEdgeToEdgeActive();
+    if (!active && !DPGet(self, &DPHeaderLiftedKey)) return;
+    if (active) [DPHeaders addObject:self];
+    NSView *row = nil;
+    for (NSView *sub in self.subviews)
+        if ([sub isKindOfClass:NSStackView.class]) { row = sub; break; }
+    if (!row) return;
+    NSRect dia = [DPDiaValue(row, &DPRowLiftKey, @(row.frame)) rectValue];
+    CGFloat moved = 0, lift = 0;
+    BOOL visible = active && !self.hiddenOrHasHiddenAncestor, settled = NO;
+    NSView *bar = visible ? DPLiftedToolbar(self.window, &moved) : nil;
+    if (bar) {
+        NSRect rowRect = [self convertRect:dia toView:nil], barRect = [bar convertRect:bar.bounds toView:nil];
+        lift = DPRowLift(rowRect, barRect, moved);
+        settled = fabs(NSMidY(barRect) - NSMidY(rowRect) - lift) < 0.5;
+    }
+    // At launch Dia lays 1.60's corner header out before the page is placed and before its toolbar is in the window, then not again.
+    NSUInteger retries = [DPGet(self, &DPHeaderRetriesKey) unsignedIntegerValue];
+    if (settled) {
+        if (retries) DPSet(self, &DPHeaderRetriesKey, nil);
+    } else if (visible && retries < 8) {
+        DPSet(self, &DPHeaderRetriesKey, @(retries + 1));
+        __weak NSView *header = self;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC / 4), dispatch_get_main_queue(), ^{ header.needsLayout = YES; });
+    }
+    NSRect target = dia;
+    target.origin.y += self.isFlipped ? -lift : lift;
+    if (lift > 0) {
+        DPOverride(row, &DPRowLiftKey, @(dia), @(target));
+        DPSet(self, &DPHeaderLiftedKey, @YES);
+    } else {
+        DPSet(row, &DPRowLiftKey, nil);
+        DPSet(self, &DPHeaderLiftedKey, nil);
+    }
+    if (!NSEqualRects(row.frame, target) && DPMayAdjust(row)) row.frame = target;
 }
 
 void DPRelayoutContainers(void) {
@@ -107,6 +185,7 @@ void DPRelayoutContainers(void) {
         container.needsLayout = container.needsDisplay = YES;
         DPRestyleContainer(container);
     }
+    for (NSView *header in DPHeaders.allObjects) header.needsLayout = YES;
 }
 
 static NSString *DPVerifyEdgeToEdge(DPPatch *patch) {
@@ -135,7 +214,9 @@ static NSString *DPVerifyEdgeToEdge(DPPatch *patch) {
 
 static void DPInstallEdgeToEdge(void) {
     DPContainers = [NSHashTable weakObjectsHashTable];
+    DPHeaders = [NSHashTable weakObjectsHashTable];
     DPHook(DPDiaContentContainer, @selector(setFrame:), (IMP)DPContainer_setFrame);
+    DPHook(DPDiaSidebarHeader, @selector(layout), (IMP)DPHeader_layout);
     DPInstallRestyle();
     DPInstallPopover();
 }
