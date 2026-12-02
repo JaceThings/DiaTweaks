@@ -42,7 +42,7 @@ static void expectEqual(id actual, id expected, NSString *what) {
 
 static NSArray<NSString *> *DPExperimentalKeys(void) {
     return @[ @"briefLanguage", @"commandBarHideTab", @"commandBarSpare", @"deleteProfileMenu", @"hideToolbar", @"keepWindowsActive",
-              @"littleDiaRemember", @"littleDiaTabLinks", @"privateWindowTheme", @"skipAccount", @"splitClientHello", @"tabTitles" ];
+              @"littleDiaRemember", @"littleDiaTabLinks", @"privateWindowTheme", @"skipAccount", @"splitClientHello", @"swipeNewProfile", @"tabTitles" ];
 }
 
 static NSArray<NSString *> *DPExcludedKeys(void) {
@@ -201,7 +201,7 @@ static void DPCheckExperimentalData(void) {
         if (patch->experimental) [flagged addObject:patch->key];
         expect(![patch->detail hasSuffix:@"Experimental."], [NSString stringWithFormat:@"%@ doesn't say Experimental in its detail", patch->key]);
     }
-    expectEqual([flagged sortedArrayUsingSelector:@selector(compare:)], DPExperimentalKeys(), @"the 12 tweaks that stay Experimental are flagged");
+    expectEqual([flagged sortedArrayUsingSelector:@selector(compare:)], DPExperimentalKeys(), @"the 13 tweaks that stay Experimental are flagged");
 }
 
 static void DPCheckVisibility(void) {
@@ -210,7 +210,7 @@ static void DPCheckVisibility(void) {
     expect(DPExperimentalShown(DPPatchNamed(@"commandBar")) && DPExperimentalShown(DPPatchNamed(@"peek")), @"ordinary tweaks are always shown");
     for (NSString *key in @[ @"bitwarden", @"icloudPasswords", @"onePassword", @"passkeys", @"protonPass" ])
         expect(DPExperimentalShown(DPPatchNamed(key)), [key stringByAppendingString:@" is shown without Show Experimental Tweaks"]);
-    expectEqual(@(DPHiddenExperimentalCount()), @12, @"12 experimental tweaks are hidden");
+    expectEqual(@(DPHiddenExperimentalCount()), @13, @"13 experimental tweaks are hidden");
 
     DPOverviewView *overview = [[DPOverviewView alloc] initWithFrame:NSMakeRect(0, 0, 560, 800)];
     DPPaneView *pane = [[DPPaneView alloc] initWithTitle:@"Patches" content:overview];
@@ -221,7 +221,7 @@ static void DPCheckVisibility(void) {
     expect([labels containsObject:@"Password Managers"], @"the Password Managers folder is shown by default");
     expect(labels.count > 40 && [labels containsObject:@"Window Corners"], @"the other rows stay");
     expect(DPVisible(DPGroupTitled(overview, @"Passwords")), @"the Passwords section is shown by default");
-    expect(DPVisible(DPLabelShowing(overview, @"12 experimental tweaks are hidden.")), @"Overview says 12 are hidden");
+    expect(DPVisible(DPLabelShowing(overview, @"13 experimental tweaks are hidden.")), @"Overview says 13 are hidden");
 
     DPType(pane, @"1Password");
     expectEqual(DPVisibleLabels(overview), @[ @"Password Managers" ], @"searching a graduated password tweak finds Password Managers");
@@ -230,7 +230,7 @@ static void DPCheckVisibility(void) {
     expect(DPVisible(DPLabelShowing(overview, @"No Results")), @"and says so");
     DPType(pane, @"experimental");
     expectEqual(DPVisibleLabels(overview), @[], @"searching experimental shows no tweak rows");
-    expect(DPVisible(DPLabelShowing(overview, @"12 experimental tweaks are hidden.")), @"but finds the hidden-tweaks row");
+    expect(DPVisible(DPLabelShowing(overview, @"13 experimental tweaks are hidden.")), @"but finds the hidden-tweaks row");
     DPType(pane, @"");
 
     DPFolderView *folder = [[DPFolderView alloc] initWithFolder:DPFolderSpecNamed(@"passwordManagers")];
@@ -240,9 +240,9 @@ static void DPCheckVisibility(void) {
     expect(DPLabelShowing(folder, @"Experimental") == nil, @"graduated password rows have no Experimental badge");
 
     DPSaveOn(@"skipAccount", YES);
-    expect(DPExperimentalShown(DPPatchNamed(@"skipAccount")) && DPHiddenExperimentalCount() == 11, @"a tweak that is on is shown");
+    expect(DPExperimentalShown(DPPatchNamed(@"skipAccount")) && DPHiddenExperimentalCount() == 12, @"a tweak that is on is shown");
     expect([DPVisibleLabels(overview) containsObject:@"Skip Account"], @"its row returns");
-    expect(DPVisible(DPLabelShowing(overview, @"11 experimental tweaks are hidden.")), @"the count follows");
+    expect(DPVisible(DPLabelShowing(overview, @"12 experimental tweaks are hidden.")), @"the count follows");
 
     DPPaused = YES;
     DPPatchNamed(@"skipAccount")->on = NO;
@@ -258,7 +258,7 @@ static void DPCheckVisibility(void) {
     expect(DPShowsExperimental(), @"Show turns Show Experimental Tweaks on");
     labels = DPVisibleLabels(overview);
     expect([labels containsObject:@"Password Managers"] && [labels containsObject:@"Hide Toolbar"] && [labels containsObject:@"Skip Account"], @"every experimental row appears live");
-    expect(!DPVisible(DPLabelShowing(overview, @"12 experimental tweaks are hidden.")), @"and the hidden-tweaks row goes");
+    expect(!DPVisible(DPLabelShowing(overview, @"13 experimental tweaks are hidden.")), @"and the hidden-tweaks row goes");
     [folder sync];
     expectEqual(@(DPVisibleRowsIn(members)), @5, @"the folder page lists all five managers");
 
@@ -275,7 +275,7 @@ static void DPCheckVisibility(void) {
     NSSwitch *toggle = (NSSwitch *)DPFindView(home, ^BOOL(NSView *v) { return [v isKindOfClass:NSSwitch.class] && [v.accessibilityLabel isEqual:@"Show Experimental Tweaks"]; });
     expect(toggle && toggle.state == NSControlStateValueOn, @"Home's switch shows the saved choice");
     [toggle performClick:nil];
-    expect(!DPShowsExperimental() && DPHiddenExperimentalCount() == 12, @"Home's switch turns it off");
+    expect(!DPShowsExperimental() && DPHiddenExperimentalCount() == 13, @"Home's switch turns it off");
     DPSetShowsExperimental(YES);
     expect(toggle.state == NSControlStateValueOn, @"and follows a change made elsewhere");
     expect(DPButtonTitled(home, @"Export…") && DPButtonTitled(home, @"Import…"), @"Home has Export and Import");
