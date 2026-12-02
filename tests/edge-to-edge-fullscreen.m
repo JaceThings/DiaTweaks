@@ -31,10 +31,19 @@ BOOL DPAnimating(void) { return NO; }
 @public
     CGFloat cornerRadius;
 }
+@property BOOL syncsLayerRadiusInLayout;
 @end
 @implementation _TtC6Window20ContentContainerView
-- (void)layout {}
+- (void)layout {
+    if (self.syncsLayerRadiusInLayout) DPRoundedContent(self).layer.cornerRadius = self->cornerRadius;
+}
 - (void)updateLayer {}
+@end
+
+@interface DPTestFlippedView : NSView
+@end
+@implementation DPTestFlippedView
+- (BOOL)isFlipped { return YES; }
 @end
 
 @interface _TtC5ARCUI10ShadowView : NSView
@@ -442,6 +451,92 @@ static void TestSidebarHeaderFollowsToolbar(void) {
     [f.container removeFromSuperview];
 }
 
+static void TestSidebarCollapseAndTopTabs(void) {
+    for (NSView *c in DPFindViews(DPDiaContentContainer)) [c removeFromSuperview];
+
+    SetPatches(YES, NO);
+    _TtC6Window14PlatformWindow *window = MakeWindow(NSMakeSize(900, 600), NO);
+    Fixture f = MakeFixture(window, NSMakeRect(220, 6, 674, 588));
+    Check(!DPCornersRound(f.rounded.layer, NO) && DPCornersRound(f.rounded.layer, YES), @"sidebar open: left corners square, right round");
+    Check(DPEdgeToEdge.verify(&DPEdgeToEdge) == nil, @"sidebar open: edge-to-edge verify passes");
+    Check(DPSquareSidebarCorners.verify(&DPSquareSidebarCorners) == nil, @"sidebar open: square corners verify passes");
+
+    [CATransaction flush];
+    [NSAnimationContext runAnimationGroup:^(NSAnimationContext *context) {
+        context.duration = 0.25;
+        context.allowsImplicitAnimation = YES;
+        f.container->cornerRadius = 10;
+        f.container.frame = NSMakeRect(6, 6, 888, 588);
+    } completionHandler:nil];
+    Check(NSEqualRects(f.container.frame, NSMakeRect(0, 0, 900, 600)), @"sidebar collapse: container expands to full window");
+    Check(!DPCornersRound(f.rounded.layer, NO) && DPCornersRound(f.rounded.layer, YES), @"sidebar collapse: left corners stay square, right round");
+    Check([f.rounded.layer animationForKey:@"cornerRadii"] == nil, @"sidebar collapse: no mid-slide cornerRadii animation");
+
+    f.container->cornerRadius = 10;
+    f.container.syncsLayerRadiusInLayout = YES;
+    [f.container layout];
+    Check(f.container->cornerRadius == 16 && f.rounded.layer.cornerRadius == 16,
+          @"sidebar collapse: layout restores 16pt cornerRadius after Dia resets ivar");
+    f.container.syncsLayerRadiusInLayout = NO;
+    f.container->cornerRadius = 10;
+    f.rounded.layer.cornerRadius = 10;
+    [f.container layout];
+    Check(f.container->cornerRadius == 16 && f.rounded.layer.cornerRadius == 16,
+          @"sidebar collapse: layout restores both ivar and layer cornerRadius without Dia syncing the layer");
+    Check(DPEdgeToEdge.verify(&DPEdgeToEdge) == nil, @"sidebar collapse: edge-to-edge verify passes");
+    Check(DPSquareSidebarCorners.verify(&DPSquareSidebarCorners) == nil, @"sidebar collapse: square corners verify passes");
+
+    DrainMain();
+    for (int i = 0; i < 6; i++) {
+        for (int j = 0; j < (i < 4 ? 3 : 2); j++) [f.container layout];
+        f.container->cornerRadius = 10;
+        f.rounded.layer.cornerRadius = 10;
+        f.container.frame = NSMakeRect(220, 6, 674, 588);
+    }
+    Check(NSEqualRects(f.container.frame, NSMakeRect(220, 0, 680, 600)) && f.rounded.layer.cornerRadius == 16,
+          @"sidebar reopen: repeated layouts interleaved with frame updates do not exhaust DPMayAdjust");
+    DrainMain();
+    f.container.frame = NSMakeRect(6, 6, 888, 588);
+
+    DPSquareSidebarCorners.on = NO;
+    DPSquareSidebarCorners.progress = 0;
+    Relayout(&DPSquareSidebarCorners);
+    Check(DPCornersRound(f.rounded.layer, NO), @"sidebar collapsed + square corners off: left corners are round");
+    Check(DPEdgeToEdge.verify(&DPEdgeToEdge) == nil && DPSquareSidebarCorners.verify(&DPSquareSidebarCorners) == nil,
+          @"sidebar collapsed + square corners off: verifies pass");
+
+    SetFullScreen(window, YES);
+    f.container.frame = NSMakeRect(6, 6, 888, 588);
+    Check(!DPCornersRound(f.rounded.layer, NO), @"sidebar collapsed + full screen + square corners off: left corners square at monitor edge");
+    Check(DPEdgeToEdge.verify(&DPEdgeToEdge) == nil && DPSquareSidebarCorners.verify(&DPSquareSidebarCorners) == nil,
+          @"sidebar collapsed + full screen + square corners off: verifies pass");
+    [f.container removeFromSuperview];
+    [window close];
+
+    SetPatches(YES, NO);
+    _TtC6Window14PlatformWindow *topWindow = MakeWindow(NSMakeSize(900, 600), NO);
+    Fixture unflipped = MakeFixture(topWindow, NSMakeRect(6, 6, 888, 552));
+    Check(!DPSidebarPage(unflipped.container), @"top tabs (unflipped): not treated as sidebar page");
+    Check(DPCornersRound(unflipped.rounded.layer, NO) && DPCornersRound(unflipped.rounded.layer, YES),
+          @"top tabs (unflipped): corners below 42pt tab strip stay round");
+    Check(DPEdgeToEdge.verify(&DPEdgeToEdge) == nil && DPSquareSidebarCorners.verify(&DPSquareSidebarCorners) == nil,
+          @"top tabs (unflipped): verifies pass");
+    [unflipped.container removeFromSuperview];
+
+    DPTestFlippedView *flippedHost = [[DPTestFlippedView alloc] initWithFrame:topWindow.contentView.bounds];
+    [topWindow.contentView addSubview:flippedHost];
+    Fixture flipped = MakeFixture(topWindow, NSMakeRect(6, 42, 888, 552));
+    [flippedHost addSubview:flipped.container];
+    flipped.container.frame = NSMakeRect(6, 42, 888, 552);
+    Check(!DPSidebarPage(flipped.container), @"top tabs (flipped): not treated as sidebar page");
+    Check(DPCornersRound(flipped.rounded.layer, NO) && DPCornersRound(flipped.rounded.layer, YES),
+          @"top tabs (flipped): corners below 42pt tab strip stay round");
+    Check(DPEdgeToEdge.verify(&DPEdgeToEdge) == nil && DPSquareSidebarCorners.verify(&DPSquareSidebarCorners) == nil,
+          @"top tabs (flipped): verifies pass");
+    [flipped.container removeFromSuperview];
+    [topWindow close];
+}
+
 int main(void) {
     @autoreleasepool {
         [NSApplication sharedApplication];
@@ -458,6 +553,7 @@ int main(void) {
         TestWindowClose();
         TestOffCost();
         TestSidebarHeaderFollowsToolbar();
+        TestSidebarCollapseAndTopTabs();
     }
     if (failures) return 1;
     puts("PASS: per-window full-screen edge-to-edge, transitions, live toggles, corners, chat card, popover, pause, verify, and off");

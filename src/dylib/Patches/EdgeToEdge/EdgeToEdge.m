@@ -49,7 +49,7 @@ CGFloat DPBaseCornerRadius(NSView *container) {
     return radius ? [DPDiaValue(container, &DPRadiusKey, @(*radius)) doubleValue] : 0;
 }
 
-static void DPSetCornerRadius(NSView *container, CGFloat inset) {
+static void DPSetCornerRadius(NSView *container, CGFloat inset, BOOL markNeedsLayout) {
     CGFloat *radius = DPIvar(container, "cornerRadius");
     if (!radius) return;
     CGFloat growth = DPWindowCornerGrowth(container.window);
@@ -57,9 +57,25 @@ static void DPSetCornerRadius(NSView *container, CGFloat inset) {
     CGFloat base = DPBaseCornerRadius(container), target = MAX(0, base + inset + growth);
     if (target != base) DPOverride(container, &DPRadiusKey, @(base), @(target));
     else if (DPGet(container, &DPRadiusKey)) DPSet(container, &DPRadiusKey, nil);
-    if (*radius == target) return;
+    CALayer *layer = DPRoundedContent(container).layer;
+    BOOL changed = *radius != target;
     *radius = target;
-    container.needsLayout = YES;
+    if (layer && layer.cornerRadius != target) {
+        DPWithoutAnimation(^{ layer.cornerRadius = target; });
+        changed = YES;
+    }
+    if (changed && markNeedsLayout) container.needsLayout = YES;
+}
+
+void DPSyncCornerRadius(NSView *container) {
+    BOOL active = DPEdgeToEdgeActive();
+    if (!active && !DPGet(container, &DPRadiusKey)) return;
+    NSValue *requested = DPRequestedFrame(container);
+    if (!requested) return;
+    CGFloat amount = active ? DPEdgeToEdgeAmount(container) : 0;
+    NSRect dia = requested.rectValue;
+    NSRect adjusted = amount > 0 ? DPEdgeToEdgeFrame(container, dia, amount) : dia;
+    DPSetCornerRadius(container, NSEqualRects(adjusted, dia) ? 0 : amount * DPWindowPadding, NO);
 }
 
 void DPAnimateLayer(NSView *container, CALayer *layer, NSString *key, id value) {
@@ -110,10 +126,11 @@ static void DPContainer_setFrame(NSView *self, SEL _cmd, NSRect frame) {
     CGFloat amount = active && DPMayAdjust(self) ? DPEdgeToEdgeAmount(self) : 0;
     NSRect adjusted = amount > 0 ? DPEdgeToEdgeFrame(self, frame, amount) : frame;
     if (recording) {
-        DPSetCornerRadius(self, NSEqualRects(adjusted, frame) ? 0 : amount * DPWindowPadding);
+        DPSetCornerRadius(self, NSEqualRects(adjusted, frame) ? 0 : amount * DPWindowPadding, YES);
         DPNoteLift(self, DPTopLift(self, frame, adjusted));
     }
     DPCallOriginal(DPContainer_setFrame, self, adjusted);
+    if (recording) DPApplySquareCorners(self);
 }
 
 // The leftmost toolbar in this window whose web content Edge-to-Edge lifted, and how far it went.
@@ -199,7 +216,7 @@ static NSString *DPVerifyEdgeToEdge(DPPatch *patch) {
         }
         CALayer *layer = DPRoundedContent(container).layer;
         BOOL square = patch->on && DPFullScreen(container);
-        if (layer && (DPCornersRound(layer, YES) == square || (!DPBesideSidebar(container) && DPCornersRound(layer, NO) == square)))
+        if (layer && (DPCornersRound(layer, YES) == square || (!DPSidebarPage(container) && DPCornersRound(layer, NO) == square)))
             return square ? @"corners stay round in full screen" : @"corners are square out of full screen";
         if (!patch->on || DPEdgeToEdgeAmount(container) == 0 || DPChatCard(container)) {
             if (!NSEqualRects(container.frame, requested.rectValue)) return @"web content isn't where Dia put it";
