@@ -36,6 +36,10 @@ void DPInstallToolbarPermissionReveal(void);
 void DPRelayoutPanes(void);
 void DPApplyRelayoutPanes(DPPatch *patch);
 void DPRepaintTabs(NSWindow *window);
+extern NSHashTable<NSView *> *DPToolbarHeaders;
+void DPInstallToolbarHeaderHook(void);
+CGFloat DPHiddenToolbarHeaderAmount(NSWindow *window);
+void DPRelayoutToolbarHeaders(NSWindow *window);
 
 void DPShowCopyToast(NSView *pane, NSString *message);
 

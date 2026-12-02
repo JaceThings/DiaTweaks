@@ -23,6 +23,7 @@ static void DPInstallHideToolbar(void) {
     DPHook(DPDiaContentPane, @selector(layout), (IMP)DPPane_layout);
     DPHook(DPDiaToolbar, @selector(hitTest:), (IMP)DPToolbar_hitTest);
     DPHook(DPDiaBookmarksBar, @selector(hitTest:), (IMP)DPToolbar_hitTest);
+    DPInstallToolbarHeaderHook();
     DPInstallToolbarPermissionReveal();
 }
 
@@ -66,6 +67,20 @@ static NSString *DPVerifyHideToolbar(DPPatch *patch) {
         BOOL peek = DPHidePeekURLBar.on && DPPaneInPeek(pane);
         NSString *problem = DPVerifyToolbarHidden(pane, bar, (patch->on || peek) && !DPToolbarHasPermissionRequest(hover));
         if (problem) return problem;
+    }
+    if (patch->on) {
+        for (NSView *header in DPFindViews(DPDiaSidebarHeader)) {
+            if (header.hiddenOrHasHiddenAncestor || !header.window
+                || (header.window.styleMask & NSWindowStyleMaskFullScreen)
+                || DPHiddenToolbarHeaderAmount(header.window) < 0.99)
+                continue;
+            NSView *lights = DPFindView(header, ^BOOL(NSView *v) { return DPIsKind(v, DPDiaTrafficLights); });
+            if (!lights || lights.hiddenOrHasHiddenAncestor) continue;
+            NSRect close = DPCloseButtonInWindow(lights);
+            if (DPNearWindowCorner(close)
+                && (fabs(NSMinX(close) - DPTopTabsButtonInset) >= 0.5 || fabs(NSMinY(close) - DPTopTabsButtonInset) >= 0.5))
+                return @"window buttons aren't in the corner while the toolbar is hidden";
+        }
     }
     return nil;
 }

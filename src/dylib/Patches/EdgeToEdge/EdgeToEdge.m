@@ -2,7 +2,7 @@
 
 const CGFloat DPWindowPadding = 6;
 NSHashTable<NSView *> *DPContainers;
-static char DPRequestedFrameKey, DPRadiusKey, DPAnimationKey, DPLiftKey, DPRowLiftKey, DPHeaderLiftedKey, DPHeaderRetriesKey;
+static char DPRequestedFrameKey, DPRadiusKey, DPAnimationKey, DPLiftKey, DPHeaderLiftedKey, DPHeaderRetriesKey;
 static NSHashTable<NSView *> *DPHeaders;
 
 NSValue *DPRequestedFrame(NSView *container) {
@@ -142,7 +142,10 @@ static NSView *DPLiftedToolbar(NSWindow *window, CGFloat *lift) {
         if (container.window != window || moved < 0.5 || container.hiddenOrHasHiddenAncestor) continue;
         CGFloat x = NSMinX([container convertRect:container.bounds toView:nil]);
         if (x >= bestX) continue;
-        NSView *bar = DPFindView(container, ^BOOL(NSView *v) { return DPIsKind(v, DPDiaToolbar) && !v.hiddenOrHasHiddenAncestor; });
+        NSView *bar = DPFindView(container, ^BOOL(NSView *v) {
+            return DPIsKind(v, DPDiaToolbar) && !v.hiddenOrHasHiddenAncestor && v.alphaValue > 0
+                && (!v.superview || NSIntersectsRect(v.frame, v.superview.bounds));
+        });
         if (bar) best = bar, bestX = x, *lift = moved;
     }
     return best;
@@ -156,42 +159,43 @@ CGFloat DPRowLift(NSRect row, NSRect toolbar, CGFloat moved) {
 // In the sidebar layout Dia centres each header's row (window buttons, sidebar toggle, profile label) on the toolbar beside
 // it, so when the toolbar goes up with the web content, the row follows it: to the toolbar's centre, never past its lift.
 static void DPHeader_layout(NSView *self, SEL _cmd) {
-    DPCallOriginal(DPHeader_layout, self);
-    BOOL active = DPEdgeToEdgeActive();
-    if (!active && !DPGet(self, &DPHeaderLiftedKey)) return;
-    if (active) [DPHeaders addObject:self];
-    NSView *row = nil;
-    for (NSView *sub in self.subviews)
-        if ([sub isKindOfClass:NSStackView.class]) { row = sub; break; }
-    if (!row) return;
-    NSRect dia = [DPDiaValue(row, &DPRowLiftKey, @(row.frame)) rectValue];
-    CGFloat moved = 0, lift = 0;
-    BOOL visible = active && !self.hiddenOrHasHiddenAncestor, settled = NO;
-    NSView *bar = visible ? DPLiftedToolbar(self.window, &moved) : nil;
-    if (bar) {
-        NSRect rowRect = [self convertRect:dia toView:nil], barRect = [bar convertRect:bar.bounds toView:nil];
-        lift = DPRowLift(rowRect, barRect, moved);
-        settled = fabs(NSMidY(barRect) - NSMidY(rowRect) - lift) < 0.5;
+    BOOL active = DPEdgeToEdgeActive() && !(self.window.styleMask & NSWindowStyleMaskFullScreen);
+    if (!active) {
+        if (DPGet(self, &DPHeaderRetriesKey)) DPSet(self, &DPHeaderRetriesKey, nil);
+        if (!DPGet(self, &DPHeaderLiftedKey)) return DPCallOriginal(DPHeader_layout, self);
+        DPSet(self, &DPHeaderLiftedKey, nil);
+        for (NSView *sub in self.subviews) {
+            if (![sub isKindOfClass:NSStackView.class]) continue;
+            NSRect dia = DPSidebarRowDiaFrame(sub);
+            DPAssignSidebarRowFrame(sub, dia, dia, YES);
+            break;
+        }
+        DPCallOriginal(DPHeader_layout, self);
+        return;
     }
-    // At launch Dia lays 1.60's corner header out before the page is placed and before its toolbar is in the window, then not again.
+    DPCallOriginal(DPHeader_layout, self);
+    [DPHeaders addObject:self];
+    NSStackView *row = nil;
+    for (NSView *sub in self.subviews)
+        if ([sub isKindOfClass:NSStackView.class]) { row = (NSStackView *)sub; break; }
+    if (!row || self.hiddenOrHasHiddenAncestor) return;
+    NSRect dia = DPSidebarRowDiaFrame(row);
+    CGFloat moved = 0, lift = 0;
+    NSView *bar = DPLiftedToolbar(self.window, &moved);
+    if (bar) lift = DPRowLift([self convertRect:dia toView:nil], [bar convertRect:bar.bounds toView:nil], moved);
+    NSRect target = dia;
+    target.origin.y += self.isFlipped ? -lift : lift;
+    DPSet(self, &DPHeaderLiftedKey, lift > 0 ? @YES : nil);
+    DPAssignSidebarRowFrame(row, dia, target, !NSEqualRects(row.frame, target) && DPMayAdjust(row));
     NSUInteger retries = [DPGet(self, &DPHeaderRetriesKey) unsignedIntegerValue];
+    BOOL settled = !bar || lift > 0 || moved <= 0;
     if (settled) {
         if (retries) DPSet(self, &DPHeaderRetriesKey, nil);
-    } else if (visible && retries < 8) {
+    } else if (self.window && retries < 8) {
         DPSet(self, &DPHeaderRetriesKey, @(retries + 1));
         __weak NSView *header = self;
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC / 4), dispatch_get_main_queue(), ^{ header.needsLayout = YES; });
     }
-    NSRect target = dia;
-    target.origin.y += self.isFlipped ? -lift : lift;
-    if (lift > 0) {
-        DPOverride(row, &DPRowLiftKey, @(dia), @(target));
-        DPSet(self, &DPHeaderLiftedKey, @YES);
-    } else {
-        DPSet(row, &DPRowLiftKey, nil);
-        DPSet(self, &DPHeaderLiftedKey, nil);
-    }
-    if (!NSEqualRects(row.frame, target) && DPMayAdjust(row)) row.frame = target;
 }
 
 void DPRelayoutContainers(void) {

@@ -2,57 +2,26 @@
 
 extern DPPatch DPCompactSidebarHeader;
 static const CGFloat DPHeaderTrim = 10;
-static const CGFloat DPTopTabsButtonInset = 14;
 static NSHashTable<NSView *> *DPSidebars;
 static NSHashTable *DPFramedClasses, *DPButtonsRowClasses;
 static Class DPHeaderClass;
-static char DPHeaderFrameKey, DPButtonsKey, DPRetriesKey, DPSidebarKey, DPSidebarChildKey, DPRowFrameKey, DPCorneredKey;
+static char DPHeaderFrameKey, DPButtonsKey, DPRetriesKey, DPSidebarKey, DPSidebarChildKey, DPCorneredKey;
 
 static NSRect DPLaidOutHeader(NSView *header) {
     return [DPDiaValue(header, &DPHeaderFrameKey, @(header.frame)) rectValue];
 }
 
-// Dia 1.60 draws the buttons in a second header over the sidebar's corner and can leave AppKit's close button in the
-// sidebar header's hidden copy, so without one here this is where the close button sits in these lights: leading, centred.
-NSRect DPCloseButtonRect(NSRect lights, NSSize close) {
-    return NSMakeRect(NSMinX(lights), NSMidY(lights) - close.height / 2, close.width, close.height);
-}
-
-static NSRect DPCloseButtonInWindow(NSView *lights) {
-    NSView *close = [lights.window standardWindowButton:NSWindowCloseButton];
-    if (!close || !lights.window) return NSZeroRect;
-    NSRect r = [close isDescendantOf:lights] ? [close convertRect:close.bounds toView:nil]
-                                             : DPCloseButtonRect([lights convertRect:lights.bounds toView:nil], close.frame.size);
-    r.origin.y = NSHeight(lights.window.contentView.superview.bounds) - NSMaxY(r);
-    return r;
-}
-
-static BOOL DPNearCorner(NSRect close) {
-    return !NSIsEmptyRect(close) && fabs(DPTopTabsButtonInset - NSMinX(close)) <= 6 && fabs(DPTopTabsButtonInset - NSMinY(close)) <= 6;
-}
-
-static NSRect DPCorneredRow(NSView *row, NSRect frame) {
-    if (!DPCompactSidebarHeader.on) return frame;
-    NSView *lights = DPGet(row, &DPButtonsKey);
-    NSWindow *window = row.window;
-    if (lights.superview != row || lights.hiddenOrHasHiddenAncestor || !window || (window.styleMask & NSWindowStyleMaskFullScreen)) return frame;
-    NSRect old = row.frame, close = DPCloseButtonInWindow(lights);
-    BOOL flipped = row.superview.isFlipped;
-    close.origin.x += frame.origin.x - NSMinX(old);
-    close.origin.y += flipped ? frame.origin.y - NSMinY(old) : NSMinY(old) - frame.origin.y;
-    CGFloat dx = DPTopTabsButtonInset - NSMinX(close), dy = DPTopTabsButtonInset - NSMinY(close);
-    if (DPNearCorner(close)) {
-        frame.origin.x += dx;
-        frame.origin.y += flipped ? dy : -dy;
-    }
-    return frame;
-}
-
 static void DPButtonsRow_setFrame(NSView *self, SEL _cmd, NSRect frame) {
-    if (DPCompactSidebarHeader.on && DPGet(self, &DPButtonsKey)) {
-        NSRect cornered = DPCorneredRow(self, frame);
-        if (!NSEqualRects(cornered, frame)) DPOverride(self, &DPRowFrameKey, @(frame), @(cornered));
-        frame = cornered;
+    if (DPCompactSidebarHeader.on) {
+        NSView *lights = DPGet(self, &DPButtonsKey);
+        if (lights && !lights.hiddenOrHasHiddenAncestor) {
+            NSRect dia = DPSidebarRowDiaFrameFor(self, frame), cornered = DPCorneredButtonsRow(self, lights, dia);
+            if (!NSEqualRects(dia, cornered)) {
+                DPAssignSidebarRowFrame(self, dia, cornered, NO);
+                if (self.superview) DPSet(self.superview, &DPCorneredKey, self);
+                frame = cornered;
+            }
+        }
     }
     DPCallOriginal(DPButtonsRow_setFrame, self, frame);
 }
@@ -74,32 +43,26 @@ static NSView *DPNoteButtons(NSView *header) {
 static void DPHeader_layout(NSView *self, SEL _cmd) {
     if (!DPCompactSidebarHeader.on) {
         if (DPGet(self, &DPRetriesKey)) DPSet(self, &DPRetriesKey, nil);
-        DPCallOriginal(DPHeader_layout, self);
-        // A header whose size never changes, like 1.60's corner one, isn't laid out again by Dia, so put its row back.
         NSView *row = DPGet(self, &DPCorneredKey);
-        if (!row) return;
-        DPSet(self, &DPCorneredKey, nil);
-        NSRect dia = [DPDiaValue(row, &DPRowFrameKey, @(row.frame)) rectValue];
-        DPSet(row, &DPRowFrameKey, nil);
-        if (!NSEqualRects(dia, row.frame) && row.superview == self) row.frame = dia;
+        if (row) {
+            DPSet(self, &DPCorneredKey, nil);
+            NSRect dia = DPSidebarRowDiaFrame(row);
+            DPAssignSidebarRowFrame(row, dia, dia, row.superview == self);
+        }
+        DPCallOriginal(DPHeader_layout, self);
         return;
     }
     DPNoteButtons(self);
     DPCallOriginal(DPHeader_layout, self);
     NSView *lights = DPNoteButtons(self), *row = lights.superview;
-    if (!lights || lights.hiddenOrHasHiddenAncestor || row == self) return;
-    NSRect cornered = DPCorneredRow(row, row.frame);
-    if (!NSEqualRects(cornered, row.frame) && DPMayAdjust(row)) {
-        DPOverride(row, &DPRowFrameKey, @(row.frame), @(cornered));
-        DPSet(self, &DPCorneredKey, row);
-        row.frame = cornered;
-    }
-    // At launch Dia lays the header out before the buttons are in it, or 1.60's corner header before it reaches the corner,
-    // then not again until the sidebar changes.
+    if (!lights || lights.hiddenOrHasHiddenAncestor || !row || row == self) return;
+    NSRect dia = DPSidebarRowDiaFrame(row), cornered = DPCorneredButtonsRow(row, lights, dia);
+    DPSet(self, &DPCorneredKey, NSEqualRects(dia, cornered) ? nil : row);
+    DPAssignSidebarRowFrame(row, dia, cornered, !NSEqualRects(cornered, row.frame) && DPMayAdjust(row));
     NSUInteger retries = [DPGet(self, &DPRetriesKey) unsignedIntegerValue];
-    if (DPNearCorner(DPCloseButtonInWindow(lights))) {
+    if (DPNearWindowCorner(DPCloseButtonInWindow(lights))) {
         if (retries) DPSet(self, &DPRetriesKey, nil);
-    } else if (self.window && retries < 8) {
+    } else if (self.window && !(self.window.styleMask & NSWindowStyleMaskFullScreen) && retries < 8) {
         DPSet(self, &DPRetriesKey, @(retries + 1));
         __weak NSView *header = self;
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC / 4), dispatch_get_main_queue(), ^{ header.needsLayout = YES; });
