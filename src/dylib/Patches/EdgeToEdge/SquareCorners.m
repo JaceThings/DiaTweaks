@@ -31,19 +31,26 @@ static void DPClearCornerRadii(CALayer *layer) {
     layer.cornerRadii = round;
 }
 
+static void DPSetCornerRadii(NSView *container, CALayer *layer, CACornerRadii radii) {
+    CACornerRadii current = layer.cornerRadii;
+    if (memcmp(&current, &radii, sizeof(radii)) != 0)
+        DPAnimateLayer(container, layer, @"cornerRadii", [NSValue valueWithBytes:&radii objCType:@encode(CACornerRadii)]);
+}
+
 static void DPMaskCorners(NSView *container, CALayer *layer, CGFloat left, CGFloat right) {
     if ([layer respondsToSelector:@selector(setCornerRadii:)]) {
-        layer.mask = nil;
-        layer.maskedCorners = DPLeftCorners | DPRightCorners;
+        if (layer.mask) layer.mask = nil;
+        if (layer.maskedCorners != (DPLeftCorners | DPRightCorners)) layer.maskedCorners = DPLeftCorners | DPRightCorners;
         // Square stays a hair above zero, which DPRadiiEmpty would read as unset.
         CGFloat l = MAX(0.01, layer.cornerRadius * (1 - left)), r = MAX(0.01, layer.cornerRadius * (1 - right));
         CACornerRadii radii = { { l, l }, { r, r }, { r, r }, { l, l } };
-        DPAnimateLayer(container, layer, @"cornerRadii", [NSValue valueWithBytes:&radii objCType:@encode(CACornerRadii)]);
+        DPSetCornerRadii(container, layer, radii);
         return;
     }
     if ((left == 0 || left == 1) && (right == 0 || right == 1)) {
-        layer.mask = nil;
-        layer.maskedCorners = (left == 1 ? 0 : DPLeftCorners) | (right == 1 ? 0 : DPRightCorners);
+        if (layer.mask) layer.mask = nil;
+        CACornerMask corners = (left == 1 ? 0 : DPLeftCorners) | (right == 1 ? 0 : DPRightCorners);
+        if (layer.maskedCorners != corners) layer.maskedCorners = corners;
         return;
     }
     CALayer *mask = layer.mask.sublayers.count == 2 ? layer.mask : [CALayer layer];
@@ -130,7 +137,8 @@ BOOL DPCornersRound(CALayer *layer, BOOL right) {
 }
 
 BOOL DPBesideSidebar(NSView *container) {
-    return NSMinX(container.frame) > DPWindowPadding + 1 && !DPChatCard(container);
+    NSValue *requested = DPRequestedFrame(container);
+    return DPFrameBesideSidebar(container, requested ? requested.rectValue : container.frame) && !DPChatCard(container);
 }
 
 // In the sidebar layout the page spans the window's height even while the sidebar is hidden, whereas top tabs sit above it.
@@ -141,7 +149,7 @@ BOOL DPSidebarPage(NSView *container) {
     if (!superview) return NO;
     NSValue *requested = DPRequestedFrame(container);
     NSRect frame = requested ? requested.rectValue : container.frame, bounds = superview.bounds;
-    return NSMinY(frame) - NSMinY(bounds) <= DPWindowPadding + 1 && NSMaxY(bounds) - NSMaxY(frame) <= DPWindowPadding + 1;
+    return NSMinY(frame) - NSMinY(bounds) <= DPMaxPageFrameWidth + 1 && NSMaxY(bounds) - NSMaxY(frame) <= DPMaxPageFrameWidth + 1;
 }
 
 BOOL DPFullScreen(NSView *container) {
@@ -151,12 +159,11 @@ BOOL DPFullScreen(NSView *container) {
 static CALayer *DPCornerShape(NSView *container, CGFloat *base, CGFloat *grow, CGFloat *left, CGFloat *right) {
     CALayer *layer = DPRoundedContent(container).layer;
     if (!layer) return nil;
-    CGFloat amount = DPEdgeToEdgeAmount(container);
+    CGFloat amount = DPFramelessAmount(container);
     *right = DPFullScreen(container) ? amount : 0;
     BOOL beside = DPBesideSidebar(container);
-    *left = beside                  ? DPSquareSidebarCorners.progress * amount
-          : DPSidebarPage(container) ? MAX(*right, DPSquareSidebarCorners.progress * amount)
-                                    : *right;
+    CGFloat square = DPPageFrameWidth() == 0 ? DPSquareSidebarCorners.progress * amount : 0;
+    *left = beside ? square : DPSidebarPage(container) ? MAX(*right, square) : *right;
     CGFloat growth = DPWindowCornerGrowth(container.window);
     if (growth > 0 && layer.cornerRadius > 0 && beside) *left = 1 - (1 - *left) * (layer.cornerRadius - growth) / layer.cornerRadius;
     *base = DPBaseCornerRadius(container) ?: layer.cornerRadius;
@@ -231,7 +238,7 @@ void DPRoundCornerControls(NSView *container) {
         CGSize l = CGSizeMake(topLeft, topLeft), r = CGSizeMake(topRight, topRight), d = CGSizeMake(dia, dia);
         CACornerRadii radii = layer.contentsAreFlipped ? (CACornerRadii){ d, d, r, l } : (CACornerRadii){ l, r, d, d };
         DPSet(layer, &DPControlCornerKey, @YES);
-        DPAnimateLayer(container, layer, @"cornerRadii", [NSValue valueWithBytes:&radii objCType:@encode(CACornerRadii)]);
+        DPSetCornerRadii(container, layer, radii);
         return NO;
     });
 }
@@ -243,12 +250,16 @@ static void DPUseContinuousCurve(CALayer *layer) {
 }
 
 void DPApplySquareCorners(NSView *container) {
-    BOOL active = DPEdgeToEdgeActive();
-    if (!active && !DPGet(container, &DPCornersTouchedKey)) return;
+    if (!DPWindowCorners.on && DPEdgeToEdgeAmount(container) == 0) {
+        if (DPGet(container, &DPCornersTouchedKey)) {
+            CALayer *layer = DPRoundedContent(container).layer;
+            if (layer) DPRestoreSquareCorners(container, layer);
+        }
+        return;
+    }
     CGFloat base, grow, left, right;
     CALayer *layer = DPCornerShape(container, &base, &grow, &left, &right);
     if (!layer) return;
-    if (!active) return DPRestoreSquareCorners(container, layer);
     DPSet(container, &DPCornersTouchedKey, @YES);
     DPWithoutAnimation(^{
         DPUseContinuousCurve(layer);
@@ -290,15 +301,15 @@ static NSString *DPVerifySquareCorners(DPPatch *patch) {
         CALayer *layer = DPRoundedContent(container).layer;
         if (!layer) return @"no rounded web content found";
         if (!DPSidebarPage(container)) continue;
-        BOOL square = (patch->on && DPEdgeToEdgeAmount(container) > 0.5) || (!DPBesideSidebar(container) && DPEdgeToEdge.on && DPFullScreen(container));
+        BOOL beside = DPBesideSidebar(container);
+        BOOL square = DPFramelessAmount(container) > 0.5 && ((patch->on && DPPageFrameWidth() == 0) || (!beside && DPFullScreen(container)));
         if (DPCornersRound(layer, NO) == square) return square ? @"corners by the sidebar are round" : @"corners by the sidebar are square";
     }
     return nil;
 }
 
 DP_PATCH(DPSquareSidebarCorners) {
-    .key = @"squareSidebarCorners",
-    .defaultOn = YES,
+    .key = DPSquareSidebarCornersKey,
     .order = 20,
     .title = @"Square Corners Next to Sidebar",
     .detail = @"Give web pages square corners where they meet the sidebar.",

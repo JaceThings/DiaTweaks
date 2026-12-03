@@ -5,10 +5,18 @@
 #import "Patches/EdgeToEdge/EdgeToEdge.h"
 
 BOOL DPTesting = YES;
+NSNotificationName const DPPatchesDidChangeNotification = @"DPPatchesDidChange";
 BOOL DPPaused, DPPausedAtLaunch;
 DPPatch DPWindowCorners;
 CGFloat DPWindowCornerGrowth(NSWindow *window) { return 0; }
 BOOL DPAnimating(void) { return NO; }
+BOOL DPSavedOn(DPPatch *patch) { return patch->on; }
+void DPSetPatch(DPPatch *patch, BOOL on, BOOL save) { patch->on = patch->progress = on; }
+
+static void (^DPTestFrameConfirmation)(NSModalResponse);
+void DPPresentAlert(NSAlert *alert, NSWindow *window, void (^finish)(NSModalResponse)) {
+    DPTestFrameConfirmation = finish;
+}
 
 @interface _TtC6Window14PlatformWindow : NSWindow
 @property CGFloat fakeCornerRadius;
@@ -32,12 +40,22 @@ BOOL DPAnimating(void) { return NO; }
     CGFloat cornerRadius;
 }
 @property BOOL syncsLayerRadiusInLayout;
+@property NSUInteger frameWrites;
 @end
 @implementation _TtC6Window20ContentContainerView
+- (void)setFrame:(NSRect)frame {
+    _frameWrites++;
+    [super setFrame:frame];
+}
 - (void)layout {
     if (self.syncsLayerRadiusInLayout) DPRoundedContent(self).layer.cornerRadius = self->cornerRadius;
 }
 - (void)updateLayer {}
+@end
+
+@interface DPTestAssistantSidebarViewControllerRootView : NSView
+@end
+@implementation DPTestAssistantSidebarViewControllerRootView
 @end
 
 @interface DPTestFlippedView : NSView
@@ -163,11 +181,14 @@ static void TestPerWindowIsolation(void) {
     Check(NSEqualRects(a.container.frame, NSMakeRect(220, 0, 1220, 900)), @"full-screen container reaches the edges");
     Check(NSEqualRects(b.container.frame, NSMakeRect(220, 6, 674, 588)), @"windowed container stays where Dia put it");
 
+    for (int i = 0; i < 8; i++) b.container.frame = b.container.frame;
+    Check(DPMayAdjust(b.container), @"native frame writes leave the resize budget alone");
+    NSUInteger otherWrites = a.container.frameWrites;
     SetFullScreen(plain, YES);
     [NSNotificationCenter.defaultCenter postNotificationName:NSWindowDidEnterFullScreenNotification object:plain];
     DrainMain();
     Check(NSEqualRects(b.container.frame, NSMakeRect(220, 0, 680, 600)), @"entering full screen drops the padding");
-    Check(NSEqualRects(a.container.frame, NSMakeRect(220, 0, 1220, 900)), @"the other window is untouched");
+    Check(a.container.frameWrites == otherWrites, @"a full-screen transition writes no frames in the other window");
 
     SetFullScreen(plain, NO);
     [NSNotificationCenter.defaultCenter postNotificationName:NSWindowDidExitFullScreenNotification object:plain];
@@ -537,9 +558,228 @@ static void TestSidebarCollapseAndTopTabs(void) {
     [topWindow close];
 }
 
+static void UseFrameWidth(NSNumber *width) {
+    if (width) [DPSettingsDefaults() setObject:width forKey:DPPageFrameWidthKey];
+    else [DPSettingsDefaults() removeObjectForKey:DPPageFrameWidthKey];
+    [NSNotificationCenter.defaultCenter postNotificationName:DPPatchesDidChangeNotification object:nil];
+}
+
+static void TestOnlyWhenSidebarHidden(void) {
+    Check(DPEdgeToEdge.defaultOn && DPSidebarHiddenOnly.defaultOn && DPFullScreenOnly.defaultOn,
+          @"new profiles start with Edge-to-Edge and both frame conditions enabled");
+    for (NSView *container in DPFindViews(DPDiaContentContainer)) [container removeFromSuperview];
+
+    SetPatches(YES, NO);
+    _TtC6Window14PlatformWindow *window = MakeWindow(NSMakeSize(900, 600), NO);
+    _TtC6Window14PlatformWindow *other = MakeWindow(NSMakeSize(900, 600), NO);
+    NSRect docked = NSMakeRect(220, 6, 674, 588), hidden = NSMakeRect(6, 6, 888, 588);
+    NSRect frameless = NSMakeRect(0, 0, 900, 600);
+    Fixture page = MakeFixture(window, docked), otherPage = MakeFixture(other, hidden);
+
+    DPSidebarHiddenOnly.on = YES;
+    DPSidebarHiddenOnly.progress = 1;
+    UseFrameWidth(nil);
+    Relayout(&DPSidebarHiddenOnly);
+    Check(NSEqualRects(page.container.frame, docked), @"docked sidebar restores Dia's frame immediately");
+    Check(page.container->cornerRadius == 10 && DPCornersRound(page.rounded.layer, NO)
+          && DPCornersRound(page.rounded.layer, YES), @"a visible frame keeps the corners rounded");
+    UseFrameWidth(@0);
+    Check(!DPCornersRound(page.rounded.layer, NO) && DPSquareSidebarCorners.on,
+          @"removing the frame restores the saved square corner choice");
+    DPSquareSidebarCorners.on = NO;
+    DPSquareSidebarCorners.progress = 0;
+    Relayout(&DPSquareSidebarCorners);
+    Check(DPCornersRound(page.rounded.layer, NO), @"turning off square corners rounds the framed edge");
+    UseFrameWidth(@12);
+    Check(NSEqualRects(page.container.frame, NSMakeRect(220, 12, 668, 576)), @"the docked sidebar keeps the custom frame");
+    UseFrameWidth(nil);
+    Check(NSEqualRects(otherPage.container.frame, frameless), @"docked sidebar affects only its own window");
+
+    DrainMain();
+    page.container.frame = hidden;
+    Check(NSEqualRects(page.container.frame, frameless), @"closing the sidebar removes the frame");
+    NSView *overlay = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 214, 600)];
+    [window.contentView addSubview:overlay positioned:NSWindowAbove relativeTo:page.container];
+    page.container.frame = hidden;
+    Check(NSEqualRects(page.container.frame, frameless), @"an overlay that leaves the page in place stays frameless");
+    [overlay removeFromSuperview];
+
+    page.container.frame = NSMakeRect(6, 6, 888, 552);
+    Check(NSEqualRects(page.container.frame, NSMakeRect(0, 0, 900, 558)),
+          @"top tabs keep their strip and remove the page padding on the other sides");
+
+    SetFullScreen(window, YES);
+    SetPatches(YES, YES);
+    DrainMain();
+    page.container.frame = docked;
+    Relayout(&DPFullScreenOnly);
+    Check(NSEqualRects(page.container.frame, docked), @"full screen with a docked sidebar still keeps the frame");
+    Check(DPEdgeToEdge.verify(&DPEdgeToEdge) == nil && DPSquareSidebarCorners.verify(&DPSquareSidebarCorners) == nil,
+          @"the existing checks accept Dia's frame and corners with a docked sidebar");
+    page.container.frame = hidden;
+    Check(NSEqualRects(page.container.frame, frameless), @"both options allow a full-screen page with its sidebar hidden");
+    SetFullScreen(window, NO);
+    Relayout(&DPFullScreenOnly);
+    Check(NSEqualRects(page.container.frame, hidden), @"full-screen-only still keeps the frame in a window");
+
+    SetPatches(YES, NO);
+    DrainMain();
+    other.contentView.boundsOrigin = NSMakePoint(100, 0);
+    otherPage.container.frame = NSOffsetRect(hidden, 100, 0);
+    Check(NSEqualRects(otherPage.container.frame, other.contentView.bounds),
+          @"a shifted parent origin does not look like a docked sidebar");
+
+    UseFrameWidth(@4);
+    DPSidebarHiddenOnly.on = NO;
+    DPSidebarHiddenOnly.progress = 0;
+    Relayout(&DPSidebarHiddenOnly);
+    Check(NSEqualRects(page.container.frame, NSMakeRect(4, 4, 892, 592)),
+          @"turning sidebar behavior off uses the selected width with the sidebar hidden");
+
+    [page.container removeFromSuperview];
+    [otherPage.container removeFromSuperview];
+    [window close];
+    [other close];
+}
+
+static void TestFrameWidthControls(void) {
+    Check(DPEdgeToEdge.rows != NULL, @"Edge-to-Edge exposes frame width controls");
+    if (!DPEdgeToEdge.rows) return;
+    for (NSView *container in DPFindViews(DPDiaContentContainer)) [container removeFromSuperview];
+
+    SetPatches(YES, NO);
+    _TtC6Window14PlatformWindow *window = MakeWindow(NSMakeSize(900, 600), NO);
+    NSRect dia = NSMakeRect(4, 4, 892, 592);
+    Fixture page = MakeFixture(window, dia);
+    NSView *row = DPEdgeToEdge.rows().firstObject;
+    NSSlider *slider = (NSSlider *)DPFindView(row, ^BOOL(NSView *view) { return [view isKindOfClass:NSSlider.class]; });
+    NSButton *reset = (NSButton *)DPFindView(row, ^BOOL(NSView *view) { return [view isKindOfClass:NSButton.class]; });
+    Check(slider && reset, @"frame controls include a slider and reset button");
+    if (!slider || !reset) return;
+
+    [DPSettingsDefaults() setDouble:7 forKey:DPPageFrameWidthKey];
+    [(id)row setEnabled:YES];
+    Check(slider.doubleValue == 7, @"the slider reads saved settings even before layout refreshes");
+    UseFrameWidth(nil);
+    [(id)row setEnabled:YES];
+    Check(slider.minValue == 0 && slider.maxValue == 12 && slider.doubleValue == 4,
+          @"the slider defaults to Dia's actual frame width");
+    Check(NSEqualRects(page.container.frame, dia), @"reset restores Dia's frame");
+
+    slider.doubleValue = 12;
+    [slider sendAction:slider.action to:slider.target];
+    Check(NSEqualRects(page.container.frame, NSMakeRect(12, 12, 876, 576)), @"12 pt thickens Dia's frame");
+    Check(page.container->cornerRadius == 10, @"increasing frame width keeps Dia's corner radius");
+    Check(!DPBesideSidebar(page.container), @"a wide frame does not look like a docked sidebar");
+    DPFullScreenOnly.on = YES;
+    DPFullScreenOnly.progress = 1;
+    Relayout(&DPFullScreenOnly);
+    Check(NSEqualRects(page.container.frame, dia), @"full-screen-only leaves the windowed frame at Dia's width");
+    SetFullScreen(window, YES);
+    Relayout(&DPFullScreenOnly);
+    Check(NSEqualRects(page.container.frame, NSMakeRect(12, 12, 876, 576)), @"full-screen-only applies the selected width in full screen");
+    DPFullScreenOnly.on = NO;
+    DPFullScreenOnly.progress = 0;
+    SetFullScreen(window, NO);
+    slider.doubleValue = 0;
+    [slider sendAction:slider.action to:slider.target];
+    Check(NSEqualRects(page.container.frame, NSMakeRect(0, 0, 900, 600)), @"zero removes Dia's frame");
+    SetPatches(YES, YES);
+    slider.doubleValue = 5;
+    [slider sendAction:slider.action to:slider.target];
+    Check(DPTestFrameConfirmation != nil && slider.doubleValue == 0 && DPSquareSidebarCorners.on,
+          @"requesting a frame leaves square corners on until confirmed");
+    if (DPTestFrameConfirmation) DPTestFrameConfirmation(NSAlertSecondButtonReturn);
+    DPTestFrameConfirmation = nil;
+    Check(DPPageFrameWidth() == 0 && DPSquareSidebarCorners.on, @"cancelling preserves both settings");
+    slider.doubleValue = 5;
+    [slider sendAction:slider.action to:slider.target];
+    if (DPTestFrameConfirmation) DPTestFrameConfirmation(NSAlertFirstButtonReturn);
+    DPTestFrameConfirmation = nil;
+    Check(DPPageFrameWidth() == 5 && !DPSquareSidebarCorners.on, @"confirming stores the frame and turns square corners off");
+    UseFrameWidth(@0);
+    SetPatches(YES, YES);
+    [reset performClick:nil];
+    Check(DPTestFrameConfirmation != nil && slider.doubleValue == 0, @"reset asks before turning square corners off");
+    if (DPTestFrameConfirmation) DPTestFrameConfirmation(NSAlertFirstButtonReturn);
+    DPTestFrameConfirmation = nil;
+    Check(DPPageFrameWidth() < 0 && !DPSquareSidebarCorners.on, @"confirming reset restores Dia's frame");
+
+    [page.container removeFromSuperview];
+    [window close];
+}
+
+static void TestFullScreenPageFillsExpandedFrame(void) {
+    SetPatches(YES, YES);
+    _TtC6Window14PlatformWindow *window = MakeWindow(NSMakeSize(900, 600), YES);
+    NSRect stock = NSMakeRect(6, 6, 888, 588);
+    Fixture page = MakeFixture(window, stock);
+    NSView *assistantRoot = [[DPTestAssistantSidebarViewControllerRootView alloc] initWithFrame:page.rounded.bounds];
+    [page.rounded addSubview:assistantRoot];
+    NSView *shadow = [[_TtC5ARCUI10ShadowView alloc] initWithFrame:page.container.bounds];
+    [page.container addSubview:shadow positioned:NSWindowBelow relativeTo:page.rounded];
+
+    for (int width = 5; width >= 0; width--) {
+        UseFrameWidth(@(width));
+        DrainMain();
+        Check(NSEqualRects(page.rounded.frame, page.container.bounds), @"full-screen clipping matches the selected frame");
+        Check(NSEqualRects(assistantRoot.frame, page.rounded.bounds), @"full-screen web content covers the resized frame");
+        Check(NSEqualRects(shadow.frame, page.container.bounds), @"the full-screen shadow follows the resized frame");
+    }
+    // Exhaust the child’s adjustment budget before leaving full screen.
+    while (DPMayAdjust(assistantRoot)) {}
+    SetFullScreen(window, NO);
+    Relayout(&DPFullScreenOnly);
+    Check(NSEqualRects(assistantRoot.frame, NSMakeRect(0, 0, 888, 588)),
+          @"exiting full screen restores the original content even after the resize limit");
+    DrainMain();
+
+    NSRect docked = NSMakeRect(190, 6, 704, 588);
+    page.rounded.frame = (NSRect){NSZeroPoint, docked.size};
+    assistantRoot.frame = page.rounded.bounds;
+    shadow.frame = page.rounded.frame;
+    page.container.frame = docked;
+    SetFullScreen(window, YES);
+    Relayout(&DPFullScreenOnly);
+    Check(NSEqualRects(assistantRoot.frame, NSMakeRect(0, 0, 710, 600)), @"redocking and re-entering full screen fills the page to the right of the sidebar");
+    page.container.frame = stock;
+    [page.container layout];
+    Check(NSEqualRects(assistantRoot.frame, NSMakeRect(0, 0, 900, 600)), @"hiding the sidebar in full screen fills the whole window");
+    page.container.frame = docked;
+    [page.container layout];
+    Check(NSEqualRects(assistantRoot.frame, NSMakeRect(0, 0, 710, 600)), @"showing the sidebar again fills the page beside it");
+
+    DPSidebarHiddenOnly.on = DPSidebarHiddenOnly.progress = 1;
+    UseFrameWidth(nil);
+    DrainMain();
+    page.rounded.frame = (NSRect){NSZeroPoint, stock.size};
+    assistantRoot.frame = page.rounded.bounds;
+    shadow.frame = page.rounded.frame;
+    page.container.frame = stock;
+    [page.container layout];
+    Check(NSEqualRects(assistantRoot.frame, NSMakeRect(0, 0, 900, 600)),
+          @"automatic frame removal fills the page with the sidebar hidden");
+    page.container.frame = docked;
+    [page.container layout];
+    NSRect native = {NSZeroPoint, docked.size};
+    Check(NSEqualRects(assistantRoot.frame, native) && NSEqualRects(page.rounded.frame, native) && NSEqualRects(shadow.frame, native),
+          @"redocking in automatic mode restores the native frame for all three views");
+
+    UseFrameWidth(@0);
+    NSRect insetContent = NSMakeRect(8, 8, 672, 572);
+    page.rounded.frame = insetContent;
+    Relayout(&DPFullScreenOnly);
+    Check(NSEqualRects(page.rounded.frame, insetContent), @"full-screen resizing leaves independently inset content alone");
+    [page.container removeFromSuperview];
+    [window close];
+}
+
 int main(void) {
     @autoreleasepool {
+        NSString *domain = [NSString stringWithFormat:@"com.diapatches.edge-to-edge-test.%d", getpid()];
+        setenv("DIATWEAKS_DOMAIN", domain.UTF8String, 1);
         [NSApplication sharedApplication];
+        UseFrameWidth(@0);
         DPEdgeToEdge.install();
         TestPerWindowIsolation();
         TestScreenSizedWindowTransition();
@@ -554,8 +794,12 @@ int main(void) {
         TestOffCost();
         TestSidebarHeaderFollowsToolbar();
         TestSidebarCollapseAndTopTabs();
+        TestOnlyWhenSidebarHidden();
+        TestFrameWidthControls();
+        TestFullScreenPageFillsExpandedFrame();
+        [DPSettingsDefaults() removePersistentDomainForName:domain];
     }
     if (failures) return 1;
-    puts("PASS: per-window full-screen edge-to-edge, transitions, live toggles, corners, chat card, popover, pause, verify, and off");
+    puts("PASS: per-window edge-to-edge, sidebar and full-screen transitions, corners, chat card, popover, pause, and off");
     return 0;
 }

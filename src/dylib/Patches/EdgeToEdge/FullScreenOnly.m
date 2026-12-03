@@ -12,7 +12,7 @@ static NSString *DPVerifyFullScreenOnly(DPPatch *patch) {
 
 DP_PATCH(DPFullScreenOnly) {
     .key = @"fullScreenOnly",
-    .defaultOn = NO,
+    .defaultOn = YES,
     .order = 15,
     .title = @"Only in Full Screen",
     .detail = @"Remove the padding only when the window is in full screen.",
