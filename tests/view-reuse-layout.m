@@ -75,6 +75,8 @@ void DPDismissConnectAppPrompts(void) {}
 void DPAddLaunchFlag(NSString *flag) {}
 void DPDropLaunchFlag(NSString *flag) {}
 BOOL DPSavedOn(DPPatch *patch) { return NO; }
+void DPSetPatch(DPPatch *patch, BOOL on, BOOL save) {}
+void DPPresentAlert(NSAlert *alert, NSWindow *window, void (^finish)(NSModalResponse)) {}
 BOOL DPAnimating(void) { return NO; }
 void DPHandOffAndQuit(NSArray<NSString *> *args) {}
 BOOL DPShortcutRecording(void) { return NO; }
@@ -1220,6 +1222,8 @@ static void TestPlainTabGlowLittleDiaAndTurnOffAI(void) {
     DPRemoveProgressLine(pane);
 }
 
+NSNotificationName const DPPatchesDidChangeNotification = @"DPPatchesDidChange";
+
 int main(void) {
     @autoreleasepool {
         unsetenv("DIATWEAKS_DOMAIN");
@@ -1233,6 +1237,7 @@ int main(void) {
         DPHookClass(NSApp.class, @selector(windows), (IMP)DPApp_windows);
         DPHookClass(NSApp.class, @selector(orderedWindows), (IMP)DPApp_orderedWindows);
 
+        [DPSettingsDefaults() setDouble:0 forKey:DPPageFrameWidthKey];
         DPEdgeToEdge.install();
         DPWindowCorners.install();
         DPWindowMaterial.install();

@@ -19,6 +19,7 @@ body:
       options:
         - Edge-to-Edge Web Pages
         - Only in Full Screen
+        - Remove Frame When Sidebar Is Hidden
         - Square Corners Next to Sidebar
         - Save Page As
         - Mouse Back and Forward Buttons
