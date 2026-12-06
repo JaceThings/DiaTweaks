@@ -71,6 +71,7 @@ void DPProgressColors(NSView *pane, NSString *choice, simd_float3 *primary, simd
 void DPDrawProgressShader(CAMetalLayer *layer, CGFloat progress, CGFloat cycle, simd_float3 primary, simd_float3 secondary) { gProgressDrawCalls++; }
 void DPEnforceHides(NSView *host) {}
 void DPApplyHides(DPPatch *patch) {}
+NSString *DPVerifyHides(DPPatch *patch) { return nil; }
 void DPDismissConnectAppPrompts(void) {}
 void DPAddLaunchFlag(NSString *flag) {}
 void DPDropLaunchFlag(NSString *flag) {}
