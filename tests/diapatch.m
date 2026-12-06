@@ -212,6 +212,96 @@ static void testFeedCache(NSString *dir) {
     expect(!cachedFeed(url), @"an old feed is fetched again");
 }
 
+static void testTweaksCache(NSString *dir) {
+    gCache = [dir stringByAppendingPathComponent:@"tweaks-cache"];
+    NSString *key = @"https://github.com/JaceThings/DiaTweaks/releases/latest";
+    NSDictionary *release = @{
+        @"tag" : @"v1.2.1",
+        @"digest" : @"sha256:0e6007d7aeb5738a1cdf02accc77f3c27db2e6d313394e24ae9ddff3da275e23",
+        @"size" : @29464986,
+        @"releaseNotes" : @"https://github.com/JaceThings/DiaTweaks/releases/tag/v1.2.1",
+        @"url" : @"https://github.com/JaceThings/DiaTweaks/releases/download/v1.2.1/DiaTweaks.zip",
+    };
+    expect(!cachedTweaks(key), @"nothing is cached in tweaks.plist before the first check");
+    rememberTweaks(key, release);
+    expect([cachedTweaks(key) isEqual:release], @"tweaks.plist reuses a fresh release within 5 minutes");
+    expect(!cachedTweaks(@"https://github.com/JaceThings/DiaTweaks/releases/latest?other"), @"another key isn't served the cached release");
+    [@{ @"key" : key, @"release" : release, @"saved" : [NSDate dateWithTimeIntervalSinceNow:-(kFeedCacheAge + 1)] }
+        writeToFile:tweaksCachePath() atomically:YES];
+    expect(!cachedTweaks(key), @"an expired tweaks.plist entry past kFeedCacheAge is fetched again");
+
+    removeTree(gCache);
+    rememberTweaks(@"file:///tmp/release.json", release);
+    expect(!exists(tweaksCachePath()) && !cachedTweaks(@"file:///tmp/release.json"), @"file: keys skip tweaks.plist");
+}
+
+static void testExpandedAssets(NSString *dir) {
+    NSString *notes = @"https://github.com/JaceThings/DiaTweaks/releases/tag/v1.2.1", *problem;
+    NSString *html =
+        @"<div data-view-component=\"true\" class=\"Box Box--condensed\">\n"
+        @"  <ul data-view-component=\"true\">\n"
+        @"    <li data-view-component=\"true\" class=\"Box-row d-flex flex-column flex-md-row\">\n"
+        @"      <div><a href=\"/JaceThings/DiaTweaks/releases/download/v1.2.1/DiaTweaks.zip\" rel=\"nofollow\"><span class=\"text-bold\">DiaTweaks.zip</span></a></div>\n"
+        @"      <div>\n"
+        @"        <span class=\"Truncate\"><span class=\"Truncate-text\">sha256:0E6007D7AEB5738A1CDF02ACCC77F3C27DB2E6D313394E24AE9DDFF3DA275E23</span></span>\n"
+        @"        <span class=\"color-fg-muted text-right\">28.1 MB</span>\n"
+        @"        <span class=\"color-fg-muted text-right\"><relative-time datetime=\"2026-11-30T21:43:04Z\">2026-11-30T21:43:04Z</relative-time></span>\n"
+        @"      </div>\n"
+        @"    </li>\n"
+        @"    <li data-view-component=\"true\" class=\"Box-row d-flex flex-column flex-md-row\">\n"
+        @"      <div><a href=\"/JaceThings/DiaTweaks/archive/refs/tags/v1.2.1.zip\" rel=\"nofollow\"><span class=\"text-bold\">Source code</span> (zip)</a></div>\n"
+        @"    </li>\n"
+        @"    <li data-view-component=\"true\" class=\"Box-row d-flex flex-column flex-md-row\">\n"
+        @"      <div><a href=\"/JaceThings/DiaTweaks/archive/refs/tags/v1.2.1.tar.gz\" rel=\"nofollow\"><span class=\"text-bold\">Source code</span> (tar.gz)</a></div>\n"
+        @"    </li>\n"
+        @"  </ul>\n"
+        @"</div>\n";
+    NSDictionary *parsed = parseExpandedAssets(html, @"v1.2.1", notes, &problem);
+    expect([parsed[@"tag"] isEqual:@"v1.2.1"], @"parseExpandedAssets keeps tag");
+    expect([parsed[@"digest"] isEqual:@"sha256:0e6007d7aeb5738a1cdf02accc77f3c27db2e6d313394e24ae9ddff3da275e23"],
+           @"parseExpandedAssets extracts and lowercases 64-hex sha256 digest");
+    expect([parsed[@"url"] isEqual:@"https://github.com/JaceThings/DiaTweaks/releases/download/v1.2.1/DiaTweaks.zip"],
+           @"parseExpandedAssets resolves relative GitHub asset href");
+    expect([parsed[@"releaseNotes"] isEqual:notes], @"parseExpandedAssets sets releaseNotes");
+    expect([parsed[@"size"] longLongValue] > 29000000, @"parseExpandedAssets parses human MB size into bytes");
+
+    NSString *sourceOnly =
+        @"<ul><li class=\"Box-row\"><a href=\"/JaceThings/DiaTweaks/archive/refs/tags/v1.2.1.zip\">Source code (zip)</a></li></ul>";
+    problem = nil;
+    expect(!parseExpandedAssets(sourceOnly, @"v1.2.1", notes, &problem)
+               && [problem isEqual:@"no DiaTweaks.zip in the latest DiaTweaks release"],
+           @"parseExpandedAssets rejects HTML missing DiaTweaks.zip");
+
+    NSString *noDigest =
+        @"<ul><li class=\"Box-row\"><a href=\"/JaceThings/DiaTweaks/releases/download/v1.2.1/DiaTweaks.zip\">DiaTweaks.zip</a></li></ul>";
+    expect(!parseExpandedAssets(noDigest, @"v1.2.1", notes, &problem), @"parseExpandedAssets rejects missing sha256:");
+
+    NSString *shortDigest =
+        @"<ul><li class=\"Box-row\"><a href=\"/JaceThings/DiaTweaks/releases/download/v1.2.1/DiaTweaks.zip\">DiaTweaks.zip</a>"
+        @"<span>sha256:0e6007d7aeb5738a</span></li></ul>";
+    expect(!parseExpandedAssets(shortDigest, @"v1.2.1", notes, &problem), @"parseExpandedAssets rejects truncated sha256:");
+
+    NSString *fileHref = [NSString stringWithFormat:
+        @"<ul><li class=\"Box-row\"><a href=\"file://%@/DiaTweaks.zip\">DiaTweaks.zip</a>"
+        @"<span>sha256:0e6007d7aeb5738a1cdf02accc77f3c27db2e6d313394e24ae9ddff3da275e23</span></li></ul>", dir];
+    NSString *savedHome = env("DIAPATCH_HOME");
+    setenv("DIAPATCH_HOME", dir.fileSystemRepresentation, 1);
+    expect(parseExpandedAssets(fileHref, @"v1.2.1", notes, &problem) != nil, @"parseExpandedAssets allows file:// href in test DIAPATCH_HOME");
+    unsetenv("DIAPATCH_HOME");
+    expect(!parseExpandedAssets(fileHref, @"v1.2.1", notes, &problem), @"parseExpandedAssets rejects file:// href when DIAPATCH_HOME is unset");
+    expect(!parseTweaksJSON(@"{\"tag_name\":\"v1.2.1\",\"assets\":[{\"name\":\"DiaTweaks.zip\",\"digest\":\"sha256:aaaa\","
+                            @"\"browser_download_url\":\"file:///tmp/DiaTweaks.zip\"}]}", &problem),
+           @"parseTweaksJSON rejects file:// browser_download_url when DIAPATCH_HOME is unset");
+    if (savedHome) setenv("DIAPATCH_HOME", savedHome.fileSystemRepresentation, 1);
+
+    expect([parseReleaseTag(@"HTTP/2 302 \r\nlocation: https://github.com/JaceThings/DiaTweaks/releases/tag/v1.2.1?foo=1#bar\r\n") isEqual:@"v1.2.1"],
+           @"parseReleaseTag extracts tag from 302 Location header");
+    expect(!parseReleaseTag(@"HTTP/2 302 \r\nlocation: https://github.com/JaceThings/DiaTweaks/releases\r\n"),
+           @"parseReleaseTag rejects redirect without /releases/tag/");
+    expect(!parseReleaseTag(@"location: https://github.com/JaceThings/DiaTweaks/releases/tag/..%2Fevil\r\n"),
+           @"parseReleaseTag rejects path traversal in tag");
+}
+
 static void testNewer(void) {
     expect(!newer(@"14.0", @"14.0.0"), @"14.0 is not newer than 14.0.0");
     expect(!newer(@"14.0.0.0", @"14.0.0"), @"14.0.0.0 is not newer than 14.0.0");
@@ -529,6 +619,8 @@ int main(void) {
         testNewer();
         testFetchArgs(dir);
         testFeedCache(dir);
+        testTweaksCache(dir);
+        testExpandedAssets(dir);
         testBriefLanguage(dir);
         testFeedFollowsDomain(dir);
         testMigratesPeekOnce(dir);
