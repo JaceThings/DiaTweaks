@@ -76,7 +76,14 @@ static DPCommandBarOverlay *gSpare;
 DPCommandBarOverlay *DPSpareIn(NSWindow *window) { return gSpare.host == window ? gSpare : nil; }
 void DPNoteSpare(NSString *tabID, BOOL parked) { [gNotedSpares addObject:@[ tabID ?: @"", @(parked) ]]; }
 void DPNoteOpenTab(NSString *tabID, BOOL open) { [gNotedOpenTabs addObject:@[ tabID ?: @"", @(open) ]]; }
-BOOL DPAdoptSpare(NSWindow *window, NSView *page) { return NO; }
+static int gAdoptSpareCalls;
+BOOL DPAdoptSpare(NSWindow *window, NSView *page) { gAdoptSpareCalls++; return NO; }
+static BOOL gStepOver;
+static int gStepOverCalls;
+BOOL DPStepOverSpare(NSWindow *window) {
+    gStepOverCalls++;
+    return gStepOver;
+}
 void DPNotMakingSpare(void) {}
 NSView *DPCommandBarPart(NSView *commandBar, const char *className) {
     return DPFindView(commandBar, ^BOOL(NSView *view) { return DPIsKind(view, className); });
@@ -1121,6 +1128,56 @@ int main(void) {
         CHECK(DPHas(gNotedSpares, @"note-bar", NO), "dismissing the bar stops noting its open bar tab");
         [notePage removeFromSuperview];
         gHiding = NO;
+
+        _TtC6Window14PlatformWindow *stepWindow = [[_TtC6Window14PlatformWindow alloc] initWithContentRect:NSMakeRect(-30000, -30000, 600, 400)
+                                                                                                  styleMask:NSWindowStyleMaskTitled
+                                                                                                    backing:NSBackingStoreBuffered defer:NO];
+        stepWindow.identifier = @"window-step";
+        gWindows = @[ stepWindow ];
+        DPFakeTab *stepLeft = DPTab(@"step-left", @"https://example.org"), *stepSpare = DPTab(@"step-spare", @"");
+        DPFakeSpace *stepSpace = DPSpace(@[ stepLeft, stepSpare ]);
+        DPFakeScriptWindow *stepScript = [DPFakeScriptWindow new];
+        stepScript.windowId = @"window-step";
+        stepScript.appleScriptProfiles = @[ stepSpace ];
+        stepScript.front = stepSpace;
+        stepScript.activeTab = stepLeft;
+        gDelegate.appleScriptWindows = @[ stepScript ];
+        DPNoteActiveTab(stepWindow, stepScript, NULL);
+        stepScript.activeTab = stepSpare;
+        gStepOver = YES;
+        gStepOverCalls = 0;
+        gAdoptSpareCalls = 0;
+        NSView *stepPage = [[ntpCls alloc] initWithFrame:stepWindow.contentView.bounds];
+        [stepPage addSubview:[[_TtC20AssistantPanelUIBase22AssistantPanelRootView alloc] initWithFrame:NSMakeRect(0, 0, 400, 60)]];
+        [stepWindow.contentView addSubview:stepPage];
+        DPSpin(0.05);
+        CHECK(gStepOverCalls == 1, "a new tab page mounted by switching tabs offers the spare to be stepped over");
+        CHECK(gAdoptSpareCalls == 0 && !DPGet(stepWindow, &DPOverlayKey), "a stepped-over spare is neither adopted nor given a bar");
+        [stepPage removeFromSuperview];
+        gStepOver = NO;
+
+        DPFakeTab *raceBack = DPTab(@"race-back", @"https://example.org"), *raceBar = DPTab(@"race-bar", @""),
+                  *raceNext = DPTab(@"race-next", @"https://example.com");
+        DPFakeSpace *raceSpace = DPSpace(@[ raceBack, raceBar, raceNext ]);
+        stepScript.appleScriptProfiles = @[ raceSpace ];
+        stepScript.front = raceSpace;
+        __block int raceBackFocuses = 0;
+        raceBack.onFocus = ^(DPFakeTab *tab) { raceBackFocuses++; };
+        raceNext.onFocus = ^(DPFakeTab *tab) { stepScript.activeTab = tab; };
+        stepScript.activeTab = raceBar;
+        DPCommandBarOverlay *raceOverlay = DPBarFor(stepWindow, raceBar, raceBack);
+        [stepWindow.contentView addSubview:raceOverlay];
+        DPGoBack(raceOverlay);
+        stepScript.activeTab = raceNext;
+        DPSpin(0.3);
+        CHECK(raceBackFocuses == 1 && stepScript.activeTab == raceNext,
+              "a tab the user switches to while the bar returns to its page isn't switched back");
+        raceBackFocuses = 0;
+        stepScript.activeTab = raceBar;
+        DPGoBack(raceOverlay);
+        DPSpin(0.3);
+        CHECK(raceBackFocuses == 2, "the bar tries its page again when Dia is still on the bar's own tab");
+        DPDismiss(raceOverlay, NO);
 
         gHiding = YES;
         DPCommandBar.on = YES;
