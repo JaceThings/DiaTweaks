@@ -6,6 +6,7 @@
 #define DPDiaPopupTitle    "_TtC13NavigationBar21AssistantBarTitleView"
 
 extern DPPatch DPLittleDia, DPLittleDiaTabLinks, DPLittleDiaFollowRules, DPLittleDiaRemember, DPLittleDiaLauncher;
+extern DPPatch DPLittleDiaRulePopups;
 
 NSString *DPLittleDiaLinkKey(NSString *address);
 
@@ -13,16 +14,22 @@ void DPInstallLittleDiaExtension(void);
 BOOL DPWriteLittleDiaExtension(BOOL on);
 NSString *DPLittleDiaExtensionProblem(void);
 BOOL DPSendToLittleDia(NSDictionary *request);
+BOOL DPSendToLittleDiaInBrowser(NSDictionary *request, id browser);
+BOOL DPLittleDiaBrowserReady(id browser);
 BOOL DPLittleDiaStarting(void);
 BOOL DPLittleDiaReady(void);
 
 NSSize DPLittleDiaSize(void);
+NSRect DPLittleDiaFrame(void);
 NSRect DPLittleDiaSavedFrame(void);
 void DPSaveLittleDiaFrame(NSRect frame);
 NSArray<NSView *> *DPLittleDiaRows(void);
 void DPSyncLittleDiaEscape(void);
 
 void DPInstallLittleDiaRoute(void);
+void DPLittleDiaTrackExternalLinks(NSArray<NSURL *> *urls);
+void DPLittleDiaTrackRulePopup(id browser, id page);
+BOOL DPClaimLittleDiaRulePopup(NSWindow *window, id page, id browser, NSRect frame, NSDictionary *noted);
 void DPOpenLinkInLittleDia(NSURL *url);
 #define DPTabLinkWidth 0.8
 #define DPTabLinkEdge 12

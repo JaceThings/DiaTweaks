@@ -1,6 +1,8 @@
 #import "Patches/LittleDia/Route.m"
 #import "Patches/LittleDia/Stack.m"
 #import "Patches/LittleDia/Extension.m"
+#import "Patches/LittleDia/RuleFocus.m"
+#import "Patches/LittleDia/RuleRouting.m"
 
 DPPatch DPLittleDia, DPLittleDiaFollowRules, DPLittleDiaRemember;
 
@@ -10,6 +12,7 @@ static NSMutableArray<NSAppleEventDescriptor *> *gOriginalEvents;
 static NSMutableArray<NSArray<NSURL *> *> *gOriginalOpenURLs;
 static id gCommandBrowser;
 static NSMapTable<NSWindow *, id> *gBrowserByWindow;
+static NSMapTable<id, NSWindow *> *gWindowByBrowser;
 static NSHashTable<NSWindow *> *gLittleWindows;
 
 NSSize DPLittleDiaSize(void) { return NSMakeSize(1000, 700); }
@@ -23,6 +26,10 @@ void DPDropExtension(NSString *folder) {}
 NSString *DPAppSupport(NSString *path) { return [@"/nonexistent" stringByAppendingPathComponent:path]; }
 id DPCommandBrowser(void) { return gCommandBrowser; }
 id DPBrowserOfWindow(NSWindow *window) { return [gBrowserByWindow objectForKey:window]; }
+NSWindow *DPBrowserWindow(id browser) { return [gWindowByBrowser objectForKey:browser]; }
+void DPInstallLittleDiaRulePopup(void) {}
+void DPOpenLittleDiaRulePopup(id browser, NSString *profile, NSDictionary *stack,
+                             void (^ready)(id, NSWindow *), void (^fallback)(void)) {}
 
 static NSEventModifierFlags DPEvent_modifierFlags(id self, SEL _cmd) { return 0; }
 static NSPoint DPEvent_mouseLocation(id self, SEL _cmd) { return NSMakePoint(-100000, -100000); }
@@ -109,6 +116,48 @@ static void expect(BOOL ok, NSString *what) {
     printf("FAIL: %s\n", what.UTF8String);
 }
 
+@interface _TtC6Window14PlatformWindow : NSWindow
+@property BOOL onTestSpace;
+@property NSUInteger focusCalls;
+@end
+@implementation _TtC6Window14PlatformWindow
+- (BOOL)isOnActiveSpace { return self.onTestSpace; }
+- (void)makeKeyAndOrderFront:(id)sender { self.focusCalls++; }
+@end
+
+static void checkRuleFocus(void) {
+    gWindowByBrowser = [NSMapTable strongToWeakObjectsMapTable];
+    DPInstallLittleDiaRuleFocus();
+    _TtC6Window14PlatformWindow *target = [[_TtC6Window14PlatformWindow alloc] initWithContentRect:NSMakeRect(0, 0, 80, 80)
+        styleMask:NSWindowStyleMaskBorderless backing:NSBackingStoreBuffered defer:YES];
+    _TtC6Window14PlatformWindow *other = [[_TtC6Window14PlatformWindow alloc] initWithContentRect:NSMakeRect(0, 0, 80, 80)
+        styleMask:NSWindowStyleMaskBorderless backing:NSBackingStoreBuffered defer:YES];
+    id routedBrowser = [NSObject new], second = [NSObject new];
+    [gWindowByBrowser setObject:target forKey:routedBrowser];
+    [gWindowByBrowser setObject:target forKey:second];
+    DPLittleDia.on = DPLittleDiaFollowRules.on = DPLittleDiaRulePopups.on = YES;
+    DPBeginLittleDiaRuleFocus(routedBrowser);
+    [target makeKeyAndOrderFront:nil];
+    [other makeKeyAndOrderFront:nil];
+    expect(target.focusCalls == 0 && other.focusCalls == 1, @"only the routed main window on another desktop defers focus");
+    DPBeginLittleDiaRuleFocus(second);
+    DPEndLittleDiaRuleFocus(routedBrowser, NO);
+    [target makeKeyAndOrderFront:nil];
+    expect(target.focusCalls == 0, @"finishing one route does not release another route's window");
+    DPEndLittleDiaRuleFocus(second, YES);
+    expect(target.focusCalls == 1, @"a native fallback replays a deferred focus request");
+    DPBeginLittleDiaRuleFocus(routedBrowser);
+    target.onTestSpace = YES;
+    [target makeKeyAndOrderFront:nil];
+    target.onTestSpace = NO;
+    [target makeKeyAndOrderFront:nil];
+    DPEndLittleDiaRuleFocus(routedBrowser, NO);
+    expect(target.focusCalls == 2, @"a successful popup drops deferred focus and same-desktop focus passes through");
+    [target makeKeyAndOrderFront:nil];
+    expect(target.focusCalls == 3, @"normal focus resumes after routing ends");
+    DPLittleDiaFollowRules.on = DPLittleDiaRulePopups.on = NO;
+}
+
 @interface FakeEvent : NSObject <NSCopying>
 @property (nonatomic, strong) NSAppleEventDescriptor *inner;
 @property (nonatomic, strong) NSNumber *senderPID;
@@ -160,6 +209,7 @@ static void reset(FakeBrowser *browser) {
     [gExpected removeAllObjects];
     [gOriginalEvents removeAllObjects];
     [gOriginalOpenURLs removeAllObjects];
+    [DPExternalLinks removeAllObjects];
     [browser.sentPayloads removeAllObjects];
     [gBrowserByWindow removeAllObjects];
     [DPPutAway removeAllObjects];
@@ -168,12 +218,51 @@ static void reset(FakeBrowser *browser) {
     gSavedFrame = NSZeroRect;
     DPLittleDia.on = YES;
     DPLittleDiaFollowRules.on = NO;
+    DPLittleDiaRulePopups.on = NO;
     DPLittleDiaRemember.on = NO;
+}
+
+static void checkRuleCallSite(void) {
+    // External navigation sequence with displacements adjusted for this small text section.
+    const uint32_t route[] = {
+        0xf940067a, 0xaa1a03e8, 0xf9402660, 0xaa1603f4, 0x94000014, 0x91034268, 0xaa1a03e0, 0xa94a8a61,
+        0xaa1703f4, 0x97fffff3, 0xaa1603e0, 0x94000016, 0xaa1703e0, 0x94000014, 0xf9403268, 0xf9400508,
+        0xaa1a03e0, 0xf9402276, 0xaa1603e1, 0xd63f0100,
+    };
+    uint32_t text[44] = {0};
+    uint32_t *start = text + 4;
+    memcpy(start, route, sizeof route);
+    expect(DPFindRuleCallSite(text, 24) == (uintptr_t)(start + 10), @"one external route yields the navigation return address");
+    expect(!DPFindRuleCallSite(text, 23), @"a truncated route does not match");
+    start[9] = 0x97fffff2;
+    expect(!DPFindRuleCallSite(text, 24), @"an out-of-bounds navigation branch does not match");
+    start[9] = 0x97fffff4;
+    start[11] = 0x94000017;
+    expect(!DPFindRuleCallSite(text, 24), @"the cleanup calls must share their destination");
+    start[13] = 0x94000015;
+    expect(DPFindRuleCallSite(text, 24) == (uintptr_t)(start + 10), @"relocating calls preserves the match");
+    memcpy(start + 20, route, sizeof route);
+    expect(!DPFindRuleCallSite(text, 44), @"ambiguous external route matches are rejected");
 }
 
 int main(void) {
     @autoreleasepool {
         [NSApplication sharedApplication];
+        expect(DPLittleDiaRulePopups.experimental && !DPLittleDiaRulePopups.defaultOn &&
+               [DPLittleDiaRulePopups.requires isEqualToString:@"littleDiaFollowRules"],
+               @"the popup option is experimental, off by default and requires Follow Link Rules");
+        checkRuleCallSite();
+        DPLittleDiaRulePopups.install();
+        expect(!DPLittleDiaRulePopups.unavailable && !DPExternalCallSite && !DPExternalLinks,
+               @"the default-off option skips compatibility detection at launch");
+        DPLittleDiaRulePopups.on = YES;
+        DPLittleDiaRulePopups.apply(&DPLittleDiaRulePopups);
+        expect(DPLittleDiaRulePopups.unavailable && !DPLittleDiaRulePopups.on && !DPExternalLinks,
+               @"an unknown executable makes only the experimental option unavailable");
+        expect(!DPInstallRuleHooks(), @"missing required methods prevent routing hooks from installing");
+        DPLittleDiaRulePopups.unavailable = NO;
+        DPExternalLinks = [NSMutableDictionary dictionary];
+        checkRuleFocus();
         // Held Option sends links to a tab, and the pointer picks the screen: neither may come from the host.
         DPHookClass(object_getClass(NSEvent.class), @selector(modifierFlags), (IMP)DPEvent_modifierFlags);
         DPHookClass(object_getClass(NSEvent.class), @selector(mouseLocation), (IMP)DPEvent_mouseLocation);
@@ -251,7 +340,44 @@ int main(void) {
         DPLittleDiaFollowRules.on = YES;
         [manager handleEvent:makeGetURL(@"https://example.com/rules", getpid() + 1, YES) withReplyEvent:nullReply];
         [delegate application:NSApp openURLs:@[ [NSURL URLWithString:@"https://example.com/rules-delegate"] ]];
-        expect(browser.sentPayloads.count == 0 && gOriginalEvents.count == 1 && gOriginalOpenURLs.count == 1, @"Follow Rules passes both GURL and openURLs untouched");
+        expect(browser.sentPayloads.count == 0 && gOriginalEvents.count == 1 && gOriginalOpenURLs.count == 1 && !DPExternalLinks.count,
+               @"Follow Link Rules alone passes external links to Dia without tracking a popup");
+
+        reset(browser);
+        DPLittleDiaRulePopups.on = YES;
+        [manager handleEvent:makeGetURL(@"https://example.com/rules-off", getpid() + 1, YES) withReplyEvent:nullReply];
+        expect(browser.sentPayloads.count == 1 && !gOriginalEvents.count && !DPExternalLinks.count,
+               @"turning Follow Link Rules off restores the ordinary Little Dia route");
+
+        reset(browser);
+        DPLittleDiaFollowRules.on = DPLittleDiaRulePopups.on = YES;
+        DPLittleDiaRulePopups.unavailable = YES;
+        [manager handleEvent:makeGetURL(@"https://example.com/unavailable", getpid() + 1, YES) withReplyEvent:nullReply];
+        expect(!browser.sentPayloads.count && gOriginalEvents.count == 1 && !DPExternalLinks.count,
+               @"an unavailable experimental option leaves Follow Link Rules in control");
+        DPLittleDiaRulePopups.unavailable = NO;
+
+        reset(browser);
+        DPLittleDiaFollowRules.on = DPLittleDiaRulePopups.on = YES;
+        [manager handleEvent:makeGetURL(@"https://example.com/rules", getpid() + 1, YES) withReplyEvent:nullReply];
+        [delegate application:NSApp openURLs:@[ [NSURL URLWithString:@"https://example.com/rules-delegate"] ]];
+        expect(browser.sentPayloads.count == 0 && gOriginalEvents.count == 1 && gOriginalOpenURLs.count == 1,
+               @"the experimental option still gives Dia both events to resolve");
+        expect(DPExternalLinks.count == 2 && DPNextExternalLink(@"https://example.com/rules") &&
+               DPNextExternalLink(@"https://example.com/rules-delegate"),
+               @"Follow Rules tracks the external URLs without choosing the front browser");
+
+        NSString *repeated = @"https://example.com/rules";
+        NSDictionary *firstRequest = DPNextExternalLink(repeated);
+        [manager handleEvent:makeGetURL(repeated, getpid() + 1, YES) withReplyEvent:nullReply];
+        expect(DPNextExternalLink(repeated) == firstRequest, @"a repeated URL preserves the earlier pending request");
+        DPForgetExternalLink(repeated, firstRequest);
+        NSDictionary *secondRequest = DPNextExternalLink(repeated);
+        expect(secondRequest && secondRequest != firstRequest, @"the repeated URL retains its own pending request");
+        DPForgetExternalLink(repeated, firstRequest);
+        expect(DPNextExternalLink(repeated) == secondRequest, @"an earlier request timeout does not discard a newer request");
+        if (secondRequest) DPForgetExternalLink(repeated, secondRequest);
+        expect(!DPExternalLinks[repeated], @"the URL is cleared after the last request is consumed");
 
         reset(browser);
         [delegate application:NSApp openURLs:@[ [NSURL URLWithString:@"https://example.com/direct"] ]];

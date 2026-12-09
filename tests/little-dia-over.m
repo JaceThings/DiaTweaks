@@ -1,5 +1,7 @@
 #import "Patches/LittleDia/Route.m"
 
+void DPLittleDiaTrackExternalLinks(NSArray<NSURL *> *urls) {}
+
 DPPatch DPLittleDia, DPLittleDiaFollowRules, DPLittleDiaRemember;
 NSSize DPLittleDiaSize(void) { return NSZeroSize; }
 NSRect DPLittleDiaSavedFrame(void) { return NSZeroRect; }
