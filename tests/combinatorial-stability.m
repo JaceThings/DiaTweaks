@@ -2118,6 +2118,9 @@ int main(int argc, const char *argv[]) {
 
         RegisterAllMockDiaClasses();
         DPBeginLaunch();
+        [DPSettingsDefaults() setDouble:0 forKey:DPPageFrameWidthKey];
+        [DPSettingsDefaults() setBool:NO forKey:@"fullScreenOnly"];
+        [DPSettingsDefaults() setBool:NO forKey:@"sidebarHiddenOnly"];
         DPLoadPatches();
         DPInstallPatches();
         // Install sub-patch hooks whose parent patch wrappers aren't linked, in production outer order.

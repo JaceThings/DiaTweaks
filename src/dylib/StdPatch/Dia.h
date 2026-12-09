@@ -49,6 +49,7 @@
 #define DPDiaPageContentExtraction "ArcBrowserContextPageContentExtraction"
 #define DPDiaAttachmentCell   "_TtC11Attachments18AttachmentCellView"
 #define DPDiaAssistantSidebar   "_TtC6Window30AssistantSidebarViewController"
+#define DPDiaAssistantSidebarRootFragment @"AssistantSidebarViewController"
 #define DPDiaAssistantSidebarLayout "_TtC6Window33AssistantSidebarLayoutCoordinator"
 #define DPDiaNavigationController "ArcWebContentsNavigationController"
 #define DPDiaMediaSession       "ArcWebContentsMediaSession"
