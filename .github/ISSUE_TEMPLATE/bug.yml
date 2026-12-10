@@ -45,6 +45,7 @@ body:
         - Keep Folders Open
         - Translucent Sidebar
         - Compact Sidebar Header
+        - Sidebar Address Pill
         - Open Sidebar Instantly
         - Show Repo on Pull Requests
         - Hide Group Background

@@ -1,4 +1,4 @@
-#import "StdPatch/StdPatch.h"
+#import "ExtensionsShortcut.h"
 
 extern DPPatch DPExtensionsShortcut;
 static NSMapTable<NSWindow *, id> *DPBrowsers;
@@ -51,6 +51,14 @@ static NSMenu *DPExtensionsMenu(id browser, NSWindow *window) {
     }
     if (!menu.numberOfItems) [menu addItemWithTitle:@"No Extensions" action:nil keyEquivalent:@""];
     return menu;
+}
+
+void DPPopUpExtensionsAtView(NSView *anchor) {
+    NSWindow *window = anchor.window;
+    id browser = window ? [DPBrowsers objectForKey:window] : nil;
+    if (!browser || !window.isVisible) return;
+    NSPoint below = NSMakePoint(NSMinX(anchor.bounds), anchor.isFlipped ? NSMaxY(anchor.bounds) : NSMinY(anchor.bounds));
+    [DPExtensionsMenu(browser, window) popUpMenuPositioningItem:nil atLocation:below inView:anchor];
 }
 
 static void DPShowExtensions(NSWindow *window, id browser) {
