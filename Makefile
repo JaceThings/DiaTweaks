@@ -199,6 +199,17 @@ build/hide-toolbar-settle: tests/hide-toolbar-settle.m src/dylib/Test/Test.m $(c
 build/show-address-field: tests/show-address-field.m src/dylib/Patches/ShowAddressField/ShowAddressField.m $(S_HOOK) $(S_VIEWS) | build
 	clang $(CFLAGS) $(SANITIZE) -MMD -MP -Isrc/dylib -framework AppKit -o $@ tests/show-address-field.m $(S_HOOK) $(S_VIEWS)
 
+COMPACT_ADDRESS_OBJS := $(call OBJSAN,$(wildcard src/dylib/Patches/CompactAddressBar/*.m)) $(S_HOOK) $(S_VIEWS)
+
+build/compact-address-bar: tests/compact-address-bar.m $(COMPACT_ADDRESS_OBJS) $(wildcard src/dylib/Patches/CompactAddressBar/*.h src/dylib/StdPatch/*.h) | build
+	clang $(CFLAGS) $(SANITIZE) -Isrc/dylib -framework AppKit -framework QuartzCore -o $@ tests/compact-address-bar.m $(COMPACT_ADDRESS_OBJS)
+
+check-compact-address-bar: build/compact-address-bar
+	build/compact-address-bar
+
+check: check-compact-address-bar
+.PHONY: check-compact-address-bar
+
 build/destination-toggle-engine-name: tests/destination-toggle-engine-name.m src/dylib/Patches/DestinationToggleEngineName/DestinationToggleEngineName.m src/dylib/Patches/DestinationToggleEngineName/DestinationToggleEngineName.h $(S_HOOK) $(S_VIEWS) $(wildcard src/dylib/StdPatch/*.h) | build
 	clang $(CFLAGS) -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc/dylib -framework AppKit -o $@ tests/destination-toggle-engine-name.m $(S_HOOK) $(S_VIEWS)
 
