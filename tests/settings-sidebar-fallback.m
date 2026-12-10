@@ -179,9 +179,17 @@ int main(int argc, const char *argv[]) {
         DPPaneView *patches = [settings valueForKey:@"patches"];
         ((DPOverviewView *)patches.content).open(@"Hide Toolbar", [NSView new]);
         expect([label.stringValue isEqualToString:@"Hide Toolbar"] && backItem.enabled, @"a tweak page shows its own title and turns Back on");
+        ((DPOverviewView *)patches.content).open(@"Compact Address Bar for Vertical Tabs", [NSView new]);
+        expect(backItem.visibilityPriority > titleItem.visibilityPriority && toolbar.items.firstObject == backItem,
+               @"long titles keep native Back at the leading edge with higher visibility priority");
+        expect(label.lineBreakMode == NSLineBreakByTruncatingTail && [label.toolTip isEqual:label.stringValue],
+               @"a long native toolbar title truncates and keeps its full name in the tooltip");
+        expect([[settings valueForKey:@"titleWidth"] constant] == 240, @"native title leaves room for Back and search");
         [shown selectRowIndexes:[NSIndexSet indexSetWithIndex:0] byExtendingSelection:NO];
         expect([label.stringValue isEqualToString:@"General"], [NSString stringWithFormat:@"leaving a tweak page gives Dia's title back: %@", label.stringValue]);
         expect(!backItem.enabled && !patches.showsPage, @"leaving a tweak page gives Dia's Back state back");
+        expect(backItem.visibilityPriority == NSToolbarItemVisibilityPriorityStandard && titleItem.visibilityPriority == NSToolbarItemVisibilityPriorityStandard,
+               @"leaving Patches restores native toolbar priorities");
 
         // A tweak page's rows are laid out by DPFullRow: the content spans the row between its 12pt insets, and no
         // trailing spacer (which could only be given a negative width) is installed beside it.

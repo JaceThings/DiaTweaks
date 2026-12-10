@@ -71,6 +71,11 @@ static void DPRemoveDiaPaneItems(NSToolbar *toolbar) {
 @property (nonatomic) NSSize minSize, maxSize;
 @property (nonatomic) CGFloat fixedHeight, dividerHeight;
 @property (nonatomic) BOOL backWasEnabled, backBorrowed, zoomWasEnabled;
+@property (nonatomic, weak) NSToolbarItem *titleItem;
+@property (nonatomic) NSToolbarItemVisibilityPriority titlePriority, backPriority;
+@property (nonatomic, strong) NSLayoutConstraint *titleWidth;
+@property (nonatomic) NSLineBreakMode titleBreak;
+@property (nonatomic, copy) NSString *titleToolTip;
 @end
 
 static CGFloat const DPDividerMinHeight = 17;
@@ -151,7 +156,10 @@ static __weak DPPaneView *DPShownPane;
     self.shown = DPShownPane = pane;
     __weak DPSettings *weakSelf = self;
     pane.titleChanged = ^(NSString *title, BOOL canGoBack) {
-        if (title) weakSelf.title.stringValue = weakSelf.shownTitle = title;
+        if (title) {
+            weakSelf.title.stringValue = weakSelf.shownTitle = title;
+            weakSelf.title.toolTip = title;
+        }
         [weakSelf borrowBack:canGoBack];
     };
     [self allowResizing:YES];
@@ -166,11 +174,23 @@ static __weak DPPaneView *DPShownPane;
 
     for (NSToolbarItem *item in toolbar.items)
         if ([item.itemIdentifier isEqualToString:@"PreferencesPaneTitle"]) {
+            self.titleItem = item;
             self.title = (NSTextField *)DPFindView(item.view, ^BOOL(NSView *v) { return [v isKindOfClass:NSTextField.class]; });
             break;
         }
     self.originalTitle = self.title.stringValue;
+    // Long tweak names must yield space to Dia's existing Back control and search.
+    self.titlePriority = self.titleItem.visibilityPriority;
+    self.backPriority = self.backItem.visibilityPriority;
+    self.titleItem.visibilityPriority = NSToolbarItemVisibilityPriorityLow;
+    self.backItem.visibilityPriority = NSToolbarItemVisibilityPriorityHigh;
+    self.titleBreak = self.title.lineBreakMode;
+    self.titleToolTip = self.title.toolTip;
+    self.title.lineBreakMode = NSLineBreakByTruncatingTail;
+    self.titleWidth = [self.titleItem.view.widthAnchor constraintLessThanOrEqualToConstant:240];
+    self.titleWidth.active = YES;
     if (pane.title) self.title.stringValue = self.shownTitle = pane.title;
+    self.title.toolTip = pane.title;
 }
 
 - (void)hidePane {
@@ -193,6 +213,12 @@ static __weak DPPaneView *DPShownPane;
     BOOL restoreTitle = self.originalTitle && [self.title.stringValue isEqualToString:self.shownTitle];
     pane.titleChanged = nil;
     [self borrowBack:NO];
+    self.titleWidth.active = NO;
+    self.titleWidth = nil;
+    self.titleItem.visibilityPriority = self.titlePriority;
+    self.backItem.visibilityPriority = self.backPriority;
+    self.title.lineBreakMode = self.titleBreak;
+    self.title.toolTip = self.titleToolTip;
     [pane reset];
     self.shown = DPShownPane = nil;
     if (restoreTitle) self.title.stringValue = self.originalTitle;

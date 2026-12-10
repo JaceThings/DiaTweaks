@@ -23,6 +23,7 @@ body:
         - Save Page As
         - Mouse Back and Forward Buttons
         - Hide Toolbar
+        - Compact Address Bar for Vertical Tabs
         - Show Toolbar on Hover
         - Toggle Toolbar Visibility
         - Show Toolbar on New Tabs
