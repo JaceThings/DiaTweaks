@@ -10,7 +10,7 @@
 extern DPPatch DPCommandBar, DPCommandBarBlur, DPCommandBarDarken, DPCommandBarShadow, DPCommandBarInteractive, DPCommandBarKeepText;
 char DPOverlayKey;
 static char DPLayoutKey, DPHomeKey, DPRecentKey, DPBlankKey, DPSplitKey, DPOwnBarKey, DPLeftTextKey, DPClosedAtKey, DPNewGroupAtKey, DPSeenKey, DPSeenSetKey, DPKeptSetKey;
-static char DPAnchorKey, DPShadeShapeKey;
+static char DPAnchorKey, DPShadeShapeKey, DPSidebarAnchorKey;
 
 static NSString *const DPHeightKey = @"commandBarHeight", *const DPDarknessKey = @"commandBarDarkness",
                 *const DPBlurRadiusKey = @"commandBarBlurRadius", *const DPBlurWindowKey = @"commandBarBlurWindow",
@@ -299,6 +299,7 @@ static void DPRefreshShade(DPCommandBarOverlay *overlay) {
 }
 
 void DPShowShade(DPCommandBarOverlay *overlay) {
+    if (overlay.sidebarAnchor) return;
     NSString *returnID = DPTabID(overlay.returnTab);
     BOOL show = returnID && ![(NSSet *)DPGet(overlay.host, &DPBlankKey) containsObject:returnID];
     BOOL blur = show && DPCommandBarBlur.on && DPTuned(DPBlurWindowKey);
@@ -330,8 +331,21 @@ static void DPFitText(DPCommandBarOverlay *overlay, NSTextView *text);
 
 // ⌘L's popover reports another collapsed height than the new tab bar, so both place their top from that window's new tab bar height.
 - (NSRect)frameForPanelSize:(NSSize)size {
-    if (DPIsKind(self.page, DPDiaPopover)) {
-        size.width = MIN(652, NSWidth((DPCardIn(self.host) ?: self).bounds) - 28);
+    BOOL popover = DPIsKind(self.page, DPDiaPopover);
+    if (popover) size.width = MIN(652, NSWidth((DPCardIn(self.host) ?: self).bounds) - 28);
+    NSView *anchor = self.sidebarAnchor;
+    if (anchor.window && anchor.window == self.host) {
+        NSRect bounds = NSInsetRect(self.bounds, 6, 6);
+        NSRect field = [self convertRect:anchor.bounds fromView:anchor];
+        // An auto-hidden sidebar can slide away while the pointer moves into the suggestions.
+        if (!anchor.hiddenOrHasHiddenAncestor && NSIntersectsRect(field, self.bounds)) self.sidebarAnchorFrame = field;
+        if (!NSIsEmptyRect(self.sidebarAnchorFrame)) field = self.sidebarAnchorFrame;
+        CGFloat width = MIN(NSWidth(bounds), size.width);
+        CGFloat x = MAX(NSMinX(bounds), MIN(NSMinX(field), NSMaxX(bounds) - width));
+        CGFloat y = MAX(NSMinY(bounds), MIN(NSMinY(field), NSMaxY(bounds) - size.height));
+        return NSMakeRect(round(x), round(y), width, size.height);
+    }
+    if (popover) {
         CGFloat anchor = self.host ? [DPGet(self.host, &DPAnchorKey) doubleValue] : 0, full = DPFullHeight(self.panel, size.height);
         NSRect frame = DPBarFrame(self, NSMakeSize(size.width, full), anchor ?: full - DPSuggestionsHeight(self.panel));
         frame.size.height = size.height;
@@ -480,6 +494,8 @@ id DPDismiss(DPCommandBarOverlay *overlay, BOOL closing) {
     DPHidePage(page, NO);
     home.needsLayout = YES;
     [overlay removeFromSuperview];
+    [overlay.sidebarHold endSidebarHold];
+    overlay.sidebarHold = nil;
     return overlay.openedTab;
 }
 
@@ -757,16 +773,36 @@ static void DPStopMoving(NSView *panel) {
     }
 }
 
+@interface DPSidebarCommandBarRequest : NSObject
+@property(weak) NSView *anchor;
+@property(strong) id<DPCommandBarSidebarHold> hold;
+@end
+
+@implementation DPSidebarCommandBarRequest
+@end
+
+static NSView *DPPendingSidebarAnchor(NSWindow *window) {
+    DPSidebarCommandBarRequest *request = DPGet(window, &DPSidebarAnchorKey);
+    NSView *anchor = request.anchor;
+    return window && anchor.window == window && !anchor.hiddenOrHasHiddenAncestor ? anchor : nil;
+}
+
 static DPCommandBarOverlay *DPLiftBar(NSView *page, id tabBehind) {
     NSWindow *window = page.window;
     NSView *content = window.contentView, *panel = DPFindView(page, ^BOOL(NSView *view) { return DPIsKind(view, DPDiaAssistantPanel); });
-    if (!DPCommandBar.on || !panel || !content || DPGet(page, &DPOverlayKey)) return nil;
+    NSView *anchor = DPPendingSidebarAnchor(window);
+    if ((!DPCommandBar.on && !anchor) || !panel || !content || DPGet(page, &DPOverlayKey)) return nil;
+    DPSidebarCommandBarRequest *request = anchor ? DPGet(window, &DPSidebarAnchorKey) : nil;
+    if (request) DPSet(window, &DPSidebarAnchorKey, nil);
     DPCommandBarOverlay *overlay = [[DPCommandBarOverlay alloc] initWithFrame:content.bounds];
     overlay.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
     overlay.page = page;
     overlay.panel = panel;
     overlay.host = window;
     overlay.returnTab = tabBehind;
+    overlay.sidebarAnchor = anchor;
+    overlay.sidebarHold = request.hold;
+    request.hold = nil;
     [content addSubview:overlay positioned:NSWindowAbove relativeTo:nil];
     DPSet(page, &DPOverlayKey, overlay);
     DPSet(window, &DPOverlayKey, overlay);
@@ -779,7 +815,7 @@ static DPCommandBarOverlay *DPLiftBar(NSView *page, id tabBehind) {
             [shadows addObject:view];
         }
     overlay.shownShadows = shadows;
-    DPShowShade(overlay);
+    if (!anchor) DPShowShade(overlay);
     panel.frame = [overlay frameForPanelSize:panel.frame.size];
     DPHidePage(page, YES);
     DPFocusBar(overlay);
@@ -1098,7 +1134,7 @@ static void DPShowWhenBuilt(DPCommandBarOverlay *overlay) {
     __weak DPCommandBarOverlay *weak = overlay;
     NSTimer *check = [NSTimer timerWithTimeInterval:1.0 / 120 repeats:YES block:^(NSTimer *timer) {
         DPCommandBarOverlay *overlay = weak;
-        if (!overlay.host || !DPCommandBar.on) return [timer invalidate];
+        if (!overlay.host || (!DPCommandBar.on && !overlay.sidebarAnchor)) return [timer invalidate];
         NSView *toolbar = DPFindView(overlay.panel, ^BOOL(NSView *view) { return DPIsKind(view, DPDiaCommandBarToolbar); });
         CFTimeInterval now = CACurrentMediaTime();
         if (!(toolbar.alphaValue == 1 && now - overlay.sizedAt > 0.02) && now - opened < 0.5) return;
@@ -1113,12 +1149,10 @@ static void DPShowWhenBuilt(DPCommandBarOverlay *overlay) {
 
 // Route clicks inside the lifted bar back to the hidden popover so Dia doesn't dismiss ⌘L.
 static NSView *DPPopover_hitTest(NSView *self, SEL _cmd, NSPoint point) {
-    if (DPCommandBar.on) {
-        DPCommandBarOverlay *overlay = DPGet(self, &DPOverlayKey);
-        if (overlay.panel && !overlay.passingThrough) {
-            NSRect bar = [self.superview convertRect:overlay.panel.bounds fromView:overlay.panel];
-            if (NSPointInRect(point, bar)) return self;
-        }
+    DPCommandBarOverlay *overlay = DPGet(self, &DPOverlayKey);
+    if (overlay.panel && !overlay.passingThrough) {
+        NSRect bar = [self.superview convertRect:overlay.panel.bounds fromView:overlay.panel];
+        if (NSPointInRect(point, bar)) return self;
     }
     return DPCallOriginal(DPPopover_hitTest, self, point);
 }
@@ -1127,9 +1161,73 @@ static void DPPopover_viewDidMoveToWindow(NSView *self, SEL _cmd) {
     DPCallOriginal(DPPopover_viewDidMoveToWindow, self);
     DPCommandBarOverlay *overlay = DPGet(self, &DPOverlayKey);
     if (overlay) return (void)DPDismissCommandBar(overlay);
-    if (!DPCommandBar.on || !self.window || DPToolbarShowing(self.window) || DPIsFloatingChat(self)) return;
+    NSWindow *window = self.window;
+    if (!window || DPIsFloatingChat(self)) return;
+    if (!DPPendingSidebarAnchor(window) && (!DPCommandBar.on || DPToolbarShowing(window))) return;
     overlay = DPLiftBar(self, DPValueForKey(DPScriptWindow(self.window), @"activeTab"));
     if (overlay) DPShowWhenBuilt(overlay);
+}
+
+static void DPTrySidebarPopover(NSWindow *window, DPSidebarCommandBarRequest *request, NSUInteger attempts) {
+    if (!window || DPGet(window, &DPSidebarAnchorKey) != request) return;
+    if (!attempts || !DPPendingSidebarAnchor(window)) {
+        [request.hold endSidebarHold];
+        request.hold = nil;
+        DPSet(window, &DPSidebarAnchorKey, nil);
+        return;
+    }
+    NSView *popover = DPFindView(window.contentView.superview, ^BOOL(NSView *view) {
+        return DPIsKind(view, DPDiaPopover) && !view.hiddenOrHasHiddenAncestor && !DPIsFloatingChat(view) &&
+            DPFindView(view, ^BOOL(NSView *child) { return DPIsKind(child, DPDiaAssistantPanel); });
+    });
+    DPCommandBarOverlay *overlay = popover ? DPLiftBar(popover, DPValueForKey(DPScriptWindow(window), @"activeTab")) : nil;
+    if (overlay) {
+        DPShowWhenBuilt(overlay);
+        return;
+    }
+    __weak NSWindow *weak = window;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 35 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
+        DPTrySidebarPopover(weak, request, attempts - 1);
+    });
+}
+
+BOOL DPAnchorCommandBar(NSView *anchor, id<DPCommandBarSidebarHold> hold) {
+    NSWindow *window = anchor.window;
+    if (!window.isKeyWindow || window.attachedSheet) return NO;
+    DPCommandBarOverlay *overlay = DPGet(window, &DPOverlayKey);
+    if (overlay && overlay.panel) {
+        overlay.sidebarAnchor = anchor;
+        if (overlay.sidebarHold != hold) [overlay.sidebarHold endSidebarHold];
+        overlay.sidebarHold = hold;
+        DPRemoveShade(overlay);
+        overlay.needsLayout = YES;
+        DPFocusBar(overlay);
+        return YES;
+    }
+    DPSidebarCommandBarRequest *old = DPGet(window, &DPSidebarAnchorKey);
+    if (old.hold != hold) [old.hold endSidebarHold];
+    old.hold = nil;
+    DPSidebarCommandBarRequest *request = [DPSidebarCommandBarRequest new];
+    request.anchor = anchor;
+    request.hold = hold;
+    DPSet(window, &DPSidebarAnchorKey, request);
+    __weak NSWindow *weak = window;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 35 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
+        DPTrySidebarPopover(weak, request, 24);
+    });
+    return NO;
+}
+
+void DPCloseAnchoredCommandBar(NSView *anchor) {
+    NSWindow *window = anchor.window;
+    DPSidebarCommandBarRequest *request = DPGet(window, &DPSidebarAnchorKey);
+    if (anchor && request.anchor == anchor) {
+        [request.hold endSidebarHold];
+        request.hold = nil;
+        DPSet(window, &DPSidebarAnchorKey, nil);
+    }
+    DPCommandBarOverlay *overlay = DPGet(window, &DPOverlayKey);
+    if (anchor && overlay.sidebarAnchor == anchor) DPCancelCommandBar(overlay);
 }
 
 static void DPContentPane_viewDidMoveToWindow(NSView *self, SEL _cmd) {
@@ -1243,7 +1341,7 @@ static void DPApplyCommandBar(DPPatch *patch) {
             DPSet(window, &DPAnchorKey, nil);
         }
         DPCommandBarOverlay *overlay = DPGet(window, &DPOverlayKey);
-        if (!overlay) continue;
+        if (!overlay || overlay.sidebarAnchor) continue;
         if (on) {
             DPShowShade(overlay);
             overlay.needsLayout = YES;
@@ -1318,6 +1416,10 @@ static void DPInstallCommandBar(void) {
     [NSNotificationCenter.defaultCenter addObserverForName:NSMenuWillSendActionNotification object:nil queue:nil usingBlock:^(NSNotification *note) { DPNoteMenuAction(note); }];
     [NSNotificationCenter.defaultCenter addObserverForName:NSWindowWillCloseNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
         NSWindow *window = note.object;
+        DPSidebarCommandBarRequest *request = DPGet(window, &DPSidebarAnchorKey);
+        [request.hold endSidebarHold];
+        request.hold = nil;
+        DPSet(window, &DPSidebarAnchorKey, nil);
         DPForgetSpare(window);
         DPClearCatchUp(window);
         DPCommandBarOverlay *old = DPTakeHandOver(window);
