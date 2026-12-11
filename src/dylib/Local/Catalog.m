@@ -307,7 +307,8 @@ BOOL DPLocalInstallCatalogItem(NSDictionary *entry, NSString **error) { return D
 
 // Built-in tweaks that moved to tweaks/, so an install that had one on gets it back.
 static NSArray<NSString *> *DPMovedOutKeys(void) {
-    return @[ @"narrowerSidebar", @"openSidebarInstantly", @"mouseBackForward", @"deleteProfileMenu", @"privateWindowTheme" ];
+    return @[ @"launchFlags", @"narrowerSidebar", @"openSidebarInstantly", @"mouseBackForward", @"deleteProfileMenu", @"privateWindowTheme",
+              @"dockClickWindow" ];
 }
 
 static NSString *const DPAdoptedKey = @"adoptedOptionalTweaks";

@@ -26,6 +26,53 @@
       ]
     },
     {
+      "id": "DockClickWindow",
+      "files": [
+        "DockClickWindow/DockClickWindow.m"
+      ],
+      "patches": [
+        {
+          "key": "dockClickWindow",
+          "title": "Dock Click Shows Existing Window",
+          "detail": "Clicking Dia’s Dock icon from another Desktop takes you to the window Dia already has, instead of opening a new one. Needs “When switching to an application, switch to a Space with open windows” in Desktop & Dock.",
+          "symbol": "dock.rectangle",
+          "tint": "systemYellowColor",
+          "section": "App",
+          "defaultOn": false,
+          "experimental": false,
+          "requires": null,
+          "disabledBy": null,
+          "coveredBy": null,
+          "relaunch": false
+        }
+      ]
+    },
+    {
+      "id": "LaunchFlags",
+      "files": [
+        "LaunchFlags/LaunchFlags.h",
+        "LaunchFlags/LaunchFlags.m",
+        "LaunchFlags/Parse.m",
+        "LaunchFlags/Rows.m"
+      ],
+      "patches": [
+        {
+          "key": "launchFlags",
+          "title": "Launch Flags",
+          "detail": "Pass extra Chromium flags whenever Dia opens, whether from the Dock, a launcher, a link, or a relaunch. Useful for flags like --force-renderer-accessibility=complete. Relaunch Dia after changing flags.",
+          "symbol": "terminal.fill",
+          "tint": "systemYellowColor",
+          "section": "App",
+          "defaultOn": false,
+          "experimental": false,
+          "requires": null,
+          "disabledBy": null,
+          "coveredBy": null,
+          "relaunch": true
+        }
+      ]
+    },
+    {
       "id": "MouseBackForward",
       "files": [
         "MouseBackForward/MouseBackForward.m"
