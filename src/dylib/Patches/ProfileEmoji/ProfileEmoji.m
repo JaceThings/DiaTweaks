@@ -324,7 +324,7 @@ DP_PATCH(DPProfileEmojiCurrentOnly) {
     .defaultOn = NO,
     .title = @"Only on Current Profile",
     .detail = @"Show the emoji only for the active profile, keeping the other profiles as dots.",
-    .symbol = @"person.crop.circle",
+    .symbol = @"person.crop.circle.fill",
     .tint = @"systemRedColor",
     .requires = @"profileEmoji",
     .apply = DPApplyProfileEmojiCurrentOnly,

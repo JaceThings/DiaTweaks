@@ -65,7 +65,7 @@ DP_PATCH(DPHideVerticalTabGlow) {
     .order = 75,
     .title = @"Hide Vertical Tab Glow",
     .detail = @"Remove the selected sidebar tab’s glow and glass highlights, with a uniform border.",
-    .symbol = @"sun.max",
+    .symbol = @"sun.max.fill",
     .tint = @"systemTealColor",
     .section = @"Sidebar & Tab Bar",
     .classes = DPClasses(DPDiaTabShape, DPVerticalSidebarRoot, DPDiaTabStrip),
