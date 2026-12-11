@@ -9,6 +9,7 @@
 #define DPDiaReloadIcon         "_TtC13NavigationBar14ReloadIconView"
 #define DPDiaHoverTracker       "_TtC5ARCUI16ViewHoverTracker"
 #define DPDiaSidebarHeader      "_TtC10TabSidebar17SidebarHeaderView"
+#define DPDiaSidebarCorner      "_TtC10TabSidebar17SidebarCornerView"
 #define DPDiaTrafficLights      "_TtC5ARCUI21WindowStandardButtons"
 #define DPDiaSidebarFooter      "_TtC10TabSidebar26SidebarContainerFooterView"
 #define DPDiaSidebarController  "_TtC10TabSidebar30SidebarContainerViewController"
