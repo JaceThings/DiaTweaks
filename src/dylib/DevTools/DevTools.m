@@ -8,6 +8,8 @@ static void DPDescribe(NSView *view, NSUInteger depth, NSMutableString *out) {
     if (label.length) [out appendFormat:@" label=\"%@\"", label];
     if (view.layer.cornerRadius > 0)
         [out appendFormat:@" radius=%g corners=%lu", view.layer.cornerRadius, (unsigned long)view.layer.maskedCorners];
+    [out appendFormat:@" win=%ld inWindow=%@ alpha=%g masks=%d flipped=%d", (long)view.window.windowNumber,
+                      NSStringFromRect([view convertRect:view.bounds toView:nil]), view.alphaValue, view.layer.masksToBounds, view.isFlipped];
     if ([view isKindOfClass:NSTextField.class] && [(NSTextField *)view stringValue].length)
         [out appendFormat:@" text=\"%@\"", [(NSTextField *)view stringValue]];
     if ([view isKindOfClass:NSTableRowView.class] && [(NSTableRowView *)view isSelected]) [out appendString:@" selected"];
@@ -79,7 +81,7 @@ static void DPScriptMethods(NSNotification *note) {
 static void DPScriptDump(NSNotification *note) {
     NSMutableString *out = [NSMutableString new];
     for (NSWindow *window in NSApp.windows)
-        [out appendFormat:@"== window \"%@\"\n%@", window.title, DPDescribeViews(window.contentView.superview)];
+        [out appendFormat:@"== window \"%@\" win=%ld\n%@", window.title, (long)window.windowNumber, DPDescribeViews(window.contentView.superview)];
     [out writeToFile:DPBesideDylib(@"views.txt") atomically:YES encoding:NSUTF8StringEncoding error:nil];
 }
 
