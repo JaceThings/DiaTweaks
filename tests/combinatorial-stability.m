@@ -29,7 +29,7 @@
 #import "Patches/LittleDia/LittleDia.h"
 #import "Patches/UnloadTab/Pages.h"
 #import "Patches/UnloadTab/Recent.h"
-#import "Patches/LaunchFlags/LaunchFlags.h"
+#import "LaunchFlags/LaunchFlags.h"
 
 #pragma mark - Isolated Defaults & SafeMode Path
 

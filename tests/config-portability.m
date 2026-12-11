@@ -46,13 +46,15 @@ static NSArray<NSString *> *DPExperimentalKeys(void) {
 
 static NSArray<NSString *> *DPExcludedKeys(void) {
     return @[ @"profileColors", @"profileEmojis", @"sidebarGrainProfiles", @"collapsedPinned", @"localTweaks", @"launchFlagsApplied",
-              @"commandBarChatLocked", @"littleDiaFrame", @"autoUpdateDia", @"autoUpdateTweaks", @"showExperimentalTweaks", @"peekTurnedOffForNative", @"tweaksStartOff" ];
+              @"commandBarChatLocked", @"littleDiaFrame", @"autoUpdateDia", @"autoUpdateTweaks", @"showExperimentalTweaks", @"peekTurnedOffForNative", @"tweaksStartOff",
+              @"adoptedOptionalTweaks" ];
 }
 
 static NSDictionary *DPExcludedValues(void) {
     return @{ @"profileColors" : @{ @"space-1" : @"#FF0000" }, @"profileEmojis" : @{ @"space-1" : @"🙂" }, @"sidebarGrainProfiles" : @{ @"space-1" : @{ @"sidebarGrainAmount" : @0.5 } },
               @"collapsedPinned" : @[ @"space-1" ], @"localTweaks" : @NO, @"launchFlagsApplied" : @[ @"--applied" ], @"commandBarChatLocked" : @YES,
-              @"littleDiaFrame" : @"{{1, 2}, {3, 4}}", @"autoUpdateDia" : @2, @"autoUpdateTweaks" : @3, @"showExperimentalTweaks" : @YES, @"peekTurnedOffForNative" : @YES, @"tweaksStartOff" : @YES };
+              @"littleDiaFrame" : @"{{1, 2}, {3, 4}}", @"autoUpdateDia" : @2, @"autoUpdateTweaks" : @3, @"showExperimentalTweaks" : @YES, @"peekTurnedOffForNative" : @YES, @"tweaksStartOff" : @YES,
+              @"adoptedOptionalTweaks" : @[ @"NarrowerSidebar" ] };
 }
 
 static NSArray<NSView *> *DPGroups(NSView *root) {
@@ -207,8 +209,8 @@ static void DPCheckVisibility(void) {
     expect(!DPShowsExperimental(), @"experimental tweaks start hidden");
     for (NSString *key in DPExperimentalKeys()) expect(!DPExperimentalShown(DPPatchNamed(key)), [key stringByAppendingString:@" is hidden while off"]);
     expect(DPExperimentalShown(DPPatchNamed(@"commandBar")) && DPExperimentalShown(DPPatchNamed(@"peek")), @"ordinary tweaks are always shown");
-    for (NSString *key in @[ @"bitwarden", @"deleteProfileMenu", @"hideToolbar", @"icloudPasswords", @"keepWindowsActive",
-                             @"littleDiaRemember", @"littleDiaTabLinks", @"onePassword", @"passkeys", @"privateWindowTheme", @"protonPass", @"tabTitles" ])
+    for (NSString *key in @[ @"bitwarden", @"hideToolbar", @"icloudPasswords", @"keepWindowsActive",
+                             @"littleDiaRemember", @"littleDiaTabLinks", @"onePassword", @"passkeys", @"protonPass", @"tabTitles" ])
         expect(DPExperimentalShown(DPPatchNamed(key)), [key stringByAppendingString:@" is shown without Show Experimental Tweaks"]);
     expectEqual(@(DPHiddenExperimentalCount()), @5, @"5 experimental tweaks are hidden");
 
@@ -218,7 +220,7 @@ static void DPCheckVisibility(void) {
     NSArray<NSString *> *labels = DPVisibleLabels(overview);
     for (NSString *key in @[ @"briefLanguage", @"skipAccount", @"splitClientHello" ])
         expect(![labels containsObject:DPPatchNamed(key)->title], [key stringByAppendingString:@" has no row while hidden"]);
-    for (NSString *key in @[ @"deleteProfileMenu", @"hideToolbar", @"keepWindowsActive", @"privateWindowTheme", @"tabTitles" ])
+    for (NSString *key in @[ @"hideToolbar", @"keepWindowsActive", @"tabTitles" ])
         expect([labels containsObject:DPPatchNamed(key)->title], [key stringByAppendingString:@" is shown by default"]);
     expect([labels containsObject:@"Password Managers"], @"the Password Managers folder is shown by default");
     expect(labels.count > 40 && [labels containsObject:@"Window Corners"], @"the other rows stay");
@@ -357,7 +359,6 @@ static void DPCheckManifest(void) {
     expect(byKey[@"briefLanguage"][@"choice"][@"default"] == NSNull.null && [byKey[@"briefLanguage"][@"choice"][@"values"] count] == 18, @"the Brief language default stays null: it follows the Mac");
     expect(byKey[@"windowCorners"][@"choice"] == NSNull.null && byKey[@"windowCorners"][@"shortcut"] == NSNull.null, @"a tweak without them says null");
     expectEqual(byKey[@"windowCorners"][@"settings"], (@[ @{ @"key" : @"windowCornerRadius", @"type" : @"number", @"default" : @26, @"min" : @0, @"max" : @26 } ]), @"Window Corners declares its radius");
-    expectEqual(byKey[@"launchFlags"][@"settings"], (@[ @{ @"key" : @"launchFlagsArgs", @"type" : @"string", @"default" : @"", @"min" : NSNull.null, @"max" : NSNull.null } ]), @"Launch Flags declares its text");
     expectEqual(byKey[@"commandBarBlur"][@"settings"][1], (@{ @"key" : @"commandBarBlurWindow", @"type" : @"bool", @"default" : @NO, @"min" : NSNull.null, @"max" : NSNull.null }), @"a bool setting has no range");
     expect(byKey[@"peek"] && byKey[@"peekPinnedLinks"] && byKey[@"peekDragLinks"], @"Peek and its two companions are built in, so the manifest lists them");
     expect(byKey[@"peek"] && ![byKey[@"peek"][@"defaultOn"] boolValue], @"Peek is off by default");
@@ -424,18 +425,16 @@ static void DPCheckImport(NSUserDefaults *defaults) {
     expect([warned containsString:@"Open New Tabs in Command Bar"] && [warned containsString:@"sideways"] && [warned containsString:@"commandBarHeight was 0.9"], @"naming the tweak and the value");
 
     DPConfigImport *keys = DPImport(@"{\"version\": 1, \"settings\": {\"pinTabShortcutKey\": {}, \"extensionsMenuShortcut\": {\"key\": \"F5\", \"keyCode\": 96, \"modifiers\": 0},"
-                                    @" \"undoCloseTabShortcut\": {\"key\": \"U\", \"keyCode\": 32, \"modifiers\": 1179648}, \"launchFlagsArgs\": \"--a=b --c=\\\"d e\\\"\", \"commandBarBlurWindow\": false}}", NO);
-    expect(keys && keys.appliedCount == 5 && !keys.warnings.count, @"shortcuts, text and switches import");
+                                    @" \"undoCloseTabShortcut\": {\"key\": \"U\", \"keyCode\": 32, \"modifiers\": 1179648}, \"commandBarBlurWindow\": false}}", NO);
+    expect(keys && keys.appliedCount == 4 && !keys.warnings.count, @"shortcuts and switches import");
     expectEqual([defaults objectForKey:@"pinTabShortcutKey"], @{}, @"a cleared shortcut stays cleared");
     expectEqual([defaults objectForKey:@"extensionsMenuShortcut"], (@{ @"key" : @"F5", @"keyCode" : @96, @"modifiers" : @0 }), @"a function key needs no modifier");
-    expectEqual([defaults objectForKey:@"launchFlagsArgs"], @"--a=b --c=\"d e\"", @"flags keep their quotes");
     expect([[defaults objectForKey:@"commandBarBlurWindow"] isKindOfClass:NSNumber.class] && ![defaults boolForKey:@"commandBarBlurWindow"], @"a switch is saved");
 
     expectEqual([DPImport(@"{\"version\": 1}", NO) relaunchTitles], @[], @"an empty file changes nothing");
-    expectEqual([DPImport(@"{\"version\": 1, \"tweaks\": {\"launchFlags\": true, \"littleDia\": true, \"commandBar\": true}}", NO) relaunchTitles],
-                (@[ @"Launch Flags", @"Little Dia" ]), @"turning on a tweak that applies at launch asks for a relaunch");
-    expectEqual([DPImport(@"{\"version\": 1, \"tweaks\": {\"launchFlags\": true, \"littleDia\": true}}", NO) relaunchTitles], @[], @"but only when it changed");
-    expectEqual([DPImport(@"{\"version\": 1, \"settings\": {\"launchFlagsArgs\": \"--other\"}}", NO) relaunchTitles], @[ @"Launch Flags" ], @"new launch flags ask for one too");
+    expectEqual([DPImport(@"{\"version\": 1, \"tweaks\": {\"littleDia\": true, \"commandBar\": true}}", NO) relaunchTitles],
+                (@[ @"Little Dia" ]), @"turning on a tweak that applies at launch asks for a relaunch");
+    expectEqual([DPImport(@"{\"version\": 1, \"tweaks\": {\"littleDia\": true}}", NO) relaunchTitles], @[], @"but only when it changed");
     expectEqual([DPImport(@"{\"version\": 1, \"settings\": {\"littleDiaWidth\": 900}}", NO) relaunchTitles], @[], @"a Little Dia size doesn't");
 
     DPPatch *corners = DPPatchNamed(@"windowCorners");
@@ -468,9 +467,6 @@ static void DPCheckImport(NSUserDefaults *defaults) {
     DPRejects(@"{\"version\": 1, \"settings\": {\"commandBarDarkness\": \"dark\"}}", @"text for a number");
     DPRejects(@"{\"version\": 1, \"settings\": {\"commandBarDarkness\": true}}", @"a bool for a number");
     DPRejects(@"{\"version\": 1, \"settings\": {\"commandBarBlurWindow\": 1}}", @"a number for a bool");
-    DPRejects(@"{\"version\": 1, \"settings\": {\"launchFlagsArgs\": \"--flag \\\"unclosed\"}}", @"an unclosed quote in launch flags");
-    DPRejects(@"{\"version\": 1, \"settings\": {\"launchFlagsArgs\": \"notaflag\"}}", @"launch flags without --");
-    DPRejects(@"{\"version\": 1, \"settings\": {\"launchFlagsArgs\": 5}}", @"a number for launch flags");
     DPRejects(@"{\"version\": 1, \"settings\": {\"pinTabShortcutKey\": {\"key\": \"D\"}}}", @"half a shortcut");
     DPRejects(@"{\"version\": 1, \"settings\": {\"pinTabShortcutKey\": {\"key\": \"D\", \"keyCode\": 2, \"modifiers\": 0}}}", @"a letter shortcut with no modifier");
     DPRejects(@"{\"version\": 1, \"settings\": {\"pinTabShortcutKey\": {\"key\": \"D\", \"keyCode\": 2, \"modifiers\": 131072}}}", @"a letter shortcut with only Shift");
@@ -494,7 +490,6 @@ static void DPCheckPreview(NSUserDefaults *defaults) {
     expect(merge && replace, @"an export can be previewed");
     expect([merge isEmpty] && [replace isEmpty], @"and already matches the Mac it came from");
     expectEqual(@(merge.unknownKeys.count), @0, @"with nothing to skip");
-    expect(!merge.setsLaunchFlags, @"and no launch flags to warn about");
 
     [defaults setObject:@"small" forKey:@"compactTabRowsSize"];
     [defaults setObject:@"window" forKey:@"commandBarPosition"];
@@ -508,25 +503,17 @@ static void DPCheckPreview(NSUserDefaults *defaults) {
     expectEqual(@(replace.resets), @1, @"plus each saved value it would put back to its default");
     expectEqual(DPSaved(), before, @"a preview changes nothing");
 
-    for (NSString *flagsFile in @[ @"{\"version\": 1, \"tweaks\": {\"launchFlags\": true}}",
-                                   @"{\"version\": 1, \"settings\": {\"launchFlagsArgs\": \"--disable-gpu\"}}" ])
-        expect(DPPreviewConfigData(DPData(flagsFile), NO, NULL).setsLaunchFlags, [flagsFile stringByAppendingString:@" is flagged for the trust warning"]);
-    DPConfigPreview *note = DPPreviewConfigData(DPData(@"{\"version\": 1, \"settings\": {\"launchFlagsArgs\": \"# only a note\"}}"), NO, NULL);
-    expect(note && !note.setsLaunchFlags, @"a comment-only launch flags value sets nothing");
+    DPConfigPreview *flags = DPPreviewConfigData(DPData(@"{\"version\": 1, \"tweaks\": {\"launchFlags\": true}, \"settings\": {\"launchFlagsArgs\": \"--disable-gpu\"}}"), NO, NULL);
+    expect(flags && [flags isEmpty] && [flags.unknownKeys isEqual:(@[ @"launchFlags", @"launchFlagsArgs" ])], @"Launch Flags is an optional tweak, so a file can't turn it on or set its flags");
 
     DPConfigPreview *skipped = DPPreviewConfigData(DPData(@"{\"version\": 1, \"settings\": {\"oldKnob\": 3}}"), NO, NULL);
     expect(skipped && [skipped isEmpty] && [skipped.unknownKeys isEqual:@[ @"oldKnob" ]], @"a file that only names unknown keys is a no-op that says what it skipped");
 
-    [defaults setObject:@[ @"--disable-gpu", @"--foo=a b" ] forKey:@"launchFlagsArgs"];
-    NSDictionary *exported = DPParse(DPExportConfigJSON(NULL));
-    expectEqual(exported[@"settings"][@"launchFlagsArgs"], @"--disable-gpu\n\"--foo=a b\"", @"a launch flags array saved by an older version exports as the text the tweak reads");
-    DPConfigPreview *roundTrip = DPPreviewConfigData([NSJSONSerialization dataWithJSONObject:exported options:0 error:NULL], NO, NULL);
-    expect(roundTrip && [roundTrip isEmpty], @"and importing that text changes nothing");
 
     [defaults setObject:@"maybe" forKey:@"commandBar"];
     [defaults setObject:@{ @"a" : @"b" } forKey:@"windowCornerRadius"];
     [defaults setObject:@[ @"not a shortcut" ] forKey:@"pinTabShortcutKey"];
-    exported = DPParse(DPExportConfigJSON(NULL));
+    NSDictionary *exported = DPParse(DPExportConfigJSON(NULL));
     expectEqual(exported[@"tweaks"][@"commandBar"], @NO, @"a switch saved as text exports what boolValue gives it");
     expect(!exported[@"settings"][@"windowCornerRadius"] && !exported[@"settings"][@"pinTabShortcutKey"], @"a number saved as a dictionary and a shortcut saved as a list are left out");
     NSString *oddFile = @"{\"version\": 1, \"tweaks\": {\"commandBar\": true}, \"settings\": {\"windowCornerRadius\": 8, \"pinTabShortcutKey\": {}}}";
@@ -633,7 +620,6 @@ int main(void) {
         [defaults setDouble:0.8 forKey:@"nativePeekDarkness"];
         [defaults setDouble:1.5 forKey:@"nativePeekSpeed"];
         [defaults setBool:YES forKey:@"commandBarBlurWindow"];
-        [defaults setObject:@"--foo=bar --baz" forKey:@"launchFlagsArgs"];
         [defaults setObject:@7 forKey:@"savePageAsShortcut"];
         [defaults setObject:@[ @"--legacy" ] forKey:@"littleDiaWidth"];
         NSData *populated = DPExportConfigJSON(NULL);
@@ -641,14 +627,14 @@ int main(void) {
         NSDictionary *settings = exported[@"settings"];
         expectEqual(settings, (@{ @"commandBarPosition" : @"window", @"compactTabRowsSize" : @"small", @"pinTabShortcutKey" : @{}, @"undoCloseTabShortcut" : custom,
                                   @"commandBarDarkness" : @0.24, @"windowCornerRadius" : @12, @"peekGenie" : @NO, @"nativePeekGenie" : @NO, @"nativePeekDarkness" : @0.8,
-                                  @"nativePeekSpeed" : @1.5, @"commandBarBlurWindow" : @YES, @"launchFlagsArgs" : @"--foo=bar --baz" }), @"settings export what was saved, a cleared shortcut as {}, and skip what is malformed");
+                                  @"nativePeekSpeed" : @1.5, @"commandBarBlurWindow" : @YES }), @"settings export what was saved, a cleared shortcut as {}, and skip what is malformed");
         for (NSString *key in DPExcludedKeys()) expect(!settings[key] && !exported[@"tweaks"][key], [key stringByAppendingString:@" isn't exported"]);
         expect([[[NSString alloc] initWithData:populated encoding:NSUTF8StringEncoding] containsString:@"\"commandBarDarkness\" : 0.24,"], @"a saved fraction exports without float noise");
 
         [defaults removeObjectForKey:@"savePageAsShortcut"];
         [defaults removeObjectForKey:@"littleDiaWidth"];
         for (NSString *key in @[ @"commandBar", @"windowCorners", @"commandBarPosition", @"compactTabRowsSize", @"pinTabShortcutKey", @"undoCloseTabShortcut", @"commandBarDarkness",
-                                 @"windowCornerRadius", @"peekGenie", @"nativePeekGenie", @"nativePeekDarkness", @"nativePeekSpeed", @"commandBarBlurWindow", @"launchFlagsArgs" ])
+                                 @"windowCornerRadius", @"peekGenie", @"nativePeekGenie", @"nativePeekDarkness", @"nativePeekSpeed", @"commandBarBlurWindow" ])
             [defaults removeObjectForKey:key];
         DPConfigImport *restored = DPImportConfigData(populated, NO, NULL);
         expect(restored && restored.appliedCount == DPPatchCount - 1 + settings.count, @"importing an export applies every tweak and setting");

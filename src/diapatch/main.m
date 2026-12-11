@@ -918,6 +918,16 @@ static BOOL rebuildLocalTweaks(void) {
     return YES;
 }
 
+// Built-in tweaks that moved to optional downloads come back for whoever had them on.
+static BOOL adoptOptionalTweaks(void) {
+    NSString *output = nil;
+    BOOL ok = run(@[ inHome(@"bin/diapatch"), @"local", @"adopt" ], &output) == 0;
+    NSString *text = trimmed(output ?: @"");
+    if (ok && text.length) say(@"%@", text);
+    else if (!ok) note(@"couldn't move tweaks you had on to your local tweaks: %@", text.length ? text : @"run `diatweaks local available`");
+    return YES;
+}
+
 static BOOL applyTweaks(void) {
     NSString *problem;
     NSDictionary *latest = stagedRelease() ? latestTweaks(15, &problem) : nil;
@@ -959,7 +969,10 @@ static BOOL applyTweaks(void) {
     }
     ok = ok && moveBundle([gStagedTweaks stringByAppendingPathComponent:@"release.plist"], inHome(@"release.plist"));
     sigprocmask(SIG_SETMASK, &previous, NULL);
-    if (ok) rebuildLocalTweaks();
+    if (ok) {
+        adoptOptionalTweaks();
+        rebuildLocalTweaks();
+    }
     return ok && removeTree(gStagedTweaks) && say(@"installed DiaTweaks %@", tag);
 }
 
@@ -1030,6 +1043,7 @@ static BOOL install(BOOL relaunch) {
     removeRelay();
     DPForgetApp(gPristine);
     if (!build(gPristine)) return NO;
+    adoptOptionalTweaks();
     if (appRunning() && relaunch) {
         run(@[ @"/usr/bin/osascript", @"-e", @"tell application id \"company.thebrowser.dia\" to quit" ], NULL);
         waitForQuit(0);

@@ -108,3 +108,22 @@ void DPDropLaunchFlag(NSString *flag) {
 void DPDropExtension(NSString *folder) {
     DPDropLaunchFlag([@"--load-extension=" stringByAppendingString:folder]);
 }
+
+// Built in, so a pause drops the flags Launch Flags applied last even though that tweak is optional.
+static NSString *const DPLaunchFlagsAppliedKey = @"launchFlagsApplied";
+
+static NSArray<NSString *> *DPPreviouslyApplied(void) {
+    NSArray *saved = [DPSettingsDefaults() arrayForKey:DPLaunchFlagsAppliedKey];
+    if (!saved.count) return @[];
+    NSMutableArray<NSString *> *flags = [NSMutableArray arrayWithCapacity:saved.count];
+    for (id item in saved)
+        if ([item isKindOfClass:NSString.class] && [item length]) [flags addObject:item];
+    return flags;
+}
+
+void DPDropStaleLaunchFlags(void) {
+    NSArray<NSString *> *previous = DPPreviouslyApplied();
+    if (!previous.count) return;
+    for (NSString *flag in previous) DPDropLaunchFlag(flag);
+    [DPSettingsDefaults() removeObjectForKey:DPLaunchFlagsAppliedKey];
+}
