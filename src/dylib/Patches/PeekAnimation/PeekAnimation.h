@@ -1,4 +1,4 @@
-#import "Patches/Peek/Peek.h"
+#import "Patches/NativePeek/NativePeek.h"
 
 extern DPPatch DPPeekAnimation;
 
@@ -56,6 +56,8 @@ NSRect DPPeekLink(NSView *host, DPPeekHostInfo *info);
 void DPPeekAway(DPPeekState *state, CGFloat away[3]);
 void DPPeekRetarget(NSView *host, DPPeekHostInfo *info, DPPeekState *state);
 
+// Where a dragged link began, in screen points, for Genie when Dia's own Peek has no link of its own to grow out of.
+void DPPeekNoteDraggedLink(NSWindow *window, NSRect screenLink);
 void DPPeekNoteHidden(NSView *host, BOOL hidden);
 id DPPeekBeginHandoff(NSView *host);
 void DPPeekFinishHandoff(id handoff);

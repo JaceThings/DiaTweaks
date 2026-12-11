@@ -1,4 +1,4 @@
-#import "Patches/Peek/Peek.h"
+#import "Patches/NativePeek/NativePeek.h"
 #import "Patches/PeekAnimation/PeekAnimation.h"
 #import "Patches/PeekTabIndicator/PeekTabIndicator.h"
 #import <objc/message.h>
@@ -13,7 +13,6 @@ static void Check(BOOL ok, const char *message) {
 
 static char gDomain[64];
 static NSMapTable<NSWindow *, id> *gScriptWindows;
-static NSMutableArray *gTrackedPages;
 static int gCreateCalls, gCloseCalls, gCancelCalls, gMouseCalls;
 static NSMutableArray *gControllers;
 
@@ -40,47 +39,11 @@ NSString *DPActiveTabID(NSWindow *window) {
     return scripted ? DPActiveTabIDIn(scripted) : nil;
 }
 
-// The two seams Peek's own pages provide, narrowed to what a Peek host needs to name its page and source.
-void DPPeekTrackPage(id page) {
-    if (!page) return;
-    if (!gTrackedPages) gTrackedPages = [NSMutableArray array];
-    if (![gTrackedPages containsObject:page]) [gTrackedPages addObject:page];
-}
-
-NSArray *DPPeekKnownWebContents(void) { return gTrackedPages ?: @[]; }
-
-@interface NSObject (DPPeekTabIndicatorTestPage)
-- (NSView *)nativeView;
-@end
-
-id DPPeekWebContentsUnder(NSView *container) {
-    if (!container) return nil;
-    for (id page in DPPeekKnownWebContents()) {
-        NSView *view = [page respondsToSelector:@selector(nativeView)] ? [page nativeView] : nil;
-        if (view && [view isDescendantOf:container]) return page;
-    }
-    return nil;
-}
-
-id DPPeekSourceWebContentsIn(NSWindow *window, NSView *excludingSubtree) {
-    NSString *active = DPActiveTabID(window);
-    id fallback = nil;
-    for (id page in DPPeekKnownWebContents()) {
-        NSView *view = [page respondsToSelector:@selector(nativeView)] ? [page nativeView] : nil;
-        if (!view || view.window != window || view.isHiddenOrHasHiddenAncestor) continue;
-        if (excludingSubtree && [view isDescendantOf:excludingSubtree]) continue;
-        if (active && [DPPageID(page) isEqual:active]) return page;
-        if (!fallback) fallback = page;
-    }
-    return fallback;
-}
-
-BOOL DPPeekResponderInChat(id responder) {
-    if (![responder isKindOfClass:NSView.class]) return NO;
-    for (NSView *view = responder; view; view = view.superview)
-        if (DPIsKind(view, DPDiaAssistantPanel)) return YES;
-    return NO;
-}
+// NativePeek's page tracking and badges are real; the profile lookup, shortcut matching and Settings controls it links against are not needed here.
+id DPBrowserOfWindow(NSWindow *window) { return nil; }
+BOOL DPEventIsKey(NSEvent *event, NSString *key) { return [event.charactersIgnoringModifiers.lowercaseString isEqualToString:key.lowercaseString]; }
+NSTextField *DPLabel(NSString *text, CGFloat size, NSFontWeight weight, NSColor *color) { return [NSTextField labelWithString:text ?: @""]; }
+NSStackView *DPColumn(NSArray<NSView *> *views, CGFloat spacing) { return [NSStackView stackViewWithViews:views]; }
 
 void DPOnLaunch(void (^block)(void)) { block(); }
 
@@ -914,6 +877,30 @@ int main(void) {
             NSView *pinnedBadge = BadgeOn(pinTile);
             Hover(pinnedBadge, YES);
             Check(!pinnedBadge.hidden, "hovering a pinned tile keeps its 👀");
+        }
+
+        // Dia 1.61 draws its own Peek badge on pinned tabs, so a pinned tile gets no 👀 of ours while a sidebar row still does.
+        {
+            Class tileClass = objc_allocateClassPair(NSView.class, DPDiaPinnedPeekTile, 0);
+            objc_registerClassPair(tileClass);
+            NSString *uuidX = @"0A0A0A0A-0A0A-0A0A-0A0A-0A0A0A0A0A0A", *uuidY = @"0B0B0B0B-0B0B-0B0B-0B0B-0B0B0B0B0B0B";
+            NSUInteger base = DPPeekTabIndicatorCount();
+            DPParkRig *pinnedRig = MakeRig(DPPeekTabIndicatorWindow.class, NSMakeRect(-22000, -30000, 700, 500), uuidX, uuidY);
+            _TtC5TabUI15TabDockItemView *tile = MakePinnedTile(pinnedRig.sidebar, uuidX, @"selected");
+            MakeHost(pinnedRig.pane, pinnedRig.peek, YES);
+            DrainMain();
+            RunLoop(0.45);
+            Check(DPPeekTabIndicatorCount() == base + 1 && BadgeOn(tile) == nil && BadgeCount(pinnedRig.window.contentView) == 0,
+                  "on Dia 1.61 a Peek from a pinned tab leaves the badge to Dia's own tile");
+            DPParkRig *rowRig = MakeRig(DPPeekTabIndicatorWindow.class, NSMakeRect(-21000, -30000, 700, 500), uuidX, uuidY);
+            _TtC5TabUI7TabView *row = MakeTabRow(rowRig.sidebar, uuidX, @"selected");
+            MakeHost(rowRig.pane, rowRig.peek, YES);
+            DrainMain();
+            Check(DPPeekTabIndicatorCount() == base + 2 && BadgeOn(row) != nil, "on Dia 1.61 a Peek from a sidebar tab still gets its 👀");
+            [pinnedRig.window close];
+            [rowRig.window close];
+            Check(DPPeekTabIndicatorCount() == base, "closing both windows drops their Peeks");
+            objc_disposeClassPair(tileClass);
         }
 
         // Turning the tweak off, with a Peek open in each window.

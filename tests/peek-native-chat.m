@@ -1,4 +1,4 @@
-#import "Patches/Peek/Peek.h"
+#import "Patches/NativePeek/NativePeek.h"
 #import "Patches/PeekAnimation/PeekAnimation.h"
 #import "Patches/PeekChat/PeekChat.h"
 #import <Carbon/Carbon.h>
@@ -226,28 +226,10 @@ static int gOffMainWrites;
 
 typedef DPTestPeekHostView Host;
 
-DPPatch DPPeek = { .on = NO }, DPPeekPinnedLinks = { .on = NO }, DPPeekAnimation = { .on = NO };
+DPPatch DPPeekAnimation = { .on = NO };
 
 static ArcBrowser *gBrowser;
 id DPBrowserOfWindow(NSWindow *window) { return gBrowser; }
-double DPPeekDarkness(void) { return 0.45; }
-double DPPeekResponse(void) { return 0.05; }
-BOOL DPPeekGenie(void) { return NO; }
-BOOL DPPeekShowsToolbar(void) { return NO; }
-NSView *DPPeekControls(id target, SEL action) { return [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 28, 100)]; }
-void DPPeekAddToolbar(DPPeekCard *peek) {}
-CGFloat DPPeekToolbarInset(DPPeekCard *peek) { return 0; }
-void DPPeekPlaceToolbar(DPPeekCard *peek) {}
-void DPPeekNavigate(id page, DPPeekStep step) {}
-void DPPeekEditToolbarAddress(DPPeekCard *peek) {}
-BOOL DPPeekCopyURL(DPPeekCard *peek, NSEvent *event) { return NO; }
-BOOL DPPeekZoomShortcut(DPPeekCard *peek, NSEvent *event) { return NO; }
-BOOL DPPeekFindShortcut(DPPeekCard *peek, NSEvent *event, NSEventModifierFlags mods) { return NO; }
-BOOL DPPeekHideFind(DPPeekCard *peek) { return NO; }
-void DPPeekLayoutHints(NSView *controls, CGFloat availableRight) {}
-void DPPeekResetControlHints(NSView *controls) {}
-void DPPeekHideDragZone(void) {}
-CATransform3D DPPeekScaled(NSView *view, CGFloat scale) { return CATransform3DIdentity; }
 static NSString *gActiveTabID;
 id DPScriptWindow(NSWindow *window) { return nil; }
 NSString *DPTabID(id tab) { return nil; }
@@ -264,11 +246,9 @@ static void DPFinishLaunch(void) {
     for (void (^block)(void) in blocks) block();
 }
 
-// Settings and the hover monitor live in files this harness doesn't compile.
-// There are no tab rows here for a 👀 to land on.
-double DPPeekSetting(NSString *key, double fallback) { return fallback; }
-NSView *DPPeekSwitchRow(NSString *title, NSString *detail, NSString *key, double fallback, void (*changed)(void)) { return [NSView new]; }
-void DPPeekSyncHoverMonitor(void) {}
+// Settings' controls live in files this harness doesn't compile.
+NSTextField *DPLabel(NSString *text, CGFloat size, NSFontWeight weight, NSColor *color) { return [NSTextField labelWithString:text ?: @""]; }
+NSStackView *DPColumn(NSArray<NSView *> *views, CGFloat spacing) { return [NSStackView stackViewWithViews:views]; }
 
 double DPNativePeekDarkness(void) { return 0; }
 void DPPeekRetarget(NSView *host, DPPeekHostInfo *info, DPPeekState *state) {}
@@ -277,23 +257,7 @@ BOOL DPEventIsKey(NSEvent *event, NSString *key) {
     return [event.charactersIgnoringModifiers.lowercaseString isEqualToString:key.lowercaseString];
 }
 
-BOOL DPPeekIsShortcut(NSEvent *event, NSMenuItem *item) {
-    if (!item.keyEquivalent.length) return NO;
-    NSEventModifierFlags mask = NSEventModifierFlagCommand | NSEventModifierFlagControl | NSEventModifierFlagOption | NSEventModifierFlagShift;
-    return [event.charactersIgnoringModifiers.lowercaseString isEqualToString:item.keyEquivalent.lowercaseString] &&
-           (event.modifierFlags & mask) == (item.keyEquivalentModifierMask & mask);
-}
-
-#import "Patches/Peek/Tab.m"
-#import "Patches/Peek/Selection.m"
-#import "Patches/Peek/Motion.m"
-#import "Patches/Peek/Keys.m"
-#import "Patches/Peek/Visibility.m"
-#import "Patches/Peek/Chat.m"
-#import "Patches/Peek/ChatContext.m"
-#import "Patches/Peek/Card.m"
-#import "Patches/Peek/Pages.m"
-#import "Patches/Peek/Handoff.m"
+#import "Patches/NativePeek/NativePeek.m"
 #import "Patches/PeekAnimation/Host.m"
 #import "Patches/PeekChat/PeekChat.m"
 #import "Patches/PeekTabIndicator/PeekTabIndicator.m"
@@ -409,11 +373,8 @@ static int RunColdLaunchTest(void) {
     [NSApplication sharedApplication];
     CHECK(DPTestPeekNamesOnly(YES), "cold launch: only this Dia's Peek classes are registered");
     gBrowser = [ArcBrowser new];
-    // Mirror DPLoadPatches() when peekChat was already enabled in NSUserDefaults and legacy peek is off.
-    DPPeek.on = NO;
+    // Mirror DPLoadPatches() when peekChat was already enabled in NSUserDefaults.
     DPPeekChat.on = YES;
-    DPPeekInstallPages();
-    DPPeekInstallChatContext();
     DPPeekChat.install();
     CHECK(DPPeekChat.verify(&DPPeekChat) == nil, "cold launch with peekChat on hooks ArcWebContents chat context at install without apply");
     DPFinishLaunch();
@@ -444,8 +405,6 @@ int main(int argc, char **argv) {
         [NSApplication sharedApplication];
         CHECK(DPTestPeekNamesOnly(YES), "only this Dia's Peek classes are registered");
         gBrowser = [ArcBrowser new];
-        DPPeekInstallPages();
-        DPPeekInstallChatContext();
         // Install in Dia's order: Preload Peek on Hover is installLate, so it goes after the other two.
         DPPeekChat.install();
         DPPeekTabIndicator.install();
