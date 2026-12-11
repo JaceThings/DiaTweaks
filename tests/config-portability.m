@@ -46,13 +46,13 @@ static NSArray<NSString *> *DPExperimentalKeys(void) {
 
 static NSArray<NSString *> *DPExcludedKeys(void) {
     return @[ @"profileColors", @"profileEmojis", @"sidebarGrainProfiles", @"collapsedPinned", @"localTweaks", @"launchFlagsApplied",
-              @"commandBarChatLocked", @"littleDiaFrame", @"autoUpdateDia", @"autoUpdateTweaks", @"showExperimentalTweaks", @"peekTurnedOffForNative" ];
+              @"commandBarChatLocked", @"littleDiaFrame", @"autoUpdateDia", @"autoUpdateTweaks", @"showExperimentalTweaks", @"peekTurnedOffForNative", @"tweaksStartOff" ];
 }
 
 static NSDictionary *DPExcludedValues(void) {
     return @{ @"profileColors" : @{ @"space-1" : @"#FF0000" }, @"profileEmojis" : @{ @"space-1" : @"🙂" }, @"sidebarGrainProfiles" : @{ @"space-1" : @{ @"sidebarGrainAmount" : @0.5 } },
               @"collapsedPinned" : @[ @"space-1" ], @"localTweaks" : @NO, @"launchFlagsApplied" : @[ @"--applied" ], @"commandBarChatLocked" : @YES,
-              @"littleDiaFrame" : @"{{1, 2}, {3, 4}}", @"autoUpdateDia" : @2, @"autoUpdateTweaks" : @3, @"showExperimentalTweaks" : @YES, @"peekTurnedOffForNative" : @YES };
+              @"littleDiaFrame" : @"{{1, 2}, {3, 4}}", @"autoUpdateDia" : @2, @"autoUpdateTweaks" : @3, @"showExperimentalTweaks" : @YES, @"peekTurnedOffForNative" : @YES, @"tweaksStartOff" : @YES };
 }
 
 static NSArray<NSView *> *DPGroups(NSView *root) {
@@ -559,6 +559,21 @@ static void DPCheckMigration(NSUserDefaults *defaults) {
     [defaults removePersistentDomainForName:gDomain];
     DPMigrateSettings(defaults);
     expect([defaults boolForKey:@"peekTurnedOffForNative"] && ![defaults objectForKey:@"peek"], @"a clean domain is marked without gaining a Peek switch");
+    NSArray<NSString *> *wereOn = @[ @"closeFromTabSwitcher", @"profileEmoji", @"edgeToEdge", @"groupTabsByDomain" ];
+    for (NSString *key in wereOn) expect(![defaults objectForKey:key], [key stringByAppendingString:@" stays unset on a fresh install"]);
+    expect([defaults boolForKey:@"tweaksStartOff"], @"a fresh install is marked as starting off");
+
+    [defaults removePersistentDomainForName:gDomain];
+    [defaults setObject:@"https://example.invalid/feed.xml" forKey:@"diaFeed"];
+    [defaults setBool:NO forKey:@"edgeToEdge"];
+    DPMigrateSettings(defaults);
+    expect([defaults objectForKey:@"edgeToEdge"] && ![defaults boolForKey:@"edgeToEdge"], @"an earlier install keeps Edge-to-Edge switched off");
+    for (NSString *key in @[ @"closeFromTabSwitcher", @"profileEmoji", @"groupTabsByDomain" ])
+        expect([defaults boolForKey:key], [key stringByAppendingString:@" stays on for an earlier install"]);
+    [defaults setBool:NO forKey:@"profileEmoji"];
+    DPMigrateSettings(defaults);
+    expect(![defaults boolForKey:@"profileEmoji"], @"the migration runs once");
+    [defaults removePersistentDomainForName:gDomain];
     DPMigrateSettings(nil);
 }
 

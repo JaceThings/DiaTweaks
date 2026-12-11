@@ -308,7 +308,6 @@ static void DPInstallProfileEmoji(void) {
 DP_PATCH(DPProfileEmoji) {
     .key = @"profileEmoji",
     .order = 84,
-    .defaultOn = YES,
     .title = @"Profile Emoji",
     .detail = @"Show an emoji in place of each profile’s dot in the profile switcher. Choose them in Settings › Profiles.",
     .symbol = @"emoji.face.grinning.inverse face.smiling.inverse",

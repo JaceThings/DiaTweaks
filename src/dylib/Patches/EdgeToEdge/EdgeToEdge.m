@@ -244,7 +244,6 @@ static void DPInstallEdgeToEdge(void) {
 
 DP_PATCH(DPEdgeToEdge) {
     .key = @"edgeToEdge",
-    .defaultOn = YES,
     .order = 10,
     .title = @"Edge-to-Edge Web Pages",
     .detail = @"Remove the padding between web pages and the window edge.",
