@@ -207,8 +207,8 @@ static void DPCheckVisibility(void) {
     expect(!DPShowsExperimental(), @"experimental tweaks start hidden");
     for (NSString *key in DPExperimentalKeys()) expect(!DPExperimentalShown(DPPatchNamed(key)), [key stringByAppendingString:@" is hidden while off"]);
     expect(DPExperimentalShown(DPPatchNamed(@"commandBar")) && DPExperimentalShown(DPPatchNamed(@"peek")), @"ordinary tweaks are always shown");
-    for (NSString *key in @[ @"bitwarden", @"deleteProfileMenu", @"hideToolbar", @"icloudPasswords", @"keepWindowsActive",
-                             @"littleDiaRemember", @"littleDiaTabLinks", @"onePassword", @"passkeys", @"privateWindowTheme", @"protonPass", @"tabTitles" ])
+    for (NSString *key in @[ @"bitwarden", @"hideToolbar", @"icloudPasswords", @"keepWindowsActive",
+                             @"littleDiaRemember", @"littleDiaTabLinks", @"onePassword", @"passkeys", @"protonPass", @"tabTitles" ])
         expect(DPExperimentalShown(DPPatchNamed(key)), [key stringByAppendingString:@" is shown without Show Experimental Tweaks"]);
     expectEqual(@(DPHiddenExperimentalCount()), @5, @"5 experimental tweaks are hidden");
 
@@ -218,7 +218,7 @@ static void DPCheckVisibility(void) {
     NSArray<NSString *> *labels = DPVisibleLabels(overview);
     for (NSString *key in @[ @"briefLanguage", @"skipAccount", @"splitClientHello" ])
         expect(![labels containsObject:DPPatchNamed(key)->title], [key stringByAppendingString:@" has no row while hidden"]);
-    for (NSString *key in @[ @"deleteProfileMenu", @"hideToolbar", @"keepWindowsActive", @"privateWindowTheme", @"tabTitles" ])
+    for (NSString *key in @[ @"hideToolbar", @"keepWindowsActive", @"tabTitles" ])
         expect([labels containsObject:DPPatchNamed(key)->title], [key stringByAppendingString:@" is shown by default"]);
     expect([labels containsObject:@"Password Managers"], @"the Password Managers folder is shown by default");
     expect(labels.count > 40 && [labels containsObject:@"Window Corners"], @"the other rows stay");

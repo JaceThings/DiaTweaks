@@ -1,4 +1,4 @@
-#import "Patches/DeleteProfileMenu/DeleteProfileMenu.h"
+#import "DeleteProfileMenu.h"
 #import "Patches/CommandBar/Tabs.h"
 
 static NSString *const DPEditProfile = @"Edit Profile…", *const DPDeleteTitle = @"Delete Profile…";

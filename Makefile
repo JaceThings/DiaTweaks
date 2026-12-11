@@ -90,7 +90,7 @@ GROUP_TABS := $(call OBJ,$(addprefix src/dylib/Commands/GroupTabs/,Plan.m Title.
 build/group-tabs: tests/group-tabs.m $(GROUP_TABS) $(O_MESSAGES) | build
 	clang $(CFLAGS) -Isrc/dylib -framework AppKit -o $@ $^
 
-build/mouse-back-forward: tests/mouse-back-forward.m src/dylib/Patches/MouseBackForward/MouseBackForward.m $(O_HOOK) $(wildcard src/dylib/StdPatch/*.h) | build
+build/mouse-back-forward: tests/mouse-back-forward.m tweaks/MouseBackForward/MouseBackForward.m $(O_HOOK) $(wildcard src/dylib/StdPatch/*.h) | build
 	clang $(CFLAGS) -Isrc/dylib -framework AppKit -o $@ tests/mouse-back-forward.m $(O_HOOK)
 
 SPLIT := src/dylib/Patches/SplitClientHello
@@ -304,7 +304,7 @@ build/diapatch-tests: tests/diapatch.m $(wildcard src/diapatch/*.[hm]) | build
 build/ai-history-search: tests/ai-history-search.m src/dylib/Patches/AIHistorySearch/AIHistorySearch.m $(wildcard src/dylib/StdPatch/*.h) | build
 	clang $(CFLAGS) -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc/dylib -framework AppKit -o $@ tests/ai-history-search.m
 
-build/open-sidebar-instantly: tests/open-sidebar-instantly.m src/dylib/Patches/OpenSidebarInstantly/OpenSidebarInstantly.m $(wildcard src/dylib/StdPatch/*.h) | build
+build/open-sidebar-instantly: tests/open-sidebar-instantly.m tweaks/OpenSidebarInstantly/OpenSidebarInstantly.m $(wildcard src/dylib/StdPatch/*.h) | build
 	clang $(CFLAGS) -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc/dylib -framework AppKit -o $@ tests/open-sidebar-instantly.m
 
 build/native-messaging: tests/native-messaging.m src/dylib/StdPatch/Hosts.m src/dylib/Patches/Passkeys/Passkeys.m src/dylib/Patches/ICloudPasswords/ICloudPasswords.m src/dylib/Patches/Bitwarden/Bitwarden.m src/dylib/Patches/ProtonPass/ProtonPass.m src/dylib/Patches/OnePassword/OnePassword.m src/diapatch/PasswordsHost.m $(wildcard src/dylib/StdPatch/*.h src/diapatch/Passwords*.h $(PASSKEYS)/*) | build
@@ -405,7 +405,7 @@ HIDE_TOOLBAR_FOCUS := $(addprefix $(HIDE_TOOLBAR_DIR)/,HideToolbar.h HideToolbar
 build/hide-toolbar-focus-bookmarks: tests/hide-toolbar-focus-bookmarks.m $(HIDE_TOOLBAR_FOCUS) $(O_HOOK) $(O_VIEWS) $(wildcard src/dylib/StdPatch/*.h) | build
 	clang $(CFLAGS) -Isrc/dylib -framework AppKit -framework QuartzCore -o $@ tests/hide-toolbar-focus-bookmarks.m $(O_HOOK) $(O_VIEWS)
 
-WINDOW_PATCHES := $(call OBJSAN,src/dylib/Patches/WindowCorners/WindowCorners.m src/dylib/Patches/WindowMaterial/WindowMaterial.m src/dylib/Patches/PrivateWindowTheme/PrivateWindowTheme.m src/dylib/Patches/HideTrafficLights/HideTrafficLights.m src/dylib/Patches/CompactCommandBar/CompactCommandBar.m src/dylib/Patches/CompactCommandBar/Layout.m src/dylib/Patches/CompactCommandBar/NewTab.m src/dylib/Patches/CommandBar/HideTabParked.m src/dylib/Patches/CommandBar/HideTabLayout.m)
+WINDOW_PATCHES := $(call OBJSAN,src/dylib/Patches/WindowCorners/WindowCorners.m src/dylib/Patches/WindowMaterial/WindowMaterial.m tweaks/PrivateWindowTheme/PrivateWindowTheme.m src/dylib/Patches/HideTrafficLights/HideTrafficLights.m src/dylib/Patches/CompactCommandBar/CompactCommandBar.m src/dylib/Patches/CompactCommandBar/Layout.m src/dylib/Patches/CompactCommandBar/NewTab.m src/dylib/Patches/CommandBar/HideTabParked.m src/dylib/Patches/CommandBar/HideTabLayout.m)
 build/window-patches: tests/window-patches.m $(WINDOW_PATCHES) src/dylib/Patches/DragWindowFromPage/DragWindowFromPage.m $(S_HOOK) $(S_VIEWS) $(wildcard src/dylib/StdPatch/*.h src/dylib/Patches/CompactCommandBar/*.h src/dylib/Patches/CommandBar/HideTab.h src/dylib/Patches/EdgeToEdge/EdgeToEdge.h) | build
 	clang $(CFLAGS) $(SANITIZE) -Isrc/dylib -framework AppKit -framework QuartzCore -o $@ tests/window-patches.m $(WINDOW_PATCHES) $(S_HOOK) $(S_VIEWS)
 
@@ -571,7 +571,7 @@ COMBINATORIAL := $(S_HOOK) $(S_VIEWS) $(S_APP) $(S_MESSAGES) $(S_BARTABS) \
 	src/dylib/Patches/WindowCorners/WindowCorners.m \
 	$(wildcard src/dylib/Patches/EdgeToEdge/*.m) \
 	$(wildcard src/dylib/Patches/ProfileColorPicker/*.m) \
-	src/dylib/Patches/PrivateWindowTheme/PrivateWindowTheme.m \
+	tweaks/PrivateWindowTheme/PrivateWindowTheme.m \
 	src/dylib/Patches/WindowMaterial/WindowMaterial.m src/dylib/Patches/TranslucentSidebar/TranslucentSidebar.m \
 	src/dylib/Patches/HidePinnedTabBorder/HidePinnedTabBorder.m src/dylib/Patches/HideTabGroupBackground/HideTabGroupBackground.m \
 	src/dylib/Patches/UnloadTab/UnloadTab.m src/dylib/Patches/UnloadTab/Pages.m src/dylib/Patches/UnloadTab/Recent.m \
@@ -625,9 +625,9 @@ check-config-portability: build/config-portability
 check: check-config-portability
 .PHONY: check-config-portability
 
-DELETE_PROFILE_OBJS := $(call OBJSAN,$(wildcard src/dylib/Patches/DeleteProfileMenu/*.m)) $(S_HOOK) $(S_VIEWS) $(S_APP)
+DELETE_PROFILE_OBJS := $(call OBJSAN,$(wildcard tweaks/DeleteProfileMenu/*.m)) $(S_HOOK) $(S_VIEWS) $(S_APP)
 
-build/delete-profile-menu: tests/delete-profile-menu.m $(DELETE_PROFILE_OBJS) $(wildcard src/dylib/Patches/DeleteProfileMenu/*.h src/dylib/StdPatch/*.h) | build
+build/delete-profile-menu: tests/delete-profile-menu.m $(DELETE_PROFILE_OBJS) $(wildcard tweaks/DeleteProfileMenu/*.h src/dylib/StdPatch/*.h) | build
 	clang $(CFLAGS) $(SANITIZE) -Isrc/dylib -framework AppKit -framework QuartzCore -o $@ tests/delete-profile-menu.m $(DELETE_PROFILE_OBJS)
 
 check-delete-profile-menu: build/delete-profile-menu
