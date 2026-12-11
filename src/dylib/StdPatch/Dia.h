@@ -25,6 +25,8 @@
 #define DPDiaPinnedExtension    "_TtC16PinnedExtensions19PinnedExtensionView"
 #define DPDiaPinnedTab          "_TtC5TabUI15TabDockItemView"
 #define DPDiaPinnedTabCard      "_TtC12TabPreviewUIP33_0170D9E3E5C7E28EB9CF80A3A0FFD69325TabHoverMenuPopoverWindow"
+// The hover window also hosts folder previews, group lists and other cards; a pinned tab's card is this content.
+#define DPDiaTabPopoverVC       "_TtC5TabUI24TabPopoverViewController"
 #define DPDiaPinnedTabOutline   "_TtC5TabUIP33_CFF5B89D7BC9743BBA6108D119E2E37020SelectionOutlineView"
 #define DPDiaContentPane        "_TtC11ContentPane15ContentPaneView"
 #define DPDiaContentContainer   "_TtC6Window20ContentContainerView"
