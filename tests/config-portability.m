@@ -46,13 +46,15 @@ static NSArray<NSString *> *DPExperimentalKeys(void) {
 
 static NSArray<NSString *> *DPExcludedKeys(void) {
     return @[ @"profileColors", @"profileEmojis", @"sidebarGrainProfiles", @"collapsedPinned", @"localTweaks", @"launchFlagsApplied",
-              @"commandBarChatLocked", @"littleDiaFrame", @"autoUpdateDia", @"autoUpdateTweaks", @"showExperimentalTweaks", @"peekTurnedOffForNative", @"tweaksStartOff" ];
+              @"commandBarChatLocked", @"littleDiaFrame", @"autoUpdateDia", @"autoUpdateTweaks", @"showExperimentalTweaks", @"peekTurnedOffForNative", @"tweaksStartOff",
+              @"adoptedOptionalTweaks" ];
 }
 
 static NSDictionary *DPExcludedValues(void) {
     return @{ @"profileColors" : @{ @"space-1" : @"#FF0000" }, @"profileEmojis" : @{ @"space-1" : @"🙂" }, @"sidebarGrainProfiles" : @{ @"space-1" : @{ @"sidebarGrainAmount" : @0.5 } },
               @"collapsedPinned" : @[ @"space-1" ], @"localTweaks" : @NO, @"launchFlagsApplied" : @[ @"--applied" ], @"commandBarChatLocked" : @YES,
-              @"littleDiaFrame" : @"{{1, 2}, {3, 4}}", @"autoUpdateDia" : @2, @"autoUpdateTweaks" : @3, @"showExperimentalTweaks" : @YES, @"peekTurnedOffForNative" : @YES, @"tweaksStartOff" : @YES };
+              @"littleDiaFrame" : @"{{1, 2}, {3, 4}}", @"autoUpdateDia" : @2, @"autoUpdateTweaks" : @3, @"showExperimentalTweaks" : @YES, @"peekTurnedOffForNative" : @YES, @"tweaksStartOff" : @YES,
+              @"adoptedOptionalTweaks" : @[ @"NarrowerSidebar" ] };
 }
 
 static NSArray<NSView *> *DPGroups(NSView *root) {
