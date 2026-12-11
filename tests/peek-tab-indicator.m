@@ -1,4 +1,4 @@
-#import "Patches/Peek/Peek.h"
+#import "Patches/NativePeek/NativePeek.h"
 #import "Patches/PeekAnimation/PeekAnimation.h"
 #import "Patches/PeekTabIndicator/PeekTabIndicator.h"
 #import <objc/message.h>
@@ -13,7 +13,6 @@ static void Check(BOOL ok, const char *message) {
 
 static char gDomain[64];
 static NSMapTable<NSWindow *, id> *gScriptWindows;
-static NSMutableArray *gTrackedPages;
 static int gCreateCalls, gCloseCalls, gCancelCalls, gMouseCalls;
 static NSMutableArray *gControllers;
 
@@ -40,47 +39,11 @@ NSString *DPActiveTabID(NSWindow *window) {
     return scripted ? DPActiveTabIDIn(scripted) : nil;
 }
 
-// The two seams Peek's own pages provide, narrowed to what a Peek host needs to name its page and source.
-void DPPeekTrackPage(id page) {
-    if (!page) return;
-    if (!gTrackedPages) gTrackedPages = [NSMutableArray array];
-    if (![gTrackedPages containsObject:page]) [gTrackedPages addObject:page];
-}
-
-NSArray *DPPeekKnownWebContents(void) { return gTrackedPages ?: @[]; }
-
-@interface NSObject (DPPeekTabIndicatorTestPage)
-- (NSView *)nativeView;
-@end
-
-id DPPeekWebContentsUnder(NSView *container) {
-    if (!container) return nil;
-    for (id page in DPPeekKnownWebContents()) {
-        NSView *view = [page respondsToSelector:@selector(nativeView)] ? [page nativeView] : nil;
-        if (view && [view isDescendantOf:container]) return page;
-    }
-    return nil;
-}
-
-id DPPeekSourceWebContentsIn(NSWindow *window, NSView *excludingSubtree) {
-    NSString *active = DPActiveTabID(window);
-    id fallback = nil;
-    for (id page in DPPeekKnownWebContents()) {
-        NSView *view = [page respondsToSelector:@selector(nativeView)] ? [page nativeView] : nil;
-        if (!view || view.window != window || view.isHiddenOrHasHiddenAncestor) continue;
-        if (excludingSubtree && [view isDescendantOf:excludingSubtree]) continue;
-        if (active && [DPPageID(page) isEqual:active]) return page;
-        if (!fallback) fallback = page;
-    }
-    return fallback;
-}
-
-BOOL DPPeekResponderInChat(id responder) {
-    if (![responder isKindOfClass:NSView.class]) return NO;
-    for (NSView *view = responder; view; view = view.superview)
-        if (DPIsKind(view, DPDiaAssistantPanel)) return YES;
-    return NO;
-}
+// NativePeek's page tracking and badges are real; the profile lookup, shortcut matching and Settings controls it links against are not needed here.
+id DPBrowserOfWindow(NSWindow *window) { return nil; }
+BOOL DPEventIsKey(NSEvent *event, NSString *key) { return [event.charactersIgnoringModifiers.lowercaseString isEqualToString:key.lowercaseString]; }
+NSTextField *DPLabel(NSString *text, CGFloat size, NSFontWeight weight, NSColor *color) { return [NSTextField labelWithString:text ?: @""]; }
+NSStackView *DPColumn(NSArray<NSView *> *views, CGFloat spacing) { return [NSStackView stackViewWithViews:views]; }
 
 void DPOnLaunch(void (^block)(void)) { block(); }
 

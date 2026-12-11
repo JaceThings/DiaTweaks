@@ -1,4 +1,4 @@
-#import "Patches/Peek/Peek.h"
+#import "Patches/NativePeek/NativePeek.h"
 #import "Patches/PeekAnimation/PeekAnimation.h"
 #import "Patches/PeekTabIndicator/PeekTabIndicator.h"
 #import "Patches/CommandBar/Tabs.h"
@@ -379,6 +379,7 @@ static void DPInstallPeekTabIndicator(void) {
         DPPeekTabIndicator.on = NO;
         return (void)NSLog(@"DiaPatches: Show Peek Indicator on Tabs doesn't know this Dia's Peek, so it stays off");
     }
+    DPNativePeekInstall();
     DPPeekTabIndicatorHookIfPresent(DPPeekHostViewName(), @selector(viewDidMoveToWindow), (IMP)DPPeekTabIndicatorHost_viewDidMoveToWindow);
     DPPeekTabIndicatorHookIfPresent(DPPeekHostViewName(), @selector(setHidden:), (IMP)DPPeekTabIndicatorHost_setHidden);
     DPPeekTabIndicatorHookIfPresent(DPPeekHostViewName(), @selector(removeFromSuperview), (IMP)DPPeekTabIndicatorHost_removeFromSuperview);
