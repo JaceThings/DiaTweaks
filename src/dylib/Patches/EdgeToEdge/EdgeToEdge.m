@@ -1,5 +1,7 @@
 #import "EdgeToEdge.h"
 
+extern DPPatch DPHideTrafficLights;
+
 const CGFloat DPWindowPadding = 6;
 NSHashTable<NSView *> *DPContainers;
 static char DPRequestedFrameKey, DPRadiusKey, DPAnimationKey, DPLiftKey, DPHeaderLiftedKey, DPHeaderRetriesKey;
@@ -157,7 +159,8 @@ CGFloat DPRowLift(NSRect row, NSRect toolbar, CGFloat moved) {
 }
 
 // In the sidebar layout Dia centres each header's row (window buttons, sidebar toggle, profile label) on the toolbar beside
-// it, so when the toolbar goes up with the web content, the row follows it: to the toolbar's centre, never past its lift.
+// it, so when the toolbar goes up and left with the web content, the row follows it by the same distance: up to the
+// toolbar's centre, never past its lift, and left by that much, never past the header's edge.
 static void DPHeader_layout(NSView *self, SEL _cmd) {
     BOOL active = DPEdgeToEdgeActive() && !(self.window.styleMask & NSWindowStyleMaskFullScreen);
     if (!active) {
@@ -185,6 +188,8 @@ static void DPHeader_layout(NSView *self, SEL _cmd) {
     if (bar) lift = DPRowLift([self convertRect:dia toView:nil], [bar convertRect:bar.bounds toView:nil], moved);
     NSRect target = dia;
     target.origin.y += self.isFlipped ? -lift : lift;
+    // Hide Window Controls lines the row up with the pinned tabs, so while it's on the row's x is its to place.
+    if (!DPHideTrafficLights.on) target.origin.x -= MIN(lift, MAX(0, NSMinX(dia)));
     DPSet(self, &DPHeaderLiftedKey, lift > 0 ? @YES : nil);
     DPAssignSidebarRowFrame(row, dia, target, !NSEqualRects(row.frame, target) && DPMayAdjust(row));
     NSUInteger retries = [DPGet(self, &DPHeaderRetriesKey) unsignedIntegerValue];

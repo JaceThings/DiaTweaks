@@ -6,7 +6,7 @@
 
 BOOL DPTesting = YES;
 BOOL DPPaused, DPPausedAtLaunch;
-DPPatch DPWindowCorners;
+DPPatch DPWindowCorners, DPHideTrafficLights;
 CGFloat DPWindowCornerGrowth(NSWindow *window) { return 0; }
 BOOL DPAnimating(void) { return NO; }
 
@@ -434,6 +434,9 @@ static void TestSidebarHeaderFollowsToolbar(void) {
     Check(fabs(lifted - DPWindowPadding) < 0.01, ([NSString stringWithFormat:@"header: Edge-to-Edge lifted the toolbar by its padding (%.1f)", lifted]));
     Check(fabs(TopOf(row, window) - TopOf(f.bar, window)) < 0.01,
           ([NSString stringWithFormat:@"header: the row follows the toolbar up (row %.1f, toolbar %.1f)", TopOf(row, window), TopOf(f.bar, window)]));
+    Check(fabs((NSMinX(stock) - NSMinX(row.frame)) - DPWindowPadding) < 0.01,
+          ([NSString stringWithFormat:@"header: the row moves left as far as it went up (x %.1f, stock %.1f)", NSMinX(row.frame), NSMinX(stock)]));
+    Check(NSWidth(row.frame) == NSWidth(stock) && NSHeight(row.frame) == NSHeight(stock), @"header: moving the row keeps its size");
     NSRect up = row.frame;
     [header layout];
     Check(NSEqualRects(row.frame, up), @"header: laying out again doesn't lift it twice");
