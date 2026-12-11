@@ -1059,6 +1059,7 @@ void DPPeekRefreshTabBadge(id<DPPeekBadgeOwner> peek) {
         NSView *current = badge.superview;
         if (current.window == window && [[DPTabState(current) description] containsString:badge.contentKey]) return DPPeekUnstickBadge(badge);
         NSView *tab = DPPeekTabWithContent(window, badge.contentKey);
+        if (tab && DPIsKind(tab, DPDiaPinnedTab) && objc_getClass(DPDiaPinnedPeekTile)) tab = nil;
         if (tab) DPPeekPlaceBadge(badge, tab);
         else [badge removeFromSuperview];
         return;
@@ -1068,6 +1069,7 @@ void DPPeekRefreshTabBadge(id<DPPeekBadgeOwner> peek) {
     if (peek.hidden || DPPeekOwnerParked(peek)) return;
     NSView *tab = DPPeekOriginTab(window, peek.source);
     if (!tab) return;
+    if (DPIsKind(tab, DPDiaPinnedTab) && objc_getClass(DPDiaPinnedPeekTile)) return;
     badge.contentKey = DPPeekTabContentKey(tab);
     DPPeekPlaceBadge(badge, tab);
 }

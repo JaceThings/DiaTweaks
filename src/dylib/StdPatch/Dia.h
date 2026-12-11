@@ -24,6 +24,8 @@
 #define DPDiaLibraryCell        "_TtC10TabSidebar15LibraryCellView"
 #define DPDiaPinnedExtension    "_TtC16PinnedExtensions19PinnedExtensionView"
 #define DPDiaPinnedTab          "_TtC5TabUI15TabDockItemView"
+// Dia 1.61+ draws its own Peek badge on pinned tabs
+#define DPDiaPinnedPeekTile     "_TtC5TabUI23TabDockItemPeekTileView"
 #define DPDiaPinnedTabCard      "_TtC12TabPreviewUIP33_0170D9E3E5C7E28EB9CF80A3A0FFD69325TabHoverMenuPopoverWindow"
 #define DPDiaPinnedTabOutline   "_TtC5TabUIP33_CFF5B89D7BC9743BBA6108D119E2E37020SelectionOutlineView"
 #define DPDiaContentPane        "_TtC11ContentPane15ContentPaneView"

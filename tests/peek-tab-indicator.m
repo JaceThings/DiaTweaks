@@ -879,6 +879,30 @@ int main(void) {
             Check(!pinnedBadge.hidden, "hovering a pinned tile keeps its 👀");
         }
 
+        // Dia 1.61 draws its own Peek badge on pinned tabs, so a pinned tile gets no 👀 of ours while a sidebar row still does.
+        {
+            Class tileClass = objc_allocateClassPair(NSView.class, DPDiaPinnedPeekTile, 0);
+            objc_registerClassPair(tileClass);
+            NSString *uuidX = @"0A0A0A0A-0A0A-0A0A-0A0A-0A0A0A0A0A0A", *uuidY = @"0B0B0B0B-0B0B-0B0B-0B0B-0B0B0B0B0B0B";
+            NSUInteger base = DPPeekTabIndicatorCount();
+            DPParkRig *pinnedRig = MakeRig(DPPeekTabIndicatorWindow.class, NSMakeRect(-22000, -30000, 700, 500), uuidX, uuidY);
+            _TtC5TabUI15TabDockItemView *tile = MakePinnedTile(pinnedRig.sidebar, uuidX, @"selected");
+            MakeHost(pinnedRig.pane, pinnedRig.peek, YES);
+            DrainMain();
+            RunLoop(0.45);
+            Check(DPPeekTabIndicatorCount() == base + 1 && BadgeOn(tile) == nil && BadgeCount(pinnedRig.window.contentView) == 0,
+                  "on Dia 1.61 a Peek from a pinned tab leaves the badge to Dia's own tile");
+            DPParkRig *rowRig = MakeRig(DPPeekTabIndicatorWindow.class, NSMakeRect(-21000, -30000, 700, 500), uuidX, uuidY);
+            _TtC5TabUI7TabView *row = MakeTabRow(rowRig.sidebar, uuidX, @"selected");
+            MakeHost(rowRig.pane, rowRig.peek, YES);
+            DrainMain();
+            Check(DPPeekTabIndicatorCount() == base + 2 && BadgeOn(row) != nil, "on Dia 1.61 a Peek from a sidebar tab still gets its 👀");
+            [pinnedRig.window close];
+            [rowRig.window close];
+            Check(DPPeekTabIndicatorCount() == base, "closing both windows drops their Peeks");
+            objc_disposeClassPair(tileClass);
+        }
+
         // Turning the tweak off, with a Peek open in each window.
         Check(DPPeekTabIndicatorCount() == 2, "two windows hold their own parked Peeks");
         DPPeekTabIndicator.on = NO;

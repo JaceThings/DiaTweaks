@@ -187,6 +187,7 @@ static void DPPeekTabIndicatorShowBadge(DPNativePeekEntry *entry) {
     NSWindow *window = entry.window ?: entry.originWindow;
     NSView *tab = window ? DPPeekTabIndicatorOriginTab(entry, window) : nil;
     if (!tab) return;
+    if (DPIsKind(tab, DPDiaPinnedTab) && objc_getClass(DPDiaPinnedPeekTile)) return;
     DPPeekShowTabBadgeOnTab(entry, tab);
     if (!entry.originContentKey) entry.originContentKey = DPPeekTabContentKey(tab);
 }
