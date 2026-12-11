@@ -990,7 +990,11 @@ static BOOL apply(void) {
     DPRegisterApp(gApp);
     if (!env("DIAPATCH_HOME")) DPMigratePrefs();
     forgetScreenRecordingIfResigned(signature);
-    return say(@"installed patched Dia %@ at %@", versionOf(gApp), gApp);
+    say(@"installed patched Dia %@ at %@", versionOf(gApp), gApp);
+    if (![signature isEqual:signatureOf(gApp)])
+        say(@"When Dia opens, macOS will ask for your Mac password so Dia can use \"Dia Safe Storage\", the key it encrypts your saved "
+            @"passwords and cookies with. DiaTweaks signed Dia on this Mac, so macOS checks once more: enter your password and click Always Allow.");
+    return YES;
 }
 
 static BOOL applyChosen(BOOL dia, BOOL tweaks) {
