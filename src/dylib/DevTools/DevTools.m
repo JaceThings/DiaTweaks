@@ -8,6 +8,11 @@ static void DPDescribe(NSView *view, NSUInteger depth, NSMutableString *out) {
     if (label.length) [out appendFormat:@" label=\"%@\"", label];
     if (view.layer.cornerRadius > 0)
         [out appendFormat:@" radius=%g corners=%lu", view.layer.cornerRadius, (unsigned long)view.layer.maskedCorners];
+    if ([view.layer respondsToSelector:NSSelectorFromString(@"_usesCornerRadii")] && [[view.layer valueForKey:@"_usesCornerRadii"] boolValue]) {
+        struct { CGSize topLeft, topRight, bottomRight, bottomLeft; } radii;
+        [[view.layer valueForKey:@"cornerRadii"] getValue:&radii size:sizeof radii];
+        [out appendFormat:@" radii=%g,%g,%g,%g", radii.topLeft.width, radii.topRight.width, radii.bottomRight.width, radii.bottomLeft.width];
+    }
     [out appendFormat:@" win=%ld inWindow=%@ alpha=%g masks=%d flipped=%d", (long)view.window.windowNumber,
                       NSStringFromRect([view convertRect:view.bounds toView:nil]), view.alphaValue, view.layer.masksToBounds, view.isFlipped];
     if ([view isKindOfClass:NSTextField.class] && [(NSTextField *)view stringValue].length)
@@ -85,6 +90,45 @@ static void DPScriptDump(NSNotification *note) {
     [out writeToFile:DPBesideDylib(@"views.txt") atomically:YES encoding:NSUTF8StringEncoding error:nil];
 }
 
+static NSControl *DPControlLabelled(NSView *view, NSString *label) {
+    if ([view isKindOfClass:NSControl.class] && [view.accessibilityLabel isEqualToString:label] && !view.hiddenOrHasHiddenAncestor) return (NSControl *)view;
+    for (NSView *sub in view.subviews) {
+        NSControl *found = DPControlLabelled(sub, label);
+        if (found) return found;
+    }
+    return nil;
+}
+
+// Presses the first visible control with this label. Dia's own buttons often run a closure instead of a target and action,
+// so those get pressed the way the rest of DiaTweaks presses Dia's buttons.
+static void DPScriptClick(NSNotification *note) {
+    if (![note.object isKindOfClass:NSString.class] || ![note.object length]) return;
+    for (NSWindow *window in NSApp.windows) {
+        NSControl *control = DPControlLabelled(window.contentView.superview, note.object);
+        if (!control) continue;
+        if (control.target && control.action) [control performClick:nil];
+        else [control accessibilityPerformPress];
+        return;
+    }
+}
+
+static NSMenuItem *DPMenuItemTitled(NSMenu *menu, NSString *title) {
+    [menu update];
+    for (NSMenuItem *item in menu.itemArray) {
+        if (item.enabled && [item.title isEqualToString:title]) return item;
+        NSMenuItem *found = item.hasSubmenu ? DPMenuItemTitled(item.submenu, title) : nil;
+        if (found) return found;
+    }
+    return nil;
+}
+
+// Fires the first enabled menu item with this title, anywhere in the main menu.
+static void DPScriptMenu(NSNotification *note) {
+    if (![note.object isKindOfClass:NSString.class] || ![note.object length]) return;
+    NSMenuItem *item = DPMenuItemTitled(NSApp.mainMenu, note.object);
+    if (item) [item.menu performActionForItemAtIndex:[item.menu indexOfItem:item]];
+}
+
 static void DPListen(NSString *name, void (*handler)(NSNotification *)) {
     [NSDistributedNotificationCenter.defaultCenter addObserverForName:name object:nil queue:NSOperationQueue.mainQueue
                                                            usingBlock:^(NSNotification *note) { handler(note); }];
@@ -97,6 +141,8 @@ void DPInstallDevTools(void) {
     DPListen(@"com.diapatches.dev.type", DPScriptType);
     DPListen(@"com.diapatches.dev.methods", DPScriptMethods);
     DPListen(@"com.diapatches.dev.dump", DPScriptDump);
+    DPListen(@"com.diapatches.dev.click", DPScriptClick);
+    DPListen(@"com.diapatches.dev.menu", DPScriptMenu);
     DPOnLaunch(^{
         DPAddMenuItem(@"Help", @"DiaPatches: Copy View Tree", ^{ DPCopyViewTree(); });
         NSMenu *debug = [[NSMenu alloc] initWithTitle:@"Debug"];
