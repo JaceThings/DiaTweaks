@@ -79,6 +79,7 @@ static void DPRestoreCorner(NSView *corner) {
     if (!dia) return;
     DPSet(corner, &DPCornerAlphaKey, nil);
     if (corner.alphaValue != dia.doubleValue) corner.alphaValue = dia.doubleValue;
+    for (NSView *header in corner.subviews) header.needsLayout = YES;
 }
 
 void DPRestoreToolbarCorners(void) {
@@ -103,7 +104,11 @@ static void DPFadeCorner(DPToolbarHover *hover, CGFloat alpha) {
     NSNumber *dia = DPGet(corner, &DPCornerAlphaKey);
     if (!dia) DPSet(corner, &DPCornerAlphaKey, dia = @(corner.alphaValue));
     CGFloat target = alpha * dia.doubleValue;
-    if (corner.alphaValue != target) corner.alphaValue = target;
+    if (corner.alphaValue != target) {
+        corner.alphaValue = target;
+        // The toolbar under the corner moves as it hides and reveals; its header lines its row up with it (Edge-to-Edge).
+        for (NSView *header in corner.subviews) header.needsLayout = YES;
+    }
 }
 
 BOOL DPKeptInPlace(NSView *pane) {
