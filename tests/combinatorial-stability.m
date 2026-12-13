@@ -1219,10 +1219,13 @@ static void TestClusterAToolbarChrome(void) {
     Check(b.window.fakeCornerRadius == 26, @"WindowCorners sets window radius to 26");
 
     DPSetTweaksPaused(YES, nil);
+    // Pausing eases Edge-to-Edge out like any switch, and the header row follows the page down until it lands.
+    Check(DPPumpUntil(^BOOL { return DPEdgeToEdge.progress == 0 && DPWindowCorners.progress == 0; }), @"Pause Tweaks eases Edge-to-Edge out");
     [b.sidebarController viewWillLayout];
     [b.sidebarHeader layout];
     [b.pane layout];
     [b.container layout];
+    Check(NSEqualRects(b.container.frame, NSMakeRect(220, 6, 734, 628)), @"Pause Tweaks puts the page back where Dia had it");
     Check(b.window.fakeCornerRadius == 10, @"Pause Tweaks restores WindowCorners radius");
     Check(!b.trafficLights.hidden && fabs(NSMinX(b.headerStack.frame) - 16) < 0.5, @"Pause Tweaks restores HideTrafficLights and header stack");
     Check(fabs(b.container.layer.cornerRadius - 10) < 0.5, @"Pause Tweaks restores container corner radius");
