@@ -74,7 +74,6 @@ static void DPInstallPeekPreload(void) {
         DPPeekPreload.on = NO;
         return (void)NSLog(@"DiaPatches: Preload Peek on Hover doesn't know this Dia's Peek, so it stays off");
     }
-    // The warm page's top band colour, the handoff to Dia's pane and the Shift-hover look-ahead come from the shared native Peek hooks.
     DPNativePeekInstall();
     DPPeekRegisterNativePreload(DPPeekPreloadIsOn, DPPeekHasVisibleNativeHost);
     DPHook(DPPeekHostViewName(), @selector(viewDidMoveToWindow), (IMP)DPPreloadHost_viewDidMoveToWindow);

@@ -577,7 +577,6 @@ int main(void) {
             CHECK(rewarmed && slot.page != warm && warm.closes == 1 && gFactoryCreates == 1,
                   "hovering the same link from another tab warms a page of its own rather than reusing the first tab's");
             DPPeekCoolIn(gWindow);
-
         }
 
         {

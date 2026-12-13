@@ -21,7 +21,7 @@
 
 static char DPPeekTopBandKey;
 
-// Chromium samples the top band once, while a warmed page is still hidden, so the colour is held until Dia's own view asks for it.
+// Chromium samples the top band once while a warm page is hidden, so hold the colour until Dia subscribes.
 @interface DPPeekTopBandCatcher : NSObject
 @property (nonatomic, strong) id color;
 @property (nonatomic) BOOL sampled;
@@ -56,6 +56,10 @@ static void DPPeekSend(id object, SEL sel) {
     if ([object respondsToSelector:sel]) ((void (*)(id, SEL))objc_msgSend)(object, sel);
 }
 
+static id DPPeekRead(id object, SEL getter) {
+    return [object respondsToSelector:getter] ? ((id (*)(id, SEL))objc_msgSend)(object, getter) : nil;
+}
+
 static void DPPeekMarkNonTab(id page, BOOL nonTab) {
     if (page) objc_setAssociatedObject(page, NSSelectorFromString(@"dp_nonTabWebContents"), nonTab ? @YES : nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
@@ -66,17 +70,14 @@ void DPPeekTrackPage(id page) {
     [DPPeekKnownPages addObject:page];
 }
 
-NSArray *DPPeekKnownWebContents(void) { return DPPeekKnownPages.allObjects ?: @[]; }
-
 static NSView *DPPeekNativeViewOf(id page) {
-    SEL sel = @selector(nativeView);
-    NSView *view = [page respondsToSelector:sel] ? ((id (*)(id, SEL))objc_msgSend)(page, sel) : nil;
+    NSView *view = DPPeekRead(page, @selector(nativeView));
     return [view isKindOfClass:NSView.class] ? view : nil;
 }
 
 id DPPeekWebContentsUnder(NSView *container) {
     if (!container) return nil;
-    for (id page in DPPeekKnownWebContents()) {
+    for (id page in DPPeekKnownPages.allObjects) {
         NSView *view = DPPeekNativeViewOf(page);
         if (view && [view isDescendantOf:container]) return page;
     }
@@ -88,12 +89,11 @@ id DPPeekSourceWebContentsIn(NSWindow *window, NSView *excludingSubtree) {
     if (!root) return nil;
     NSString *active = DPActiveTabID(window);
     id fallback = nil;
-    for (id page in DPPeekKnownWebContents()) {
+    for (id page in DPPeekKnownPages.allObjects) {
         NSView *view = DPPeekNativeViewOf(page);
         if (!view || ![view isDescendantOf:root] || view.isHiddenOrHasHiddenAncestor) continue;
         if (excludingSubtree && [view isDescendantOf:excludingSubtree]) continue;
-        NSString *pageID = DPPageID(page);
-        if (active && [pageID isEqual:active]) return page;
+        if (active && [DPPageID(page) isEqual:active]) return page;
         if (!fallback) fallback = page;
     }
     return fallback;
@@ -104,7 +104,7 @@ void DPPeekRegisterNativePreload(BOOL (*isEnabled)(void), BOOL (*hasOpenNativePe
     DPPeekNativePeekOpen = hasOpenNativePeek;
 }
 
-BOOL DPPeekNativePreloadOn(void) { return DPPeekNativePreloadEnabled && DPPeekNativePreloadEnabled(); }
+static BOOL DPPeekHoverOn(void) { return DPPeekNativePreloadEnabled && DPPeekNativePreloadEnabled(); }
 
 static void DPPeekRemember(id factory, id page) {
     if (!page) return;
@@ -136,7 +136,6 @@ static void DPPage_setTopBandColorDelegate(id self, SEL _cmd, id delegate) {
 
 static void DPPage_attach(id self, SEL _cmd, NSView *host) {
     DPCallOriginal(DPPage_attach, self, host);
-    // The warm host's catcher has nothing to do once the page sits in Dia's own pane and Dia has subscribed to its colour.
     DPPeekTopBandCatcher *catcher = DPGet(self, &DPPeekTopBandKey);
     if (catcher.delegate) {
         DPSet(self, &DPPeekTopBandKey, nil);
@@ -144,7 +143,7 @@ static void DPPage_attach(id self, SEL _cmd, NSView *host) {
     }
 }
 
-// Looked up at run time so a harness that doesn't link GroupTabs still builds.
+// Looked up at run time so a harness without GroupTabs still links.
 static id DPPeekBrowserOfContents(id page) {
     static id (*browserOf)(id);
     static dispatch_once_t once;
@@ -154,7 +153,7 @@ static id DPPeekBrowserOfContents(id page) {
 
 static NSWindow *DPPeekWindowOf(id page) { return DPPeekNativeViewOf(page).window ?: NSApp.keyWindow; }
 
-// Restored tabs' pages skip the hooked createWebContents, so they fall back to the browser that owns them, then to the one in front.
+// Restored tabs' pages skip the hooked createWebContents, so fall back to their browser, then the front one.
 static id DPPeekFactoryFor(id source, NSWindow *window) {
     if (!source) return nil;
     return [DPPeekFactories objectForKey:source] ?: DPPeekBrowserOfContents(source) ?: DPBrowserOfWindow(window) ?: DPPeekLastFactory;
@@ -162,7 +161,7 @@ static id DPPeekFactoryFor(id source, NSWindow *window) {
 
 BOOL DPPeekCanOpen(id source) { return DPPeekFactoryFor(source, DPPeekWindowOf(source)) != nil; }
 
-void DPPeekLoad(id page, NSURL *url) {
+static void DPPeekLoad(id page, NSURL *url) {
     id navigation = DPValueForKey(page, @"navigationController");
     SEL load = @selector(load:initiatorOrigin:);
     if (url && [navigation respondsToSelector:load]) ((id (*)(id, SEL, NSURL *, NSURL *))objc_msgSend)(navigation, load, url, nil);
@@ -186,7 +185,7 @@ static void DPPeekCloseWhenBlank(id page, int checks) {
     DPPeekSend(page, @selector(close));
 }
 
-static void DPPeekDiscard(id page, NSView *host) {
+void DPPeekDiscardPage(id page, NSView *host) {
     if (!page) return;
     DPSet(page, &DPPeekTopBandKey, nil);
     DPPeekDetach(page, host);
@@ -212,7 +211,7 @@ static id DPPeekMakePage(NSWindow *window, id source, void (^attach)(id page)) {
     return page;
 }
 
-// A warmed page holds a hidden renderer, and Chromium only reports a link once, so leaving it unopened must not keep it alive.
+// A warm page holds a hidden renderer, so one left unopened is dropped after DPPeekWarmIdle.
 static void DPPeekArmCool(NSWindow *window, DPPeekWarmSlot *slot) {
     NSUInteger stamp = ++slot.stamp;
     __weak NSWindow *weakWindow = window;
@@ -224,7 +223,6 @@ static void DPPeekArmCool(NSWindow *window, DPPeekWarmSlot *slot) {
     });
 }
 
-// Another tab's page may belong to another profile, so only the source it was warmed for, or a caller naming none, can take it.
 static BOOL DPPeekWarmServes(DPPeekWarmSlot *slot, id source) { return !source || !slot.source || slot.source == source; }
 
 void DPPeekWarm(NSWindow *window, id source, NSURL *url) {
@@ -236,7 +234,7 @@ void DPPeekWarm(NSWindow *window, id source, NSURL *url) {
     __block NSView *host = nil;
     id page = DPPeekMakePage(window, source, ^(id page) { host = DPPeekWarmHost(window, page); });
     if (!page) return;
-    if (!host) return DPPeekDiscard(page, nil);
+    if (!host) return DPPeekDiscardPage(page, nil);
     DPPeekLoad(page, url);
     DPPeekWarmSlot *slot = [DPPeekWarmSlot new];
     slot.page = page;
@@ -258,7 +256,7 @@ id DPPeekTakeWarmForSource(NSWindow *window, id source, NSURL *url) {
     DPPeekWarmSlot *slot = DPPeekTakeWarm(window);
     if (!slot) return nil;
     if (![url isEqual:slot.url] || !DPPeekWarmServes(slot, source)) {
-        DPPeekDiscard(slot.page, slot.view);
+        DPPeekDiscardPage(slot.page, slot.view);
         return nil;
     }
     id page = slot.page;
@@ -269,11 +267,9 @@ id DPPeekTakeWarmForSource(NSWindow *window, id source, NSURL *url) {
 
 id DPPeekTakeWarmForURL(NSWindow *window, NSURL *url) { return DPPeekTakeWarmForSource(window, nil, url); }
 
-void DPPeekDiscardPage(id page, NSView *host) { DPPeekDiscard(page, host); }
-
 void DPPeekCoolIn(NSWindow *window) {
     DPPeekWarmSlot *slot = DPPeekTakeWarm(window);
-    if (slot) DPPeekDiscard(slot.page, slot.view);
+    if (slot) DPPeekDiscardPage(slot.page, slot.view);
 }
 
 void DPPeekCool(void) {
@@ -282,28 +278,11 @@ void DPPeekCool(void) {
 
 BOOL DPPeekHasWarm(void) { return DPPeekWarmSlots.count > 0; }
 
-void DPPeekInstallPages(void) {
-    static BOOL installed;
-    if (installed) return;
-    installed = YES;
-    DPPeekFactories = [NSMapTable weakToWeakObjectsMapTable];
-    DPHook(DPDiaBrowserContext, @selector(createWebContents:), (IMP)DPContext_create);
-    DPHook(DPDiaBrowser, @selector(createWebContents:), (IMP)DPBrowser_create);
-    DPHook(DPDiaWebContents, @selector(attachToPaneHostView:), (IMP)DPPage_attach);
-    DPHook(DPDiaWebContents, @selector(setTopBandColorDelegate:), (IMP)DPPage_setTopBandColorDelegate);
-    [NSNotificationCenter.defaultCenter addObserverForName:NSWindowWillCloseNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
-        if (note.object) DPSet(note.object, &DPPeekWindowClosedKey, @YES);
-        DPPeekCoolIn(note.object);
-    }];
-}
-
 #pragma mark - Shift-hover look-ahead
 
 static NSURL *DPPeekHovered;
 static __weak id DPPeekHoveredPage;
 static NSUInteger DPPeekLookAheadTurn;
-
-static BOOL DPPeekHoverOn(void) { return DPPeekNativePreloadOn(); }
 
 static void DPNativePeek_didCreate(id self, SEL _cmd, id webContents, id newWebContent, NSURL *url, NSInteger disposition) {
     DPPeekTrackPage(webContents);
@@ -321,37 +300,28 @@ static BOOL DPPeekLookAheadWanted(id page, NSURL *url) {
     return DPPeekHoverOn() && mods == NSEventModifierFlagShift && url && page && DPPeekCanOpen(page);
 }
 
-// A test that compiles this file in defines DP_PEEK_LOOK_AHEAD_DELAY and its own DPPeekLookAheadDelay.
 #ifndef DP_PEEK_LOOK_AHEAD_DELAY
 __attribute__((weak)) NSTimeInterval DPPeekLookAheadDelay(void) { return 0.2; }
 #endif
 
-static NSWindow *DPPeekWindowOfPage(id page) {
-    id view = [page respondsToSelector:@selector(nativeView)] ? ((id (*)(id, SEL))objc_msgSend)(page, @selector(nativeView)) : nil;
-    return [view isKindOfClass:NSView.class] ? ((NSView *)view).window : nil;
-}
-
 // Shift also types capitals, so wait for it to stand alone; the recheck covers Shift released with nothing to cancel it.
-// Hovering off a link only cools its own window's page, while letting go of Shift cools every window's.
 static void DPPeekLookAhead(BOOL released) {
     id page = DPPeekHoveredPage;
     NSURL *url = DPPeekHovered;
     NSUInteger turn = ++DPPeekLookAheadTurn;
     if (!DPPeekLookAheadWanted(page, url)) {
-        NSWindow *window = released ? nil : DPPeekWindowOfPage(page);
+        NSWindow *window = released ? nil : DPPeekNativeViewOf(page).window;
         return window ? DPPeekCoolIn(window) : DPPeekCool();
     }
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(DPPeekLookAheadDelay() * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         if (turn == DPPeekLookAheadTurn && page == DPPeekHoveredPage && [url isEqual:DPPeekHovered] && DPPeekLookAheadWanted(page, url))
-            DPPeekWarm(DPPeekWindowOfPage(page) ?: NSApp.keyWindow, page, url);
+            DPPeekWarm(DPPeekWindowOf(page), page, url);
     });
 }
 
-// Chromium drops http:// from the status text of http links, so 127.0.0.1:8765/a and example.com/a arrive as bare hosts.
-// A scheme that isn't a port number belongs to a real non-web link, which never warms.
+// Chromium drops http:// from status text, so example.com/a and 127.0.0.1:8765/a arrive bare; any other scheme is a non-web link.
 static NSURL *DPStatusWebURL(NSString *text) {
     if (!text.length || [text rangeOfCharacterFromSet:NSCharacterSet.whitespaceAndNewlineCharacterSet].location != NSNotFound) return nil;
-    // Only a scheme before the first : / ? or # is explicit; a :// further on belongs to a query or path.
     NSRange stop = [text rangeOfCharacterFromSet:[NSCharacterSet characterSetWithCharactersInString:@":/?#"]];
     if (stop.location != NSNotFound && [[text substringFromIndex:stop.location] hasPrefix:@"://"]) {
         NSURL *url = [NSURL URLWithString:text];
@@ -390,8 +360,7 @@ static void DPNativePeek_status(id self, SEL _cmd, id webContents, NSString *tex
     DPPeekTrackPage(webContents);
     if (!DPPeekHoverOn()) return;
     if (!text.length && webContents != DPPeekHoveredPage) return;
-    NSURL *url = DPStatusWebURL(text);
-    DPPeekHovered = url;
+    DPPeekHovered = DPStatusWebURL(text);
     DPPeekHoveredPage = webContents;
     DPPeekLookAhead(NO);
 }
@@ -411,7 +380,8 @@ void DPPeekSyncHoverMonitor(void) { DPPeekSyncMonitor(DPPeekHoverOn()); }
 
 #pragma mark - Warm host
 
-NSView *DPPeekPane(NSWindow *window, NSRect area) {
+#ifndef DP_PEEK_WARM_HOST
+static NSView *DPPeekPane(NSWindow *window, NSRect area) {
     NSView *pane = nil, *under = nil;
     CGFloat overlap = 0;
     for (NSView *candidate in DPFindViews(DPDiaContentPane)) {
@@ -426,20 +396,13 @@ NSView *DPPeekPane(NSWindow *window, NSRect area) {
     return under ?: pane;
 }
 
-NSView *DPPeekHolder(NSWindow *window, NSView *pane) {
-    NSView *chatHolder = DPPeekChatHolder(window, pane);
-    if (chatHolder) return chatHolder;
+static NSView *DPPeekHolder(NSWindow *window, NSView *pane) {
+    NSView *prev = nil;
+    for (NSView *view = pane; view && view != window.contentView; prev = view, view = view.superview)
+        if ([NSStringFromClass(view.class) containsString:@"AssistantSidebarContentContainerView"]) return prev && prev != pane ? prev : view;
     for (NSView *view = pane; view && view != window.contentView; view = view.superview)
         if (view.layer.cornerRadius > 0 && view.layer.masksToBounds) return view;
     return window.contentView;
-}
-
-
-// A test that compiles this file in defines DP_PEEK_WARM_HOST and its own DPPeekWarmHost.
-#ifndef DP_PEEK_WARM_HOST
-static NSRect DPPeekCardRect(NSRect area) {
-    CGFloat insetX = MIN(MAX(NSWidth(area) * 0.09, 48), NSWidth(area) * 0.18);
-    return NSInsetRect(area, insetX, MAX(10, NSHeight(area) * 0.012));
 }
 
 NSView *DPPeekWarmHost(NSWindow *window, id<DPPeekPage> page) {
@@ -447,7 +410,7 @@ NSView *DPPeekWarmHost(NSWindow *window, id<DPPeekPage> page) {
     if (!host || !pane) return nil;
     NSView *holder = DPPeekHolder(window, pane);
     NSRect area = [holder convertRect:pane.bounds fromView:pane];
-    host.frame = NSOffsetRect(DPPeekCardRect((NSRect){NSZeroPoint, area.size}), NSMinX(area), NSMinY(area));
+    host.frame = NSInsetRect(area, MIN(MAX(NSWidth(area) * 0.09, 48), NSWidth(area) * 0.18), MAX(10, NSHeight(area) * 0.012));
     [holder addSubview:host positioned:NSWindowBelow relativeTo:nil];
     [page attachToPaneHostView:host];
     return host;
@@ -469,30 +432,6 @@ BOOL DPPeekIsShortcut(NSEvent *event, NSMenuItem *item) {
 
 #pragma mark - Chat
 
-NSView *DPPeekChatHolder(NSWindow *window, NSView *pane) {
-    NSView *prev = nil;
-    for (NSView *view = pane; view && view != window.contentView; prev = view, view = view.superview)
-        if ([NSStringFromClass(view.class) containsString:@"AssistantSidebarContentContainerView"])
-            return prev && prev != pane ? prev : view;
-    return nil;
-}
-
-static BOOL DPPeekIsChatClassName(Class cls) {
-    if (!cls) return NO;
-    NSString *name = NSStringFromClass(cls);
-    return [name containsString:@"ExtensionSidePanel"] || [name containsString:@"AssistantPanel"];
-}
-
-BOOL DPPeekResponderInChat(id responder) {
-    if (![responder isKindOfClass:NSView.class]) return NO;
-    for (NSView *view = responder; view; view = view.superview) {
-        if (DPIsKind(view, DPDiaAssistantPanel) || DPIsKind(view, DPDiaChatHeader)) return YES;
-        if (DPIsKind(view, DPDiaPopover) && DPIsFloatingChat(view)) return YES;
-        if (DPPeekIsChatClassName(view.class) || DPPeekIsChatClassName([view.nextResponder class])) return YES;
-    }
-    return NO;
-}
-
 static char DPPeekChatKVOContext;
 static _Thread_local NSInteger DPPeekChatReading;
 static _Thread_local NSInteger DPPeekChipSyncing;
@@ -501,29 +440,25 @@ static BOOL (*DPPeekProviderEnabled)(void);
 static DPPeekChatWindowLookup DPPeekProviderInWindow;
 static DPPeekChatSourceLookup DPPeekProviderForSource;
 
+static BOOL DPPeekChatEnabled(void) { return DPPeekProviderEnabled && DPPeekProviderEnabled(); }
+
 typedef struct { NSInteger *depth; } DPPeekChatScope;
 static void DPPeekChatLeave(DPPeekChatScope *scope) { (*scope->depth)--; }
 #define DPPeekChatEnter(depth) DPPeekChatScope dp_scope __attribute__((cleanup(DPPeekChatLeave))) = { &(depth) }; (depth)++
 
-// The composer's current-page chip is an AttachmentCellView fed by a Combine subject over the tab's cached attributes, so opening
-// Peek never re-reads the tab; the cell's own rendered title/domain are the only stable handle.
+// The composer's current-page chip is fed from the tab's cached attributes, never re-read, so its rendered title/domain are the only handle.
 static char DPPeekChipTitleKey, DPPeekChipSubtitleKey, DPPeekChipIconKey;
-// Cells we have rewritten, so one Dia detaches from the window while Peek is open still gets its own text back.
+// Kept so a cell Dia detaches while Peek is open still gets its own text back.
 static NSHashTable<NSView *> *DPPeekClaimedChips;
-
-static id DPPeekRead(id object, SEL getter) {
-    return [object respondsToSelector:getter] ? ((id (*)(id, SEL))objc_msgSend)(object, getter) : nil;
-}
 
 static Ivar DPPeekChipIvar(Class cls, const char *lazy, const char *plain) {
     return class_getInstanceVariable(cls, lazy) ?: class_getInstanceVariable(cls, plain);
 }
 
-// Swift stores these as raw Optional pointers with no ObjC type encoding, so object_getIvar: is unsafe; read the slot and bridge without retaining.
+// Swift stores these as raw Optional pointers with no type encoding, so object_getIvar is unsafe; read the slot unretained.
 static id DPPeekChipSlot(id object, Ivar ivar) {
     if (!object || !ivar) return nil;
-    void *raw = *(void **)((char *)(__bridge void *)object + ivar_getOffset(ivar));
-    return (__bridge id)raw;
+    return (__bridge id)*(void **)((char *)(__bridge void *)object + ivar_getOffset(ivar));
 }
 
 typedef struct { NSTextField *title, *subtitle; NSImageView *icon; } DPPeekChipViews;
@@ -558,7 +493,7 @@ static BOOL DPPeekChipTitleMatches(NSString *shown, NSString *title) {
     return prefix.length >= 4 && [title hasPrefix:prefix];
 }
 
-// Dia's own value for a field we may have replaced, so a re-render by Dia becomes the new original instead of being matched against Peek's page.
+// Dia's own text for a field we may have replaced; a re-render by Dia becomes the new original.
 static NSString *DPPeekChipDiaText(NSTextField *field, const void *key) {
     if (!field) return nil;
     NSArray *saved = DPGet(field, key);
@@ -596,8 +531,7 @@ static void DPPeekChipSetIcon(NSImageView *view, const void *key, NSImage *ours)
     }
 }
 
-// Only the current-page chip mirrors the active tab, so its rendered title and domain tell it from an @-mentioned tab, PDF or screenshot;
-// once claimed, the domain alone keeps it so a re-render by Dia can't drop the chip back to the background page.
+// Title and domain tell the current-page chip from an @-mentioned tab, PDF or screenshot; once claimed, either one keeps it.
 static BOOL DPPeekChipIsCurrentPage(id<DPPeekChatSession> peek, NSString *title, NSString *subtitle, BOOL claimed) {
     id source = peek.source;
     if (!source) return NO;
@@ -634,8 +568,6 @@ static void DPPeekChatSyncChip(id<DPPeekChatSession> peek, NSView *cell) {
     DPPeekChipSetIcon(views.icon, &DPPeekChipIconKey, ourIcon);
 }
 
-BOOL DPPeekChatEnabled(void) { return DPPeekProviderEnabled && DPPeekProviderEnabled(); }
-
 void DPPeekRegisterChatProvider(BOOL (*isEnabled)(void), DPPeekChatWindowLookup inWindow, DPPeekChatSourceLookup forSource) {
     DPPeekProviderEnabled = isEnabled;
     DPPeekProviderInWindow = inWindow;
@@ -647,8 +579,7 @@ static BOOL DPPeekSessionLive(id<DPPeekChatSession> session) {
 }
 
 static id<DPPeekChatSession> DPPeekChatSessionIn(NSWindow *window) {
-    if (!window) return nil;
-    if (!DPPeekProviderEnabled || !DPPeekProviderEnabled() || !DPPeekProviderInWindow) return nil;
+    if (!window || !DPPeekChatEnabled() || !DPPeekProviderInWindow) return nil;
     id<DPPeekChatSession> session = DPPeekProviderInWindow(window);
     return session.window == window && DPPeekSessionLive(session) ? session : nil;
 }
@@ -659,40 +590,37 @@ static void DPPeekChatSyncChipsIn(NSView *view, Class cellClass, id<DPPeekChatSe
     for (NSView *child in view.subviews) DPPeekChatSyncChipsIn(child, cellClass, peek);
 }
 
-static void DPPeekChatSyncChips(NSWindow *window) {
+void DPPeekChatSyncWindow(NSWindow *window) {
     if (!window || DPPeekChipSyncing) return;
     Class cellClass = objc_getClass(DPDiaAttachmentCell);
     if (!cellClass) return;
-    id<DPPeekChatSession> peek = DPPeekChatEnabled() ? DPPeekChatSessionIn(window) : nil;
+    id<DPPeekChatSession> peek = DPPeekChatSessionIn(window);
     DPPeekChipSyncing++;
     DPPeekChatSyncChipsIn(window.contentView, cellClass, peek);
     DPPeekChipSyncing--;
 }
 
-static void DPPeekChatSyncAllChips(void) {
+void DPPeekChatSyncAll(void) {
     if (DPPeekChipSyncing) return;
-    for (NSWindow *window in NSApp.windows) DPPeekChatSyncChips(window);
+    for (NSWindow *window in NSApp.windows) DPPeekChatSyncWindow(window);
     DPPeekChipSyncing++;
     for (NSView *cell in DPPeekClaimedChips.allObjects)
         if (!cell.window || ![cell isDescendantOf:cell.window.contentView]) DPPeekChatSyncChip(nil, cell);
     DPPeekChipSyncing--;
 }
 
-void DPPeekChatSyncWindow(NSWindow *window) { DPPeekChatSyncChips(window); }
-void DPPeekChatSyncAll(void) { DPPeekChatSyncAllChips(); }
-
-// Dia re-renders the chip from its own state on every layout pass, so re-apply there.
+// Dia re-renders the chip from its own state on every layout pass.
 static void DPPeekChip_layout(NSView *self, SEL _cmd) {
     DPCallOriginal(DPPeekChip_layout, self);
     if (DPPeekChipSyncing) return;
     NSWindow *window = self.window;
     if (!window) return;
     DPPeekChipSyncing++;
-    DPPeekChatSyncChip(DPPeekChatEnabled() ? DPPeekChatSessionIn(window) : nil, self);
+    DPPeekChatSyncChip(DPPeekChatSessionIn(window), self);
     DPPeekChipSyncing--;
 }
 
-// A reused cell keeps its lazily created subviews, so the saved originals would make the next row look claimed; hand it back to Dia unclaimed.
+// A reused cell keeps its lazy subviews and their saved originals, which would make the next row look claimed.
 static void DPPeekChip_prepareForReuse(NSView *self, SEL _cmd) {
     DPPeekChipViews views = DPPeekChipViewsOf(self);
     [DPPeekClaimedChips removeObject:self];
@@ -705,19 +633,17 @@ static void DPPeekChip_prepareForReuse(NSView *self, SEL _cmd) {
 }
 
 static id<DPPeekChatSession> DPPeekChatSessionFor(id webContents) {
-    if (!webContents) return nil;
-    if (!DPPeekProviderEnabled || !DPPeekProviderEnabled() || !DPPeekProviderForSource) return nil;
+    if (!webContents || !DPPeekChatEnabled() || !DPPeekProviderForSource) return nil;
     id<DPPeekChatSession> session = DPPeekProviderForSource(webContents);
     return DPPeekSessionLive(session) && session.page && session.page != webContents ? session : nil;
 }
 
 static id DPPeekTarget(id webContents) { return DPPeekChatSessionFor(webContents).page ?: webContents; }
 
-// Dia's page context is built inside the assistant's own extraction call, the only place a read of title/url/favicon
-// can be told apart from the tab row, address bar and session store reading the same properties.
+// Only inside the assistant's extraction call can a title/url/favicon read be told from the tab row, address bar and session store.
 static id DPPeekContextTarget(id webContents) { return DPPeekChatReading ? DPPeekTarget(webContents) : webContents; }
 
-// Re-runs Dia's page capture: the composer chip and prompt context subscribe to these keys, and PrefetchCacheEntry's input timestamp gates the cached scrape.
+// The chip and prompt context observe these keys, and PrefetchCacheEntry's inputEvent timestamp gates the cached scrape.
 static void DPPeekNotifySource(id source, BOOL selection) {
     static NSString *const keys[] = { @"selectedText", @"title", @"url", @"favicon", @"inputEvent" };
     if (!source) return;
@@ -762,7 +688,7 @@ static void DPPeekNotifySource(id source, BOOL selection) {
     if (!DPPeekChatEnabled() || !page || !source || !peek || peek.closing || peek.isHiddenOrHasHiddenAncestor) return;
     if ([keyPath isEqualToString:@"isLoading"] && [DPValueForKey(page, @"isLoading") boolValue]) return;
     DPPeekNotifySource(source, [keyPath isEqualToString:@"selectedText"]);
-    DPPeekChatSyncAllChips();
+    DPPeekChatSyncAll();
 }
 
 - (void)observeValueForKeyPath:(NSString *)keyPath ofObject:(id)object change:(NSDictionary *)change context:(void *)context {
@@ -796,7 +722,7 @@ void DPPeekChatAttach(id<DPPeekChatSession> peek) {
     if (!DPPeekChatEnabled() || !peek || peek.closing || !peek.page || !peek.source || peek.page == peek.source) return;
     peek.chatBridge = [[DPPeekChatBridge alloc] initWithPeek:peek];
     DPPeekNotifySource(peek.source, YES);
-    DPPeekChatSyncAllChips();
+    DPPeekChatSyncAll();
 }
 
 void DPPeekChatDetachQuiet(id<DPPeekChatSession> peek) {
@@ -813,7 +739,7 @@ void DPPeekChatDetach(id<DPPeekChatSession> peek) {
     id source = peek.source;
     DPPeekChatDetachQuiet(peek);
     if (!wasHidden) DPPeekNotifySource(source, YES);
-    DPPeekChatSyncAllChips();
+    DPPeekChatSyncAll();
 }
 
 static void DPPageExtract_get(id self, SEL _cmd, id webContents, id completion) {
@@ -1004,7 +930,7 @@ static BOOL DPPeekSameSpec(DPPeekGenieSpec a, DPPeekGenieSpec b) {
            a.opening == b.opening && a.flipped == b.flipped && a.fadesShadow == b.fadesShadow && a.skipMesh == b.skipMesh;
 }
 
-// Core Animation sets beginTime on an animation once it's attached, so the cache hands out copies and keeps the sampled values to itself.
+// Core Animation sets beginTime on an attached animation, so the cache hands out copies.
 static NSDictionary<NSString *, CAKeyframeAnimation *> *DPPeekCopies(NSDictionary<NSString *, CAKeyframeAnimation *> *animations) {
     NSMutableDictionary *copies = [NSMutableDictionary dictionaryWithCapacity:animations.count];
     for (NSString *key in animations) copies[key] = [animations[key] copy];
@@ -1019,7 +945,7 @@ static NSDictionary<NSString *, CAKeyframeAnimation *> *DPPeekBuildGenie(DPPeekG
     NSRect inner = NSMakeRect((NSMinX(card) - NSMinX(outer)) / NSWidth(outer), (NSMinY(card) - NSMinY(outer)) / NSHeight(outer),
                               NSWidth(card) / NSWidth(outer), NSHeight(card) / NSHeight(outer));
     CGFloat largest = MIN(NSWidth(card), NSHeight(card)) / 2;
-    // Core Animation interpolates the mesh on the GPU at the display rate, so about 60 samples a second are plenty to send.
+    // Core Animation interpolates the mesh at display rate, so ~60 samples a second is enough.
     int frames = MIN(48, MAX(28, (int)ceil(duration * 60)));
     NSUInteger count = frames + 1;
     NSMutableArray *meshes = [NSMutableArray arrayWithCapacity:count], *radii = [NSMutableArray arrayWithCapacity:count],
@@ -1079,7 +1005,6 @@ CASpringAnimation *DPPeekDim(BOOL dimming, CFTimeInterval response) {
     return dim;
 }
 
-
 #pragma mark - Settings rows
 
 double DPPeekSetting(NSString *key, double fallback) {
@@ -1123,15 +1048,6 @@ static double DPPeekArrowStep(SEL command) {
 }
 @end
 
-static DPPeekTuneRow *DPPeekRow(NSString *title, NSString *key, double scale, NSView *control) {
-    NSTextField *label = [NSTextField labelWithString:title];
-    [label setContentHuggingPriority:NSLayoutPriorityDefaultLow forOrientation:NSLayoutConstraintOrientationHorizontal];
-    DPPeekTuneRow *row = [DPPeekTuneRow stackViewWithViews:@[ label, control ]];
-    row.key = key;
-    row.scale = scale;
-    return row;
-}
-
 NSView *DPPeekSliderRow(NSString *title, NSString *key, double fallback, double min, double max, double scale, NSString *unit, void (*changed)(void)) {
     double shown = round(DPPeekSetting(key, fallback) * scale);
     NSSlider *slider = [NSSlider sliderWithValue:shown minValue:min maxValue:max target:nil action:@selector(tune:)];
@@ -1145,7 +1061,11 @@ NSView *DPPeekSliderRow(NSString *title, NSString *key, double fallback, double 
     field.action = @selector(tune:);
     [field.widthAnchor constraintEqualToConstant:44].active = YES;
     NSStackView *controls = [NSStackView stackViewWithViews:@[ slider, field, [NSTextField labelWithString:unit] ]];
-    DPPeekTuneRow *row = DPPeekRow(title, key, scale, controls);
+    NSTextField *label = [NSTextField labelWithString:title];
+    [label setContentHuggingPriority:NSLayoutPriorityDefaultLow forOrientation:NSLayoutConstraintOrientationHorizontal];
+    DPPeekTuneRow *row = [DPPeekTuneRow stackViewWithViews:@[ label, controls ]];
+    row.key = key;
+    row.scale = scale;
     row.orientation = NSUserInterfaceLayoutOrientationVertical;
     row.alignment = NSLayoutAttributeLeading;
     [controls.widthAnchor constraintEqualToAnchor:row.widthAnchor].active = YES;
@@ -1175,10 +1095,9 @@ NSView *DPPeekSwitchRow(NSString *title, NSString *detail, NSString *key, double
     return row;
 }
 
-
 #pragma mark - Install
 
-// Dia's delegate is a Swift class that may not exist yet at install, so this runs again at launch; hooking twice is a no-op.
+// Dia's Swift delegate class may not exist yet at install, so this runs again at launch; rehooking is a no-op.
 static void DPNativePeekHookDelegate(void) {
     DPHook(DPDiaWebContent, @selector(webContents:didCreateNewWebContent:targetURL:disposition:), (IMP)DPNativePeek_didCreate);
     DPHook(DPDiaWebContent, @selector(webContents:decidePolicyForNavigationAction:), (IMP)DPNativePeek_decidePolicy);
@@ -1189,8 +1108,16 @@ void DPNativePeekInstall(void) {
     static BOOL installed;
     if (installed) return;
     installed = YES;
-    DPPeekInstallPages();
-    // Hooked before the tweaks' own delegate hooks so theirs stay outermost.
+    DPPeekFactories = [NSMapTable weakToWeakObjectsMapTable];
+    DPHook(DPDiaBrowserContext, @selector(createWebContents:), (IMP)DPContext_create);
+    DPHook(DPDiaBrowser, @selector(createWebContents:), (IMP)DPBrowser_create);
+    DPHook(DPDiaWebContents, @selector(attachToPaneHostView:), (IMP)DPPage_attach);
+    DPHook(DPDiaWebContents, @selector(setTopBandColorDelegate:), (IMP)DPPage_setTopBandColorDelegate);
+    [NSNotificationCenter.defaultCenter addObserverForName:NSWindowWillCloseNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
+        if (note.object) DPSet(note.object, &DPPeekWindowClosedKey, @YES);
+        DPPeekCoolIn(note.object);
+    }];
+    // Before the tweaks' own delegate hooks, so theirs stay outermost.
     if (objc_getClass(DPDiaWebContent)) DPNativePeekHookDelegate();
     DPOnLaunch(^{ DPNativePeekHookDelegate(); });
     DPPeekSyncHoverMonitor();
