@@ -2,86 +2,134 @@
 #import "Patches/HideToolbar/HideToolbar.h"
 
 extern DPPatch DPWindowControlsInSidebar, DPHideTrafficLights;
-// Corner: the lights and stack we hid. Sidebar: Dia's shouldDisplayWindowControls, saved when we turned it on.
-static char DPCornerLightsKey, DPDiaShowsKey;
+// On lights we hold: the hidden value we hold them at, and Dia's own, kept current while we hold ours.
+// On a corner row we keep from collapsing: Dia's detachesHiddenViews. On a header: the lights we hold, which Hide Window
+// Controls can take out of the row.
+static char DPHeldHiddenKey, DPDiaHiddenKey, DPDiaDetachesKey, DPHeaderLightsKey;
+static NSHashTable<NSView *> *DPHeaders, *DPHeld;
+static BOOL DPWriting;
+
+static BOOL DPBusy(void) { return DPWindowControlsInSidebar.on || DPHeld.count; }
 
 static BOOL DPIsLights(NSView *view) { return DPIsKind(view, DPDiaTrafficLights); }
 
-// With the sidebar hidden Dia shows the lights in a second header inside the toolbar's corner view.
+// Dia keeps a second header in the toolbar's corner view. From 1.61 it draws the lights there even while the sidebar is
+// open, over the sidebar's own header, which keeps its lights hidden.
 static BOOL DPIsCornerHeader(NSView *header) { return DPIsKind(header.superview, DPDiaSidebarCorner); }
+
+static BOOL DPInFloatingSidebar(NSView *view) {
+    for (NSView *v = view.superview; v; v = v.superview)
+        if (DPIsKind(v, DPDiaFloatingSidebar)) return YES;
+    return NO;
+}
 
 static BOOL DPControlsInSidebar(NSWindow *window) {
     return DPWindowControlsInSidebar.on && !DPHideTrafficLights.on && window && !(window.styleMask & NSWindowStyleMaskFullScreen) &&
            !DPTabsAtTop(window);
 }
 
-static BOOL DPCornerHeaderShowing(NSWindow *window) {
-    return window && DPFindView(window.contentView, ^BOOL(NSView *view) {
-               return DPIsKind(view, DPDiaSidebarHeader) && DPIsCornerHeader(view) && !view.hiddenOrHasHiddenAncestor;
-           });
+// The sidebar is closed when the page reaches under the corner header; while it's open the page starts at the sidebar's edge.
+static BOOL DPSidebarClosed(NSView *corner) {
+    CGFloat edge = NSMaxX([corner convertRect:corner.bounds toView:nil]) - 0.5;
+    __block BOOL page = NO;
+    NSView *besideSidebar = DPFindView(corner.window.contentView, ^BOOL(NSView *view) {
+        if (!DPIsKind(view, DPDiaContentContainer) || view.hiddenOrHasHiddenAncestor) return NO;
+        page = YES;
+        return NSMinX([view convertRect:view.bounds toView:nil]) >= edge;
+    });
+    return page && !besideSidebar;
 }
 
-// Out of the stack the lights aren't subviews, so cache them on the header, as Hide Window Controls does.
-static void DPHoldCornerLights(NSView *header, BOOL active) {
-    NSArray *held = DPGet(header, &DPCornerLightsKey);
-    if (!active && !held) return;
-    NSView *lights = held.firstObject ?: DPFindView(header, ^BOOL(NSView *view) { return DPIsLights(view); });
-    NSStackView *stack = held.lastObject ?: (NSStackView *)lights.superview;
-    if (![stack isKindOfClass:NSStackView.class] || ![stack.views containsObject:lights]) return DPSet(header, &DPCornerLightsKey, nil);
-    if (!active) {
-        // Hide Window Controls writes NotVisible on this same stack, so leave it to that.
-        if (!DPHideTrafficLights.on && [stack visibilityPriorityForView:lights] != NSStackViewVisibilityPriorityMustHold)
-            [stack setVisibilityPriority:NSStackViewVisibilityPriorityMustHold forView:lights];
-        return DPSet(header, &DPCornerLightsKey, nil);
-    }
-    // Writing a priority the stack already has re-invalidates its layout, so only write a new one.
-    if ([stack visibilityPriorityForView:lights] == NSStackViewVisibilityPriorityNotVisible) return;
-    [stack setVisibilityPriority:NSStackViewVisibilityPriorityNotVisible forView:lights];
-    if (!held) DPSet(header, &DPCornerLightsKey, @[ lights, stack ]);
+static NSView *DPLightsIn(NSView *header) {
+    return DPFindView(header, ^BOOL(NSView *view) { return DPIsLights(view); });
 }
 
-static void DPShowSidebarLights(NSView *header, BOOL active) {
-    BOOL *shows = DPIvar(header, "shouldDisplayWindowControls");
-    NSNumber *dia = DPGet(header, &DPDiaShowsKey);
-    if (!shows || (!active && !dia) || (active && *shows)) return;
-    NSView *lights = DPFindView(header, ^BOOL(NSView *view) { return DPIsLights(view); });
-    if (active) {
-        if (!dia) DPSet(header, &DPDiaShowsKey, @(*shows));
-        *shows = YES;
-        lights.hidden = NO;
-    } else {
-        // Dia's setter does nothing when the value doesn't change, so a YES it wrote while we held YES went unseen:
-        // only hand back its NO while Dia is showing the lights in the corner, where that NO came from.
-        if (DPCornerHeaderShowing(header.window)) *shows = dia.boolValue;
-        BOOL *leadingHidden = DPIvar(header, "isLeadingControlsHidden");
-        lights.hidden = !*shows || (leadingHidden && *leadingHidden);
-        DPSet(header, &DPDiaShowsKey, nil);
+static void DPSetLightsHidden(NSView *lights, BOOL hidden) {
+    if (lights.hidden == hidden) return;
+    DPWriting = YES;
+    lights.hidden = hidden;
+    DPWriting = NO;
+}
+
+// Holds the lights at `hidden`, or hands back Dia's own value. A hidden view keeps its place in a row that doesn't detach
+// hidden views, so hiding the corner's lights leaves its toggle, and the toolbar's space for it, where Dia put them.
+static void DPHoldLights(NSView *lights, BOOL hold, BOOL hidden) {
+    NSStackView *row = [lights.superview isKindOfClass:NSStackView.class] ? (NSStackView *)lights.superview : nil;
+    NSNumber *dia = DPGet(lights, &DPDiaHiddenKey);
+    if (!hold) {
+        if (!dia) return;
+        [DPHeld removeObject:lights];
+        DPSet(lights, &DPHeldHiddenKey, nil);
+        DPSet(lights, &DPDiaHiddenKey, nil);
+        DPSetLightsHidden(lights, dia.boolValue);
+        NSNumber *detaches = DPGet(row, &DPDiaDetachesKey);
+        if (detaches) {
+            row.detachesHiddenViews = detaches.boolValue;
+            DPSet(row, &DPDiaDetachesKey, nil);
+        }
+        lights.superview.needsLayout = YES;
+        return;
     }
-    header.needsLayout = YES;
+    if (!dia) DPSet(lights, &DPDiaHiddenKey, @(lights.hidden));
+    DPSet(lights, &DPHeldHiddenKey, @(hidden));
+    if (!DPHeld) DPHeld = [NSHashTable weakObjectsHashTable];
+    [DPHeld addObject:lights];
+    if (hidden && row.detachesHiddenViews && [row.views containsObject:lights]) {
+        DPSet(row, &DPDiaDetachesKey, @YES);
+        row.detachesHiddenViews = NO;
+    }
+    DPSetLightsHidden(lights, hidden);
 }
 
 static void DPSidebarHeader_layout(NSView *self, SEL _cmd) {
-    if (!DPWindowControlsInSidebar.on && !DPGet(self, &DPCornerLightsKey) && !DPGet(self, &DPDiaShowsKey)) return DPCallOriginal(DPSidebarHeader_layout, self);
-    BOOL corner = DPIsCornerHeader(self);
-    // Before Dia's layout, so its 12 pt inset for the lights follows the value we write.
-    if (!corner) DPShowSidebarLights(self, DPControlsInSidebar(self.window));
     DPCallOriginal(DPSidebarHeader_layout, self);
-    // After, so the priority Hide Window Controls hands back as it turns off is the one we see, whichever hook runs first.
-    if (corner) DPHoldCornerLights(self, DPControlsInSidebar(self.window));
+    if (!DPBusy()) return;
+    NSView *lights = DPGet(self, &DPHeaderLightsKey) ?: DPLightsIn(self);
+    if (!lights || (!DPWindowControlsInSidebar.on && !DPGet(lights, &DPDiaHiddenKey))) return;
+    if (!DPHeaders) DPHeaders = [NSHashTable weakObjectsHashTable];
+    [DPHeaders addObject:self];
+    BOOL active = DPControlsInSidebar(self.window) && !self.hiddenOrHasHiddenAncestor;
+    if (DPIsCornerHeader(self)) DPHoldLights(lights, active && DPSidebarClosed(self), YES);
+    else DPHoldLights(lights, active && DPInFloatingSidebar(self), NO);
+    DPSet(self, &DPHeaderLightsKey, DPGet(lights, &DPDiaHiddenKey) ? lights : nil);
 }
 
 static void DPTrafficLights_setHidden(NSView *self, SEL _cmd, BOOL hidden) {
-    if (hidden && DPWindowControlsInSidebar.on) {
-        NSView *header = self.superview;
-        while (header && !DPIsKind(header, DPDiaSidebarHeader)) header = header.superview;
-        if (header && !DPIsCornerHeader(header) && DPControlsInSidebar(self.window)) hidden = NO;
+    NSNumber *held = DPWriting ? nil : DPGet(self, &DPHeldHiddenKey);
+    if (held) {
+        DPSet(self, &DPDiaHiddenKey, @(hidden));
+        hidden = held.boolValue;
     }
     DPCallOriginal(DPTrafficLights_setHidden, self, hidden);
+}
+
+static void DPRelayoutHeaders(NSWindow *window) {
+    for (NSView *header in DPHeaders.allObjects)
+        if (!window || header.window == window) header.needsLayout = YES;
+}
+
+// Opening or closing the sidebar moves the page's left edge, and Dia doesn't lay the corner header out again for it.
+static void DPContainer_setFrame(NSView *self, SEL _cmd, NSRect frame) {
+    CGFloat wasX = NSMinX(self.frame);
+    DPCallOriginal(DPContainer_setFrame, self, frame);
+    if (DPBusy() && fabs(wasX - NSMinX(self.frame)) >= 0.5) DPRelayoutHeaders(self.window);
+}
+
+// The sidebar's header moves into the floating sidebar when Dia shows it over the page.
+static void DPFloatingSidebar_layout(NSView *self, SEL _cmd) {
+    DPCallOriginal(DPFloatingSidebar_layout, self);
+    if (!DPWindowControlsInSidebar.on) return;
+    DPFindView(self, ^BOOL(NSView *view) {
+        if (DPIsKind(view, DPDiaSidebarHeader)) view.needsLayout = YES;
+        return NO;
+    });
 }
 
 static void DPInstallWindowControlsInSidebar(void) {
     DPHook(DPDiaSidebarHeader, @selector(layout), (IMP)DPSidebarHeader_layout);
     DPHook(DPDiaTrafficLights, @selector(setHidden:), (IMP)DPTrafficLights_setHidden);
+    DPHook(DPDiaContentContainer, @selector(setFrame:), (IMP)DPContainer_setFrame);
+    DPHook(DPDiaFloatingSidebar, @selector(layout), (IMP)DPFloatingSidebar_layout);
 }
 
 static void DPApplyWindowControlsInSidebar(DPPatch *patch) {
@@ -90,23 +138,25 @@ static void DPApplyWindowControlsInSidebar(DPPatch *patch) {
 
 static NSString *DPVerifyWindowControlsInSidebar(DPPatch *patch) {
     for (NSView *header in DPFindViews(DPDiaSidebarHeader)) {
+        NSView *lights = DPLightsIn(header);
+        if (!lights) continue;
+        BOOL held = DPGet(lights, &DPDiaHiddenKey) != nil;
         if (!patch->on) {
-            if (DPGet(header, &DPCornerLightsKey) || DPGet(header, &DPDiaShowsKey)) return @"window control state left after turning off";
+            if (held) return @"window control state left after turning off";
             continue;
         }
         if (header.hiddenOrHasHiddenAncestor || !DPControlsInSidebar(header.window)) continue;
-        NSArray *held = DPGet(header, &DPCornerLightsKey);
-        NSView *lights = held.firstObject ?: DPFindView(header, ^BOOL(NSView *view) { return DPIsLights(view); });
-        if (!lights) continue;
-        if (!DPIsCornerHeader(header)) {
-            if (lights.hidden) return @"window controls are hidden in the sidebar";
-            continue;
+        if (DPIsCornerHeader(header)) {
+            if (DPSidebarClosed(header)) {
+                if (!lights.hiddenOrHasHiddenAncestor) return @"window controls still show in the toolbar";
+            } else if (held || lights.hidden) {
+                return @"window controls changed while the sidebar is open";
+            }
+        } else if (DPInFloatingSidebar(header)) {
+            if (lights.hidden) return @"window controls are hidden in the floating sidebar";
+        } else if (held) {
+            return @"window controls changed while the sidebar is open";
         }
-        NSStackView *stack = held.lastObject ?: (NSStackView *)lights.superview;
-        BOOL shown = [stack isKindOfClass:NSStackView.class] && [stack.views containsObject:lights]
-                         ? [stack visibilityPriorityForView:lights] != NSStackViewVisibilityPriorityNotVisible && !lights.hidden
-                         : lights.superview && !lights.hiddenOrHasHiddenAncestor;
-        if (shown) return @"window controls still show in the toolbar";
     }
     return nil;
 }
