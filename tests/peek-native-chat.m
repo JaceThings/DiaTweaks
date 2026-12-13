@@ -246,7 +246,6 @@ static void DPFinishLaunch(void) {
     for (void (^block)(void) in blocks) block();
 }
 
-// Settings' controls live in files this harness doesn't compile.
 NSTextField *DPLabel(NSString *text, CGFloat size, NSFontWeight weight, NSColor *color) { return [NSTextField labelWithString:text ?: @""]; }
 NSStackView *DPColumn(NSArray<NSView *> *views, CGFloat spacing) { return [NSStackView stackViewWithViews:views]; }
 

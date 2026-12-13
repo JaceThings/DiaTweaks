@@ -8,7 +8,6 @@ static int failures;
 
 #define CHECK(cond, ...) do { if (!(cond)) { printf("FAIL: %s\n", [NSString stringWithFormat:@__VA_ARGS__].UTF8String); failures++; } } while (0)
 
-// NativePeek's page and shortcut helpers link against these; the animation never reaches them.
 NSString *DPActiveTabID(NSWindow *window) { return nil; }
 id DPBrowserOfWindow(NSWindow *window) { return nil; }
 BOOL DPEventIsKey(NSEvent *event, NSString *key) { return NO; }
