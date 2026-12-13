@@ -338,7 +338,7 @@ check: check-peek-animation
 
 PEEK_NATIVE_CHAT := $(addprefix src/dylib/Patches/NativePeek/,NativePeek.h NativePeek.m) \
 	$(addprefix src/dylib/Patches/PeekAnimation/,PeekAnimation.h Host.m) $(addprefix src/dylib/Patches/PeekChat/,PeekChat.h PeekChat.m) \
-	$(addprefix src/dylib/Patches/PeekTabIndicator/,PeekTabIndicator.h PeekTabIndicator.m) $(addprefix src/dylib/Patches/PeekPreload/,PeekPreload.h PeekPreload.m)
+	$(addprefix src/dylib/Patches/PeekPreload/,PeekPreload.h PeekPreload.m)
 
 build/peek-native-chat: tests/peek-native-chat.m tests/peek-classes.h $(PEEK_NATIVE_CHAT) $(S_HOOK) $(S_VIEWS) $(wildcard src/dylib/StdPatch/*.h) | build
 	clang $(CFLAGS) $(SANITIZE) -Isrc/dylib -framework AppKit -framework QuartzCore -o $@ tests/peek-native-chat.m $(S_HOOK) $(S_VIEWS)
@@ -359,17 +359,6 @@ check-peek-native-preload: build/peek-native-preload
 
 check: check-peek-native-preload
 .PHONY: check-peek-native-preload
-
-PEEK_TAB_INDICATOR := $(call OBJSAN,src/dylib/Patches/NativePeek/NativePeek.m src/dylib/Patches/PeekAnimation/Host.m src/dylib/Patches/PeekTabIndicator/PeekTabIndicator.m) $(S_HOOK) $(S_VIEWS)
-
-build/peek-tab-indicator: tests/peek-tab-indicator.m tests/peek-classes.h $(PEEK_TAB_INDICATOR) $(wildcard src/dylib/StdPatch/*.h src/dylib/Patches/NativePeek/NativePeek.h src/dylib/Patches/PeekAnimation/*.h src/dylib/Patches/PeekTabIndicator/*.h) | build
-	clang $(CFLAGS) $(SANITIZE) -Isrc/dylib -framework AppKit -framework QuartzCore -o $@ tests/peek-tab-indicator.m $(PEEK_TAB_INDICATOR)
-
-check-peek-tab-indicator: build/peek-tab-indicator
-	$(call CLEAN_PLIST,com.diapatches.peek-tab-indicator-test.%s,build/peek-tab-indicator)
-
-check: check-peek-tab-indicator
-.PHONY: check-peek-tab-indicator
 
 HIDE_TOOLBAR_OFF := $(addprefix $(HIDE_TOOLBAR_DIR)/,HideToolbar.h HideToolbar.m Layout.m Hover.m Permission.m KeepBookmarks.m PlainTab.m ProgressLine.m ProgressColors.m LoadingProgress.m) src/dylib/Patches/PeekURLBar/PeekURLBar.h
 build/hide-toolbar-off: tests/hide-toolbar-off.m $(HIDE_TOOLBAR_OFF) $(O_HOOK) $(O_VIEWS) $(wildcard src/dylib/StdPatch/*.h) | build
@@ -443,11 +432,9 @@ $(eval $(call DIA_160_TEST,unload-tab,$(UNLOAD_TAB)))
 $(eval $(call DIA_160_TEST,peek-animation,$(PEEK_ANIMATION)))
 $(eval $(call DIA_160_TEST,peek-native-chat,$(S_HOOK) $(S_VIEWS)))
 $(eval $(call DIA_160_TEST,peek-native-preload,$(PEEK_NATIVE_PRELOAD)))
-$(eval $(call DIA_160_TEST,peek-tab-indicator,$(PEEK_TAB_INDICATOR)))
 $(eval $(call DIA_160_CHECK,peek-animation,com.diapatches.peek-animation.%s,))
 $(eval $(call DIA_160_CHECK,peek-native-chat,com.diapatches.peek-native-chat-test-dia160,DIATWEAKS_DOMAIN=com.diapatches.peek-native-chat-test-dia160))
 $(eval $(call DIA_160_CHECK,peek-native-preload,com.diapatches.peek-native-preload-test-dia160,DIATWEAKS_DOMAIN=com.diapatches.peek-native-preload-test-dia160))
-$(eval $(call DIA_160_CHECK,peek-tab-indicator,com.diapatches.peek-tab-indicator-test.%s,))
 
 # Dia 1.61 made four Peek host view ivars lazy and renamed expanded to isExpanded.
 define DIA_161_TEST
@@ -466,11 +453,9 @@ endef
 $(eval $(call DIA_161_TEST,peek-animation,$(PEEK_ANIMATION)))
 $(eval $(call DIA_161_TEST,peek-native-chat,$(S_HOOK) $(S_VIEWS)))
 $(eval $(call DIA_161_TEST,peek-native-preload,$(PEEK_NATIVE_PRELOAD)))
-$(eval $(call DIA_161_TEST,peek-tab-indicator,$(PEEK_TAB_INDICATOR)))
 $(eval $(call DIA_161_CHECK,peek-animation,com.diapatches.peek-animation.%s,))
 $(eval $(call DIA_161_CHECK,peek-native-chat,com.diapatches.peek-native-chat-test-dia161,DIATWEAKS_DOMAIN=com.diapatches.peek-native-chat-test-dia161))
 $(eval $(call DIA_161_CHECK,peek-native-preload,com.diapatches.peek-native-preload-test-dia161,DIATWEAKS_DOMAIN=com.diapatches.peek-native-preload-test-dia161))
-$(eval $(call DIA_161_CHECK,peek-tab-indicator,com.diapatches.peek-tab-indicator-test.%s,))
 
 PROFILE_COLOR_PICKER := $(call OBJSAN,$(wildcard src/dylib/Patches/ProfileColorPicker/*.m)) $(S_HOOK) $(S_VIEWS)
 
@@ -555,7 +540,7 @@ COMBINATORIAL := $(S_HOOK) $(S_VIEWS) $(S_APP) $(S_MESSAGES) $(S_BARTABS) \
 	src/dylib/Patches/PinnedCmdClick/PinnedCmdClick.m \
 	src/dylib/Patches/NativePeek/NativePeek.m \
 	$(wildcard src/dylib/Patches/PeekAnimation/*.m) src/dylib/Patches/PeekChat/PeekChat.m \
-	src/dylib/Patches/PeekPreload/PeekPreload.m src/dylib/Patches/PeekTabIndicator/PeekTabIndicator.m \
+	src/dylib/Patches/PeekPreload/PeekPreload.m \
 	src/dylib/Patches/PeekURLBar/PeekURLBar.m \
 	$(LAUNCH_FLAGS) src/dylib/Patches/SplitClientHello/SplitClientHello.m \
 	src/dylib/Patches/SplitClientHello/Split.m src/dylib/Patches/SplitClientHello/Write.m src/dylib/Patches/SplitClientHello/Send.m \
