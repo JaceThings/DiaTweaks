@@ -174,6 +174,34 @@ static int gSubviewReads;
 @implementation _TtC13NavigationBar17NavigationBarView
 @end
 
+@interface _TtC13NavigationBar16AssistantBarView : NSView
+@end
+@implementation _TtC13NavigationBar16AssistantBarView
+@end
+
+// Lays the toolbar out as Dia 1.61 does with the sidebar closed: the leading group after a width it measured once with the
+// lights in the corner (Back at the corner's toggle + 5), the title after it and Chat at the right edge.
+@interface _TtC13NavigationBar27NavigationBarViewController : NSViewController
+@property NSView *content, *back, *forward, *reload, *titleView, *chat;
+@property CGFloat leading;
+@property BOOL skipsUnchanged;  // Like a pass that only sets the frames that changed.
+@end
+@implementation _TtC13NavigationBar27NavigationBarViewController
+- (void)place:(NSView *)view at:(NSRect)frame {
+    if (!self.skipsUnchanged || !NSEqualRects(view.frame, frame)) view.frame = frame;
+}
+- (void)viewWillLayout {
+    CGFloat width = NSWidth(self.content.bounds);
+    if (!self.skipsUnchanged) {
+        [self place:self.back at:NSMakeRect(self.leading, 6, 30, 30)];
+        [self place:self.forward at:NSMakeRect(self.leading + 35, 6, 30, 30)];
+        [self place:self.reload at:NSMakeRect(self.leading + 70, 6, 30, 30)];
+        [self place:self.titleView at:NSMakeRect(self.leading + 105, 6, width - 82 - (self.leading + 105), 30)];
+        [self place:self.chat at:NSMakeRect(width - 78, 7, 72, 28)];
+    }
+}
+@end
+
 @interface _TtC10TabSidebar17SidebarHeaderView : NSView
 @end
 @implementation _TtC10TabSidebar17SidebarHeaderView
@@ -702,17 +730,42 @@ int main(void) {
         DPIvarSidebarHeader *cornerHeader = [[DPIvarSidebarHeader alloc] initWithFrame:corner.bounds];
         DPCountingStack *cornerStack = [[DPCountingStack alloc] initWithFrame:NSMakeRect(18, 9, 104, 34)];
         cornerStack.detachesHiddenViews = NO;
+        cornerStack.spacing = 10;
+        cornerStack.alignment = NSLayoutAttributeCenterY;
         _TtC5ARCUI21WindowStandardButtons *cornerLights = [[_TtC5ARCUI21WindowStandardButtons alloc] initWithFrame:NSMakeRect(0, 0, 60, 34)];
-        NSButton *toggle = [NSButton buttonWithTitle:@"Toggle" target:nil action:nil];
+        NSButton *toggle = [NSButton buttonWithTitle:@"" target:nil action:nil];
+        toggle.bordered = NO;
         [cornerStack addArrangedSubview:cornerLights];
         [cornerStack addArrangedSubview:toggle];
+        [cornerLights.widthAnchor constraintEqualToConstant:60].active = YES;
+        [toggle.widthAnchor constraintEqualToConstant:34].active = YES;
         [cornerHeader addSubview:cornerStack];
         [corner addSubview:cornerHeader];
         [win.contentView addSubview:corner];
         cornerHeader->shouldDisplayWindowControls = YES;
         [cornerStack layoutSubtreeIfNeeded];
-        NSRect toggleFrame = toggle.frame, cornerStackFrame = cornerStack.frame;
+        NSRect toggleFrame = toggle.frame, lightsFrame = cornerLights.frame;
         NSRect open = page.frame, closed = NSMakeRect(6, 6, 588, 588);
+
+        // The toolbar inside the page, its leading group after the corner's toggle + 5 as Dia measured it.
+        _TtC13NavigationBar27NavigationBarViewController *bar = [_TtC13NavigationBar27NavigationBarViewController new];
+        _TtC13NavigationBar17NavigationBarView *barView = [[_TtC13NavigationBar17NavigationBarView alloc] initWithFrame:NSMakeRect(0, 546, 588, 42)];
+        bar.view = barView;
+        bar.content = [[NSView alloc] initWithFrame:barView.bounds];
+        [barView addSubview:bar.content];
+        bar.back = [NSView new], bar.forward = [NSView new], bar.reload = [NSView new], bar.chat = [NSView new];
+        bar.titleView = [_TtC13NavigationBar16AssistantBarView new];
+        for (NSView *item in @[ bar.back, bar.forward, bar.reload, bar.titleView, bar.chat ]) [bar.content addSubview:item];
+        NSView *hiddenItem = [[NSView alloc] initWithFrame:NSZeroRect];  // Like Dia's hidden Share button.
+        hiddenItem.hidden = YES;
+        [bar.content addSubview:hiddenItem];
+        [page addSubview:barView];
+        CGFloat (^inWindow)(NSView *) = ^CGFloat(NSView *view) { return NSMinX([view convertRect:view.bounds toView:nil]); };
+        void (^layBar)(void) = ^{
+            // Dia's leading width: the corner's toggle + 5 when the lights are in the corner, in the toolbar's coordinates.
+            bar.leading = NSMinX(corner.frame) + 18 + 60 + 10 + 34 + 5 - inWindow(bar.content);
+            [bar viewWillLayout];
+        };
 
         [cornerHeader layout];
         [sideHeader layout];
@@ -724,7 +777,9 @@ int main(void) {
         CHECK(cornerHeader.needsLayout && sideHeader.needsLayout, "WindowControlsInSidebar apply relays out every sidebar header");
         [cornerHeader layout];
         [sideHeader layout];
-        CHECK(!cornerLights.hidden && sideLights.hidden && NSEqualRects(cornerStack.frame, cornerStackFrame),
+        layBar();
+        NSRect openBack = bar.back.frame;
+        CHECK(!cornerLights.hidden && sideLights.hidden && !cornerStack.detachesHiddenViews && NSEqualRects(cornerLights.frame, lightsFrame),
               "WindowControlsInSidebar leaves the open sidebar's lights where Dia draws them");
         CHECK(DPWindowControlsInSidebar.verify(&DPWindowControlsInSidebar) == nil, "WindowControlsInSidebar verify passes with the sidebar open");
 
@@ -736,16 +791,31 @@ int main(void) {
         [cornerHeader layout];
         [sideHeader layout];
         [cornerStack layoutSubtreeIfNeeded];
-        CHECK(cornerLights.hidden && [cornerStack.views containsObject:cornerLights], "WindowControlsInSidebar hides the corner lights with the sidebar closed");
-        CHECK(NSEqualRects(toggle.frame, toggleFrame) && NSEqualRects(cornerStack.frame, cornerStackFrame) && cornerStack.priorityCalls == 0,
-              "the corner toggle stays where Dia put it, as with Hide Window Controls");
+        CHECK(cornerLights.hidden && cornerStack.detachesHiddenViews,
+              "WindowControlsInSidebar takes the corner lights out of the row with the sidebar closed");
+        CHECK(fabs(NSMinX(toggle.frame) - NSMinX(lightsFrame)) < 0.5, "the corner toggle closes up to where the lights started");
+        layBar();
+        CGFloat diaBack = bar.leading;
+        CHECK(fabs(NSMinX(bar.back.frame) - (diaBack - 70)) < 0.5 && fabs(NSMinX(bar.forward.frame) - (diaBack + 35 - 70)) < 0.5 &&
+                  fabs(NSMinX(bar.reload.frame) - (diaBack + 70 - 70)) < 0.5,
+              ([NSString stringWithFormat:@"Back, Forward and Reload close up by the lights' share of the corner (Back %.1f, Dia %.1f)", NSMinX(bar.back.frame), diaBack].UTF8String));
+        CHECK(fabs(inWindow(bar.back) - (inWindow(toggle) + 34 + 5)) < 0.5, "Back keeps Dia's gap after the toggle");
+        CHECK(fabs(NSMinX(bar.titleView.frame) - (diaBack + 105 - 70)) < 0.5 && fabs(NSMaxX(bar.titleView.frame) - (NSWidth(bar.content.bounds) - 82)) < 0.5 &&
+                  fabs(NSMinX(bar.chat.frame) - (NSWidth(bar.content.bounds) - 78)) < 0.5 && NSEqualRects(hiddenItem.frame, NSZeroRect),
+              "the title widens into the space and everything after it stays where Dia put it");
+        NSRect shiftedBack = bar.back.frame, shiftedTitle = bar.titleView.frame;
+        for (int i = 0; i < 5; i++) layBar();
+        bar.skipsUnchanged = YES;
+        for (int i = 0; i < 5; i++) layBar();
+        bar.skipsUnchanged = NO;
+        CHECK(NSEqualRects(bar.back.frame, shiftedBack) && NSEqualRects(bar.titleView.frame, shiftedTitle), "ten more toolbar passes never add up, set or not");
         CHECK(DPWindowControlsInSidebar.verify(&DPWindowControlsInSidebar) == nil, "WindowControlsInSidebar verify passes with the sidebar closed");
         cornerLights.hidden = NO;
         CHECK(cornerLights.hidden, "Dia showing the corner lights again is refused while the sidebar is closed");
         cornerLights.hidden = YES;
         cornerLights.hidden = NO;
 
-        // Dia's hover reveal shows the sidebar floating over the page: its header gets the lights.
+        // Dia's hover reveal shows the sidebar floating over the page: its header gets the lights and the toolbar is Dia's.
         _TtC6Window28FloatingSidebarContainerView *reveal = [[_TtC6Window28FloatingSidebarContainerView alloc] initWithFrame:NSMakeRect(0, 0, 190, 600)];
         [win.contentView addSubview:reveal];
         [reveal addSubview:sideHeader];
@@ -756,6 +826,8 @@ int main(void) {
         CHECK(!sideLights.hidden, "WindowControlsInSidebar shows the lights in the floating sidebar");
         sideLights.hidden = YES;
         CHECK(!sideLights.hidden, "Dia hiding the floating sidebar's lights is refused while on");
+        layBar();
+        CHECK(fabs(NSMinX(bar.back.frame) - bar.leading) < 0.5, "the toolbar is Dia's while the sidebar floats");
         CHECK(DPWindowControlsInSidebar.verify(&DPWindowControlsInSidebar) == nil, "WindowControlsInSidebar verify passes with the sidebar floating");
 
         // The floating sidebar goes, then the sidebar docks open again.
@@ -766,25 +838,59 @@ int main(void) {
         CHECK(cornerHeader.needsLayout && sideHeader.needsLayout, "opening the sidebar lays both headers out again");
         [cornerHeader layout];
         [sideHeader layout];
-        CHECK(!cornerLights.hidden && sideLights.hidden, "opening the sidebar hands back what Dia last asked for, in both headers");
+        [cornerStack layoutSubtreeIfNeeded];
+        layBar();
+        CHECK(!cornerLights.hidden && sideLights.hidden && cornerLights.superview == cornerStack && !cornerStack.detachesHiddenViews &&
+                  NSEqualRects(toggle.frame, toggleFrame),
+              "opening the sidebar puts the corner back as Dia had it and hands back what Dia last asked for");
+        CHECK(NSEqualRects(bar.back.frame, openBack), "opening the sidebar gives the toolbar back to Dia");
         CHECK(DPWindowControlsInSidebar.verify(&DPWindowControlsInSidebar) == nil, "WindowControlsInSidebar verify passes after the sidebar reopens");
 
+        // Hide Window Controls: the same corner and toolbar with the sidebar closed, and nothing squashed when it turns off.
+        DPWindowControlsInSidebar.on = NO;
+        [cornerHeader layout];
         page.frame = closed;
+        [cornerHeader layout];
+        [cornerStack layoutSubtreeIfNeeded];
+        layBar();
+        CHECK(NSEqualRects(toggle.frame, toggleFrame) && fabs(NSMinX(bar.back.frame) - bar.leading) < 0.5, "with both off the closed toolbar is Dia's");
+        DPHideTrafficLights.on = YES;
+        [cornerHeader layout];
+        [cornerStack layoutSubtreeIfNeeded];
+        layBar();
+        CHECK([cornerStack visibilityPriorityForView:cornerLights] == NSStackViewVisibilityPriorityNotVisible && fabs(inWindow(toggle) - inWindow(cornerStack)) < 0.5,
+              "Hide Window Controls takes the lights out and the toggle closes up");
+        CHECK(fabs(NSMinX(bar.back.frame) - (bar.leading - 70)) < 0.5, "Hide Window Controls closes the toolbar up by the same share");
+        CHECK(DPHideTrafficLights.verify(&DPHideTrafficLights) == nil, "Hide Window Controls verify passes with the sidebar closed");
+        DPHideTrafficLights.on = NO;
+        [cornerHeader layout];
+        [cornerStack layoutSubtreeIfNeeded];
+        layBar();
+        CHECK([cornerStack visibilityPriorityForView:cornerLights] == NSStackViewVisibilityPriorityMustHold && cornerLights.superview == cornerStack &&
+                  [cornerStack.subviews indexOfObject:cornerLights] < [cornerStack.subviews indexOfObject:toggle] && NSEqualRects(toggle.frame, toggleFrame),
+              "Hide Window Controls off puts the lights back first in the row, unsquashed");
+        CHECK(fabs(NSMinX(bar.back.frame) - bar.leading) < 0.5, "and gives the toolbar back to Dia");
+        CHECK(DPHideTrafficLights.verify(&DPHideTrafficLights) == nil, "Hide Window Controls verify passes after turning off");
+
+        DPWindowControlsInSidebar.on = YES;
         [cornerHeader layout];
         DPHideTrafficLights.on = YES;
         [cornerHeader layout];
+        if (cornerHeader.needsLayout) [cornerHeader layout];  // The pass Window Controls in Sidebar asks for as it lets go.
         CHECK(!cornerLights.hidden && [cornerStack visibilityPriorityForView:cornerLights] == NSStackViewVisibilityPriorityNotVisible,
               "Hide Window Controls on makes WindowControlsInSidebar leave the corner lights to it");
         CHECK(DPWindowControlsInSidebar.verify(&DPWindowControlsInSidebar) == nil, "WindowControlsInSidebar verify passes while Hide Window Controls is on");
         DPHideTrafficLights.on = NO;
         [cornerHeader layout];
         [cornerHeader layout];
-        CHECK(cornerLights.hidden && [cornerStack visibilityPriorityForView:cornerLights] == NSStackViewVisibilityPriorityMustHold,
+        if (cornerHeader.needsLayout) [cornerHeader layout];
+        CHECK(cornerLights.hidden && cornerStack.detachesHiddenViews,
               "Hide Window Controls off makes WindowControlsInSidebar active again");
 
         gTabsAtTop = YES;
         [cornerHeader layout];
-        CHECK(!cornerLights.hidden, "tabs at the top make WindowControlsInSidebar give the corner lights back");
+        layBar();
+        CHECK(!cornerLights.hidden && fabs(NSMinX(bar.back.frame) - bar.leading) < 0.5, "tabs at the top make WindowControlsInSidebar give the corner and toolbar back");
         gTabsAtTop = NO;
         [cornerHeader layout];
 
@@ -792,18 +898,20 @@ int main(void) {
         DPWindowControlsInSidebar.apply(&DPWindowControlsInSidebar);
         [cornerHeader layout];
         [sideHeader layout];
-        CHECK(!cornerLights.hidden && sideLights.hidden, "WindowControlsInSidebar off with the sidebar closed puts the corner lights back");
+        [cornerStack layoutSubtreeIfNeeded];
+        layBar();
+        CHECK(!cornerLights.hidden && !cornerStack.detachesHiddenViews && NSEqualRects(toggle.frame, toggleFrame) && fabs(NSMinX(bar.back.frame) - bar.leading) < 0.5,
+              "WindowControlsInSidebar off with the sidebar closed puts the corner and the toolbar back");
         CHECK(DPWindowControlsInSidebar.verify(&DPWindowControlsInSidebar) == nil, "WindowControlsInSidebar verify finds no state left after off");
 
-        // A row that drops hidden views would close up over the lights' place, so it keeps them while they're held hidden.
+        // A row that already drops hidden views is left as it is.
         cornerStack.detachesHiddenViews = YES;
         DPWindowControlsInSidebar.on = YES;
         [cornerHeader layout];
-        CHECK(cornerLights.hidden && !cornerStack.detachesHiddenViews && [cornerStack.views containsObject:cornerLights],
-              "WindowControlsInSidebar keeps the lights' place in a row that would drop them");
+        CHECK(cornerLights.hidden && cornerStack.detachesHiddenViews, "WindowControlsInSidebar hides the lights in a row that already drops them");
         DPWindowControlsInSidebar.on = NO;
         [cornerHeader layout];
-        CHECK(!cornerLights.hidden && cornerStack.detachesHiddenViews, "and hands the row back as Dia set it");
+        CHECK(!cornerLights.hidden && cornerStack.detachesHiddenViews, "and leaves that row as Dia set it");
         CHECK(DPWindowControlsInSidebar.verify(&DPWindowControlsInSidebar) == nil, "WindowControlsInSidebar leaves nothing behind");
         [corner removeFromSuperview];
         [root removeFromSuperview];

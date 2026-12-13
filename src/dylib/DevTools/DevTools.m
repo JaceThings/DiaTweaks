@@ -1,5 +1,6 @@
 #import "DevTools/DevTools.h"
 #import "Updates/Updates.h"
+#import "Patches/HideToolbar/HideToolbar.h"
 #include <dlfcn.h>
 
 static void DPDescribe(NSView *view, NSUInteger depth, NSMutableString *out) {
@@ -129,6 +130,40 @@ static void DPScriptMenu(NSNotification *note) {
     if (item) [item.menu performActionForItemAtIndex:[item.menu indexOfItem:item]];
 }
 
+// Reveals or hides every hidden toolbar as the pointer would, without the pointer.
+static void DPScriptReveal(NSNotification *note) {
+    BOOL revealed = [note.object boolValue];
+    for (NSView *pane in DPFindViews(DPDiaContentPane)) [DPToolbarHover forPane:pane].revealed = revealed;
+}
+
+// Writes what takes a click at "x,y" (window coordinates, from the bottom left) in Dia's main window to hit.txt.
+static void DPScriptHit(NSNotification *note) {
+    NSArray<NSString *> *parts = [note.object componentsSeparatedByString:@","];
+    if (parts.count != 2) return;
+    NSWindow *window = NSApp.mainWindow ?: NSApp.orderedWindows.firstObject;
+    NSView *root = window.contentView.superview;
+    NSView *hit = [root hitTest:[root convertPoint:NSMakePoint(parts[0].doubleValue, parts[1].doubleValue) fromView:nil]];
+    NSMutableString *out = [NSMutableString string];
+    for (NSView *view = hit; view; view = view.superview) [out appendFormat:@"%s\n", object_getClassName(view)];
+    [out writeToFile:DPBesideDylib(@"hit.txt") atomically:YES encoding:NSUTF8StringEncoding error:nil];
+}
+
+// Writes the toolbars' and the toolbar corner's alpha every frame for a second to alpha.txt beside the dylib.
+static void DPScriptSample(NSNotification *note) {
+    NSMutableString *out = [NSMutableString string];
+    CFTimeInterval start = CACurrentMediaTime();
+    [NSTimer scheduledTimerWithTimeInterval:1.0 / 60 repeats:YES block:^(NSTimer *timer) {
+        CFTimeInterval elapsed = CACurrentMediaTime() - start;
+        [out appendFormat:@"%.3f", elapsed];
+        for (NSView *bar in DPFindViews(DPDiaToolbar)) [out appendFormat:@" bar=%.3f", bar.alphaValue];
+        for (NSView *corner in DPFindViews(DPDiaSidebarCorner)) [out appendFormat:@" corner=%.3f", corner.alphaValue];
+        [out appendString:@"\n"];
+        if (elapsed < 1) return;
+        [timer invalidate];
+        [out writeToFile:DPBesideDylib(@"alpha.txt") atomically:YES encoding:NSUTF8StringEncoding error:nil];
+    }];
+}
+
 static void DPListen(NSString *name, void (*handler)(NSNotification *)) {
     [NSDistributedNotificationCenter.defaultCenter addObserverForName:name object:nil queue:NSOperationQueue.mainQueue
                                                            usingBlock:^(NSNotification *note) { handler(note); }];
@@ -143,6 +178,9 @@ void DPInstallDevTools(void) {
     DPListen(@"com.diapatches.dev.dump", DPScriptDump);
     DPListen(@"com.diapatches.dev.click", DPScriptClick);
     DPListen(@"com.diapatches.dev.menu", DPScriptMenu);
+    DPListen(@"com.diapatches.dev.reveal", DPScriptReveal);
+    DPListen(@"com.diapatches.dev.sample", DPScriptSample);
+    DPListen(@"com.diapatches.dev.hit", DPScriptHit);
     DPOnLaunch(^{
         DPAddMenuItem(@"Help", @"DiaPatches: Copy View Tree", ^{ DPCopyViewTree(); });
         NSMenu *debug = [[NSMenu alloc] initWithTitle:@"Debug"];
