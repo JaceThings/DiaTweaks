@@ -51,7 +51,6 @@ NSString *DPChoice(DPPatch *patch) { return @"dia"; }
 @implementation _TtC5ARCUI21WindowStandardButtons
 @end
 
-// Opens only against a toolbar that shows and takes clicks, like Dia's website permission prompt.
 @interface _TtC13NavigationBar31WebsitePermissionRequestPopover : NSPopover
 @property BOOL opened;
 - (void)popoverDidClose:(NSNotification *)note;
@@ -327,7 +326,6 @@ int main(void) {
         CHECK(NSEqualRects(cornerRow.frame, NSMakeRect(18, 7, 104, 34)), "corner row restores exact stock frame when Hide Toolbar turns off");
         CHECK(NSEqualRects(sbRow.frame, NSMakeRect(18, 9, 166, 34)), "sidebar row restores exact stock frame when Hide Toolbar turns off");
 
-        // Dia 1.61 keeps the lights and sidebar toggle in a corner view over the toolbar's left end, outside the toolbar.
         NSWindow *nwin = [[NSWindow alloc] initWithContentRect:NSMakeRect(200, 200, 900, 600)
                                                      styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskFullSizeContentView
                                                        backing:NSBackingStoreBuffered defer:NO];
@@ -385,7 +383,6 @@ int main(void) {
         DPApplyToolbarOpacity(nh);
         CHECK(corner.alphaValue == 0 && [corner hitTest:overCorner] == nil, "1.61: the corner hides again with the toolbar");
 
-        // A website permission prompt while the toolbar and the closed sidebar's corner are hidden reveals both, then hides both.
         NSView *siteButton = [[NSView alloc] initWithFrame:NSMakeRect(300, 0, 30, 42)];
         [nbar addSubview:siteButton];
         _TtC13NavigationBar31WebsitePermissionRequestPopover *prompt = [_TtC13NavigationBar31WebsitePermissionRequestPopover new];
@@ -396,7 +393,6 @@ int main(void) {
         CHECK(nbar.alphaValue == 0 && corner.alphaValue == 0 && [corner hitTest:overCorner] == nil, "1.61: closing the prompt hides both again");
         [siteButton removeFromSuperview];
 
-        // Opening the sidebar with the toolbar hidden shows the lights; closing it hides the corner again.
         gBesideSidebar = YES;
         ncont.frame = NSMakeRect(190, 6, 704, 588);
         [ncp layout];

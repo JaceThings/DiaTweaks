@@ -100,8 +100,7 @@ static NSControl *DPControlLabelled(NSView *view, NSString *label) {
     return nil;
 }
 
-// Presses the first visible control with this label. Dia's own buttons often run a closure instead of a target and action,
-// so those get pressed the way the rest of DiaTweaks presses Dia's buttons.
+// Dia's buttons often run a closure, not a target and action.
 static void DPScriptClick(NSNotification *note) {
     if (![note.object isKindOfClass:NSString.class] || ![note.object length]) return;
     for (NSWindow *window in NSApp.windows) {
@@ -123,20 +122,17 @@ static NSMenuItem *DPMenuItemTitled(NSMenu *menu, NSString *title) {
     return nil;
 }
 
-// Fires the first enabled menu item with this title, anywhere in the main menu.
 static void DPScriptMenu(NSNotification *note) {
     if (![note.object isKindOfClass:NSString.class] || ![note.object length]) return;
     NSMenuItem *item = DPMenuItemTitled(NSApp.mainMenu, note.object);
     if (item) [item.menu performActionForItemAtIndex:[item.menu indexOfItem:item]];
 }
 
-// Reveals or hides every hidden toolbar as the pointer would, without the pointer.
 static void DPScriptReveal(NSNotification *note) {
     BOOL revealed = [note.object boolValue];
     for (NSView *pane in DPFindViews(DPDiaContentPane)) [DPToolbarHover forPane:pane].revealed = revealed;
 }
 
-// Writes what takes a click at "x,y" (window coordinates, from the bottom left) in Dia's main window to hit.txt.
 static void DPScriptHit(NSNotification *note) {
     NSArray<NSString *> *parts = [note.object componentsSeparatedByString:@","];
     if (parts.count != 2) return;
@@ -148,7 +144,6 @@ static void DPScriptHit(NSNotification *note) {
     [out writeToFile:DPBesideDylib(@"hit.txt") atomically:YES encoding:NSUTF8StringEncoding error:nil];
 }
 
-// Writes the toolbars' and the toolbar corner's alpha every frame for a second to alpha.txt beside the dylib.
 static void DPScriptSample(NSNotification *note) {
     NSMutableString *out = [NSMutableString string];
     CFTimeInterval start = CACurrentMediaTime();

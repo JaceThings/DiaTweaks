@@ -179,8 +179,7 @@ static int gSubviewReads;
 @implementation _TtC13NavigationBar16AssistantBarView
 @end
 
-// Lays the toolbar out as Dia 1.61 does with the sidebar closed: the leading group after a width it measured once with the
-// lights in the corner (Back at the corner's toggle + 5), the title after it and Chat at the right edge.
+// Dia 1.61's closed-sidebar toolbar: Back at the corner's toggle + 5, from a width measured once with the lights.
 @interface _TtC13NavigationBar27NavigationBarViewController : NSViewController
 @property NSView *content, *back, *forward, *reload, *titleView, *chat;
 @property CGFloat leading;
@@ -709,8 +708,6 @@ int main(void) {
         [countHeader layout];
         CHECK(countStack.priorityCalls == 2, "turning it off writes the other priority once");
 
-        // Window Controls in Sidebar, laid out as Dia 1.61 does: the lights and toggle always show in the corner header over the
-        // toolbar's left end, and the sidebar's own header keeps its lights hidden in place underneath.
         _TtC6Window20ContentContainerView *page = [[_TtC6Window20ContentContainerView alloc] initWithFrame:NSMakeRect(190, 6, 404, 588)];
         [win.contentView addSubview:page];
         NSView *root = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 190, 600)];
@@ -747,7 +744,6 @@ int main(void) {
         NSRect toggleFrame = toggle.frame, lightsFrame = cornerLights.frame;
         NSRect open = page.frame, closed = NSMakeRect(6, 6, 588, 588);
 
-        // The toolbar inside the page, its leading group after the corner's toggle + 5 as Dia measured it.
         _TtC13NavigationBar27NavigationBarViewController *bar = [_TtC13NavigationBar27NavigationBarViewController new];
         _TtC13NavigationBar17NavigationBarView *barView = [[_TtC13NavigationBar17NavigationBarView alloc] initWithFrame:NSMakeRect(0, 546, 588, 42)];
         bar.view = barView;
@@ -762,7 +758,6 @@ int main(void) {
         [page addSubview:barView];
         CGFloat (^inWindow)(NSView *) = ^CGFloat(NSView *view) { return NSMinX([view convertRect:view.bounds toView:nil]); };
         void (^layBar)(void) = ^{
-            // Dia's leading width: the corner's toggle + 5 when the lights are in the corner, in the toolbar's coordinates.
             bar.leading = NSMinX(corner.frame) + 18 + 60 + 10 + 34 + 5 - inWindow(bar.content);
             [bar viewWillLayout];
         };
@@ -783,7 +778,6 @@ int main(void) {
               "WindowControlsInSidebar leaves the open sidebar's lights where Dia draws them");
         CHECK(DPWindowControlsInSidebar.verify(&DPWindowControlsInSidebar) == nil, "WindowControlsInSidebar verify passes with the sidebar open");
 
-        // Closing the sidebar slides the page under the corner header.
         cornerHeader.needsLayout = NO;
         page.frame = closed;
         root.hidden = YES;
@@ -815,7 +809,6 @@ int main(void) {
         cornerLights.hidden = YES;
         cornerLights.hidden = NO;
 
-        // Dia's hover reveal shows the sidebar floating over the page: its header gets the lights and the toolbar is Dia's.
         _TtC6Window28FloatingSidebarContainerView *reveal = [[_TtC6Window28FloatingSidebarContainerView alloc] initWithFrame:NSMakeRect(0, 0, 190, 600)];
         [win.contentView addSubview:reveal];
         [reveal addSubview:sideHeader];
@@ -830,7 +823,6 @@ int main(void) {
         CHECK(fabs(NSMinX(bar.back.frame) - bar.leading) < 0.5, "the toolbar is Dia's while the sidebar floats");
         CHECK(DPWindowControlsInSidebar.verify(&DPWindowControlsInSidebar) == nil, "WindowControlsInSidebar verify passes with the sidebar floating");
 
-        // The floating sidebar goes, then the sidebar docks open again.
         [root addSubview:sideHeader];
         [reveal removeFromSuperview];
         root.hidden = NO;
@@ -846,7 +838,6 @@ int main(void) {
         CHECK(NSEqualRects(bar.back.frame, openBack), "opening the sidebar gives the toolbar back to Dia");
         CHECK(DPWindowControlsInSidebar.verify(&DPWindowControlsInSidebar) == nil, "WindowControlsInSidebar verify passes after the sidebar reopens");
 
-        // Hide Window Controls: the same corner and toolbar with the sidebar closed, and nothing squashed when it turns off.
         DPWindowControlsInSidebar.on = NO;
         [cornerHeader layout];
         page.frame = closed;
@@ -904,7 +895,6 @@ int main(void) {
               "WindowControlsInSidebar off with the sidebar closed puts the corner and the toolbar back");
         CHECK(DPWindowControlsInSidebar.verify(&DPWindowControlsInSidebar) == nil, "WindowControlsInSidebar verify finds no state left after off");
 
-        // A row that already drops hidden views is left as it is.
         cornerStack.detachesHiddenViews = YES;
         DPWindowControlsInSidebar.on = YES;
         [cornerHeader layout];

@@ -488,8 +488,6 @@ static NSView *AddPane(Fixture f, NSRect frame) {
     return clip;
 }
 
-// #715: Dia 1.61 keeps the visible window buttons and sidebar toggle in a corner header (SidebarCornerView) outside the
-// web content, beside the sidebar's own header, and rounds each tab pane again inside the page.
 static void TestDia161Headers(void) {
     for (NSView *c in DPFindViews(DPDiaContentContainer)) [c removeFromSuperview];
     SetPatches(NO, NO);
@@ -510,7 +508,6 @@ static void TestDia161Headers(void) {
     [cornerHeader layout];
     Check(NSEqualRects(f.container.frame, open) && NSEqualRects(cornerRow.frame, cornerStock), @"1.61: off at launch leaves Dia alone");
 
-    // Turned on while Dia runs: the hook never saw these containers or headers while the tweak was on.
     SetPatches(YES, NO);
     DPSquareSidebarCorners.on = YES;
     Relayout(&DPEdgeToEdge);
@@ -532,7 +529,6 @@ static void TestDia161Headers(void) {
     Check(DPCornersRound(right.layer, NO), @"1.61 split: a pane away from the sidebar keeps its round corners");
     [right.superview removeFromSuperview];
 
-    // Closing the sidebar slides the toolbar under the corner header, where Dia keeps Back in place: the row only goes up.
     cornerHeader.needsLayout = NO;
     f.container.frame = closed;
     Check(NSEqualRects(f.container.frame, NSMakeRect(0, 0, 900, 600)), @"1.61 sidebar closed: the page fills the window");
@@ -564,7 +560,6 @@ static void TestDia161Headers(void) {
     [corner removeFromSuperview];
     [f.container removeFromSuperview];
 
-    // At launch Dia lifts the page and lays the headers out before the toolbar is inside it.
     SetPatches(YES, NO);
     Fixture g = MakeFixture(window, open);
     [g.bar removeFromSuperview];

@@ -138,12 +138,11 @@ static void DPContainer_setFrame(NSView *self, SEL _cmd, NSRect frame) {
     CGFloat wasX = NSMinX(self.frame);
     DPCallOriginal(DPContainer_setFrame, self, adjusted);
     if (recording) DPApplySquareCorners(self);
-    // Opening or closing the sidebar slides the lifted toolbar sideways, which decides whether the corner row may move left.
     if (recording && fabs(wasX - NSMinX(adjusted)) >= 0.5 && DPGet(self, &DPLiftKey)) DPRelayoutHeaders(self.window);
 }
 
-// The leftmost toolbar in this window whose web content Edge-to-Edge lifted, and how far it went. `lifted` says whether any
-// web content here was lifted at all, toolbar or not: at launch Dia lifts the content before it puts the toolbar inside.
+// The leftmost toolbar in this window whose web content Edge-to-Edge lifted, and how far it went. At launch Dia lifts
+// the content before it puts the toolbar inside, so `lifted` reports content lifted without one.
 static NSView *DPLiftedToolbar(NSWindow *window, CGFloat *lift, BOOL *lifted) {
     NSView *best = nil;
     CGFloat bestX = CGFLOAT_MAX;
@@ -168,9 +167,8 @@ CGFloat DPRowLift(NSRect row, NSRect toolbar, CGFloat moved) {
 }
 
 // In the sidebar layout Dia centres each header's row (window buttons, sidebar toggle, profile label) on the toolbar beside
-// it, so when the toolbar goes up and left with the web content, the row follows it by the same distance: up to the
-// toolbar's centre, never past its lift, and left by that much, never past the header's edge. Dia 1.61 keeps one corner
-// header over the toolbar's left end while the sidebar is closed and leaves Back where it was, so that row only goes up.
+// it, so when the toolbar goes up with the web content, the row follows it: to the toolbar's centre, never past its lift.
+// It also goes left by that much unless it sits over the toolbar (1.61's corner with the sidebar closed), where Back stays.
 static void DPHeader_layout(NSView *self, SEL _cmd) {
     BOOL active = DPEdgeToEdgeActive() && !(self.window.styleMask & NSWindowStyleMaskFullScreen);
     if (!active) {
@@ -201,7 +199,7 @@ static void DPHeader_layout(NSView *self, SEL _cmd) {
     BOOL overToolbar = bar && NSMinX(barInWindow) < NSMaxX([self convertRect:self.bounds toView:nil]) - 0.5;
     NSRect target = dia;
     target.origin.y += self.isFlipped ? -lift : lift;
-    // Hide Window Controls lines the row up with the pinned tabs, so while it's on the row's x is its to place.
+    // Hide Window Controls owns the row's x.
     if (!DPHideTrafficLights.on && !overToolbar) target.origin.x -= MIN(lift, MAX(0, NSMinX(dia)));
     DPSet(self, &DPHeaderLiftedKey, lift > 0 ? @YES : nil);
     DPAssignSidebarRowFrame(row, dia, target, !NSEqualRects(row.frame, target) && DPMayAdjust(row));
@@ -217,7 +215,7 @@ static void DPHeader_layout(NSView *self, SEL _cmd) {
 }
 
 void DPRelayoutContainers(void) {
-    // The hook only remembers containers once the tweak is on, so one that was off at launch has to find them first.
+    // The hooks only record containers and headers while the tweak is on.
     for (NSView *container in DPFindViews(DPDiaContentContainer)) [DPContainers addObject:container];
     // Setting a frame re-enters the hook, which adds to DPContainers, so walk a snapshot.
     for (NSView *container in DPContainers.allObjects) {
@@ -226,11 +224,9 @@ void DPRelayoutContainers(void) {
         container.needsLayout = container.needsDisplay = YES;
         DPRestyleContainer(container);
     }
-    // Likewise the headers, which Dia doesn't lay out again just because the web content moved.
     for (NSView *header in DPFindViews(DPDiaSidebarHeader)) [DPHeaders addObject:header];
     for (NSView *header in DPHeaders.allObjects) header.needsLayout = YES;
-    // Dia places the toolbar's buttons from the window's coordinates but lays it out again only when its size changes, so a
-    // page that only slid sideways would keep buttons placed for a frame part-way through the move.
+    // Dia places toolbar buttons in window coordinates but lays the toolbar out again only when it resizes.
     for (NSView *bar in DPFindViews(DPDiaToolbar)) bar.needsLayout = YES;
 }
 
