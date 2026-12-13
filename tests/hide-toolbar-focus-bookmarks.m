@@ -51,6 +51,25 @@ NSString *DPChoice(DPPatch *patch) { return @"dia"; }
 @implementation _TtC5ARCUI21WindowStandardButtons
 @end
 
+// Opens only against a toolbar that shows and takes clicks, like Dia's website permission prompt.
+@interface _TtC13NavigationBar31WebsitePermissionRequestPopover : NSPopover
+@property BOOL opened;
+- (void)popoverDidClose:(NSNotification *)note;
+@end
+@implementation _TtC13NavigationBar31WebsitePermissionRequestPopover
+- (BOOL)isShown { return self.opened; }
+- (void)showRelativeToRect:(NSRect)rect ofView:(NSView *)anchor preferredEdge:(NSRectEdge)edge {
+    NSView *bar = anchor.superview;
+    self.opened = bar.alphaValue == 1 && [bar hitTest:NSMakePoint(NSMidX(bar.frame), NSMidY(bar.frame))];
+}
+- (void)popoverDidClose:(NSNotification *)note { self.opened = NO; }
+@end
+
+@interface _TtC10TabSidebar17SidebarCornerView : NSView
+@end
+@implementation _TtC10TabSidebar17SidebarCornerView
+@end
+
 @interface _TtC10TabSidebar26SidebarContainerFooterView : NSView
 @end
 @implementation _TtC10TabSidebar26SidebarContainerFooterView
@@ -307,6 +326,93 @@ int main(void) {
         DPRelayoutPanes();
         CHECK(NSEqualRects(cornerRow.frame, NSMakeRect(18, 7, 104, 34)), "corner row restores exact stock frame when Hide Toolbar turns off");
         CHECK(NSEqualRects(sbRow.frame, NSMakeRect(18, 9, 166, 34)), "sidebar row restores exact stock frame when Hide Toolbar turns off");
+
+        // Dia 1.61 keeps the lights and sidebar toggle in a corner view over the toolbar's left end, outside the toolbar.
+        NSWindow *nwin = [[NSWindow alloc] initWithContentRect:NSMakeRect(200, 200, 900, 600)
+                                                     styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskFullSizeContentView
+                                                       backing:NSBackingStoreBuffered defer:NO];
+        _TtC10TabSidebar17SidebarCornerView *corner = [[_TtC10TabSidebar17SidebarCornerView alloc] initWithFrame:NSMakeRect(0, 550, 128, 50)];
+        _TtC10TabSidebar17SidebarHeaderView *nHeader = [[_TtC10TabSidebar17SidebarHeaderView alloc] initWithFrame:corner.bounds];
+        NSStackView *nRow = [[NSStackView alloc] initWithFrame:NSMakeRect(18, 9, 104, 34)];
+        _TtC5ARCUI21WindowStandardButtons *nLights = [[_TtC5ARCUI21WindowStandardButtons alloc] initWithFrame:NSMakeRect(0, 0, 60, 34)];
+        [nRow addSubview:nLights];
+        [nHeader addSubview:nRow];
+        [corner addSubview:nHeader];
+        _TtC10TabSidebar26SidebarContainerFooterView *nFooter =
+            [[_TtC10TabSidebar26SidebarContainerFooterView alloc] initWithFrame:NSMakeRect(-200, 560, 190, 40)];
+        _TtC6Window20ContentContainerView *ncont = [[_TtC6Window20ContentContainerView alloc] initWithFrame:NSMakeRect(6, 6, 888, 588)];
+        _TtC11ContentPane15ContentPaneView *ncp = [[_TtC11ContentPane15ContentPaneView alloc] initWithFrame:NSMakeRect(0, 0, 888, 588)];
+        _TtC13NavigationBar17NavigationBarView *nbar = [[_TtC13NavigationBar17NavigationBarView alloc] initWithFrame:NSMakeRect(0, 0, 888, 42)];
+        NSView *npage = [[NSView alloc] initWithFrame:NSMakeRect(0, 42, 888, 546)];
+        [ncp addSubview:nbar];
+        [ncp addSubview:npage];
+        [ncont addSubview:ncp];
+        [nwin.contentView addSubview:nFooter];
+        [nwin.contentView addSubview:ncont];
+        [nwin.contentView addSubview:corner];
+        NSPoint overCorner = NSMakePoint(64, 575);
+        BOOL (^underCorner)(void) = ^BOOL {
+            NSView *hit = [nwin.contentView hitTest:overCorner];
+            return hit && ![hit isDescendantOf:corner];
+        };
+
+        gBesideSidebar = NO;  // The sidebar is closed: the page starts at the window's edge, under the corner.
+        DPHideToolbar.on = NO;
+        DPHideToolbar.progress = 0;
+        [ncp layout];
+        [nHeader layout];
+        CHECK(corner.alphaValue == 1 && [corner hitTest:overCorner] != nil && NSEqualRects(nRow.frame, NSMakeRect(18, 9, 104, 34)),
+              "1.61: with Hide Toolbar off the corner is as Dia shows it");
+        DPHideToolbar.on = YES;
+        DPHideToolbar.progress = 1;
+        DPRelayoutPanes();
+        [ncp layout];
+        [nHeader layout];
+        CHECK(nbar.alphaValue == 0 && corner.alphaValue == 0, "1.61 sidebar closed: the corner's lights and toggle hide with the toolbar");
+        CHECK([corner hitTest:overCorner] == nil && underCorner(), "1.61 sidebar closed: the hidden corner takes no clicks, the page under it does");
+        CHECK(NSEqualRects(nRow.frame, NSMakeRect(18, 9, 104, 34)), "1.61 sidebar closed: the corner's row stays where Dia put it, ready to reveal");
+
+        DPToolbarHover *nh = [DPToolbarHover forPane:ncp];
+        nh.revealed = YES;
+        for (CGFloat step = 0.25; step <= 1; step += 0.25) {
+            nh.progress = step;
+            DPApplyToolbarOpacity(nh);
+            CHECK(fabs(corner.alphaValue - nbar.alphaValue) < 0.001 && fabs(nbar.alphaValue - step) < 0.001, "1.61: the corner fades in with the toolbar, frame by frame");
+        }
+        CHECK([corner hitTest:overCorner] != nil, "1.61: the revealed corner's toggle takes clicks");
+        nh.revealed = NO;
+        nh.progress = 0;
+        DPApplyToolbarOpacity(nh);
+        CHECK(corner.alphaValue == 0 && [corner hitTest:overCorner] == nil, "1.61: the corner hides again with the toolbar");
+
+        // A website permission prompt while the toolbar and the closed sidebar's corner are hidden reveals both, then hides both.
+        NSView *siteButton = [[NSView alloc] initWithFrame:NSMakeRect(300, 0, 30, 42)];
+        [nbar addSubview:siteButton];
+        _TtC13NavigationBar31WebsitePermissionRequestPopover *prompt = [_TtC13NavigationBar31WebsitePermissionRequestPopover new];
+        [prompt showRelativeToRect:siteButton.bounds ofView:siteButton preferredEdge:NSMaxYEdge];
+        CHECK(prompt.opened && nbar.alphaValue == 1 && corner.alphaValue == 1 && [corner hitTest:overCorner] != nil,
+              "1.61: a permission prompt reveals the toolbar and the corner with it");
+        [prompt popoverDidClose:nil];
+        CHECK(nbar.alphaValue == 0 && corner.alphaValue == 0 && [corner hitTest:overCorner] == nil, "1.61: closing the prompt hides both again");
+        [siteButton removeFromSuperview];
+
+        // Opening the sidebar with the toolbar hidden shows the lights; closing it hides the corner again.
+        gBesideSidebar = YES;
+        ncont.frame = NSMakeRect(190, 6, 704, 588);
+        [ncp layout];
+        CHECK(corner.alphaValue == 1 && [corner hitTest:overCorner] != nil, "1.61: opening the sidebar with the toolbar hidden shows the lights");
+        gBesideSidebar = NO;
+        ncont.frame = NSMakeRect(6, 6, 888, 588);
+        [ncp layout];
+        CHECK(corner.alphaValue == 0, "1.61: closing it again hides the corner");
+
+        DPHideToolbar.on = NO;
+        DPHideToolbar.progress = 0;
+        DPRelayoutPanes();
+        [ncp layout];
+        [nHeader layout];
+        CHECK(corner.alphaValue == 1 && [corner hitTest:overCorner] != nil && NSEqualRects(nRow.frame, NSMakeRect(18, 9, 104, 34)) && !underCorner(),
+              "1.61: Hide Toolbar off gives the corner Dia's alpha, clicks and frame back");
 
         if (failures) return 1;
         puts("PASS: Hide Toolbar overshoot, focus reveal, and Keep Bookmarks Bar");
