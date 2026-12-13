@@ -2,7 +2,7 @@
 #import "Patches/HideToolbar/HideToolbar.h"
 #import "CornerGap.h"
 
-extern DPPatch DPWindowControlsInSidebar, DPHideTrafficLights;
+extern DPPatch DPWindowControlsInSidebar, DPHideTrafficLights, DPHideSidebarButton;
 static char DPNavFrameKey;
 static NSHashTable<NSView *> *DPShifted;
 
@@ -38,7 +38,7 @@ static NSView *DPFindInWindow(NSWindow *window, BOOL (^match)(NSView *view)) {
 
 static CGFloat DPGapFor(NSWindow *window) {
     if (!window || (window.styleMask & NSWindowStyleMaskFullScreen) || DPTabsAtTop(window)) return 0;
-    if (!DPWindowControlsInSidebar.on && !DPHideTrafficLights.on) return 0;
+    if (!DPWindowControlsInSidebar.on && !DPHideTrafficLights.on && !DPHideSidebarButton.on) return 0;
     NSView *header = DPFindInWindow(window, ^BOOL(NSView *view) {
         return DPIsKind(view, DPDiaSidebarHeader) && DPIsCornerHeader(view) && !view.hiddenOrHasHiddenAncestor;
     });
@@ -48,13 +48,17 @@ static CGFloat DPGapFor(NSWindow *window) {
         }))
         return 0;
     NSStackView *row = DPHeaderRow(header);
-    NSView *lights = nil;
-    for (NSView *view in row.views)  // Detached views stay in views.
-        if (DPIsKind(view, DPDiaTrafficLights)) { lights = view; break; }
-    if (!lights || (lights.superview == row && !lights.hidden && [row visibilityPriorityForView:lights] != NSStackViewVisibilityPriorityNotVisible)) return 0;
-    CGFloat spacing = [row customSpacingAfterView:lights];
-    if (spacing == NSStackViewSpacingUseDefault) spacing = row.spacing;
-    return MAX(0, (NSWidth(lights.frame) > 0 ? NSWidth(lights.frame) : lights.fittingSize.width) + spacing);
+    CGFloat gap = 0;
+    for (NSView *view in row.views) {  // Detached views stay in views.
+        BOOL lights = (DPWindowControlsInSidebar.on || DPHideTrafficLights.on) && DPIsKind(view, DPDiaTrafficLights);
+        BOOL toggle = DPHideSidebarButton.on && DPHasLabel(view, @"Toggle sidebar");
+        if (!lights && !toggle) continue;
+        if (view.superview == row && !view.hidden && [row visibilityPriorityForView:view] != NSStackViewVisibilityPriorityNotVisible) continue;
+        CGFloat spacing = [row customSpacingAfterView:view];
+        if (spacing == NSStackViewSpacingUseDefault) spacing = row.spacing;
+        gap += MAX(0, (NSWidth(view.frame) > 0 ? NSWidth(view.frame) : view.fittingSize.width) + spacing);
+    }
+    return gap;
 }
 
 static NSView *DPTitleIn(NSView *bar) {
@@ -106,7 +110,7 @@ static void DPLayoutLeadingGroup(NSView *bar) {
     DPPlace(title, titleDia, NSMakeRect(NSMinX(titleDia) - gap, NSMinY(titleDia), NSWidth(titleDia) + gap, NSHeight(titleDia)));
 }
 
-static BOOL DPGapInUse(void) { return DPWindowControlsInSidebar.on || DPHideTrafficLights.on || DPShifted.count; }
+static BOOL DPGapInUse(void) { return DPWindowControlsInSidebar.on || DPHideTrafficLights.on || DPHideSidebarButton.on || DPShifted.count; }
 
 static void DPRelayoutToolbarsIn(NSWindow *window) {
     for (NSView *bar in DPFindViews(DPDiaToolbar))

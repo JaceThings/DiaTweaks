@@ -4,6 +4,7 @@
 #import "StdPatch/StdPatch.h"
 #import "StdPatch/Hide.h"
 #import "Patches/EdgeToEdge/EdgeToEdge.h"
+#import "Patches/WindowControlsInSidebar/CornerGap.h"
 #import "Patches/CompactCommandBar/CompactCommandBar.h"
 #import "Patches/CommandBar/HideTab.h"
 
@@ -32,7 +33,7 @@ static id DPDefaults_initWithSuite(NSUserDefaults *self, SEL _cmd, NSString *nam
     return DPCallOriginal(DPDefaults_initWithSuite, self, name);
 }
 
-extern DPPatch DPWindowCorners, DPWindowMaterial, DPTranslucentSidebar, DPPrivateWindowTheme, DPHideTrafficLights, DPWindowControlsInSidebar;
+extern DPPatch DPWindowCorners, DPWindowMaterial, DPTranslucentSidebar, DPPrivateWindowTheme, DPHideTrafficLights, DPWindowControlsInSidebar, DPHideSidebarButton;
 extern DPPatch DPCompactCommandBar, DPCompactWithChat, DPTurnOffAI, DPHideSetupSuggestions, DPEdgeToEdge;
 
 static int gRoundCornerControlsCalls, gEdgeRelayoutCalls, gWindowDragCalls;
@@ -50,6 +51,7 @@ DPPatch DPHideSetupSuggestions = { .on = NO };
 BOOL DPTesting = YES;
 void DPOnLaunch(void (^block)(void)) {}
 NSString *DPChoice(DPPatch *patch) { return gMaterialChoice; }
+void DPApplyHides(DPPatch *patch) {}
 NSString *DPVerifyHides(DPPatch *patch) { return nil; }
 void DPRoundCornerControls(NSView *container) { gRoundCornerControlsCalls++; }
 CGPathRef DPReshapeCorners(CGPathRef path, CGFloat extent, CGFloat rightScale, CGFloat leftScale) { return path; }
@@ -382,6 +384,7 @@ int main(void) {
         DPPrivateWindowTheme.install();
         DPHideTrafficLights.install();
         DPWindowControlsInSidebar.install();
+        DPHideSidebarButton.install();
         DPDragWindowFromPage.install();
         DPCompactCommandBar.install();
         DPInstallFrozenLists();
@@ -894,6 +897,46 @@ int main(void) {
         CHECK(!cornerLights.hidden && !cornerStack.detachesHiddenViews && NSEqualRects(toggle.frame, toggleFrame) && fabs(NSMinX(bar.back.frame) - bar.leading) < 0.5,
               "WindowControlsInSidebar off with the sidebar closed puts the corner and the toolbar back");
         CHECK(DPWindowControlsInSidebar.verify(&DPWindowControlsInSidebar) == nil, "WindowControlsInSidebar verify finds no state left after off");
+
+        toggle.accessibilityLabel = @"Toggle sidebar";
+        CGFloat diaTitleW = NSWidth(bar.content.bounds) - 82 - (bar.leading + 105);
+        DPHideSidebarButton.on = YES;
+        DPHideSidebarButton.apply(&DPHideSidebarButton);
+        [cornerHeader layout];
+        [cornerStack layoutSubtreeIfNeeded];
+        layBar();
+        CHECK([cornerStack visibilityPriorityForView:toggle] == NSStackViewVisibilityPriorityNotVisible && !cornerLights.hidden,
+              "Hide Sidebar Button drops the toggle while leaving the lights in the row");
+        CHECK(fabs(NSMinX(bar.back.frame) - (bar.leading - 44)) < 0.5 &&
+                  fabs(NSWidth(bar.titleView.frame) - (diaTitleW + 44)) < 0.5 &&
+                  fabs(NSMaxX(bar.titleView.frame) - (NSWidth(bar.content.bounds) - 82)) < 0.5,
+              "Hide Sidebar Button moves Back left by the toggle's width plus its spacing and widens the title by the same");
+        CHECK(DPVerifyCornerGap() == nil, "CornerGap verifies with Hide Sidebar Button on");
+
+        DPWindowControlsInSidebar.on = YES;
+        DPWindowControlsInSidebar.apply(&DPWindowControlsInSidebar);
+        [cornerHeader layout];
+        [cornerStack layoutSubtreeIfNeeded];
+        layBar();
+        CHECK(fabs(NSMinX(bar.back.frame) - (bar.leading - 114)) < 0.5 &&
+                  fabs(NSWidth(bar.titleView.frame) - (diaTitleW + 114)) < 0.5 &&
+                  fabs(NSMaxX(bar.titleView.frame) - (NSWidth(bar.content.bounds) - 82)) < 0.5,
+              "with WCIS also on, CornerGap moves Back left and widens the title by the sum of both");
+        CHECK(DPWindowControlsInSidebar.verify(&DPWindowControlsInSidebar) == nil,
+              "WindowControlsInSidebar verifies with Hide Sidebar Button also on");
+
+        DPHideSidebarButton.on = NO;
+        DPWindowControlsInSidebar.on = NO;
+        DPHideSidebarButton.apply(&DPHideSidebarButton);
+        DPWindowControlsInSidebar.apply(&DPWindowControlsInSidebar);
+        [cornerHeader layout];
+        [cornerStack layoutSubtreeIfNeeded];
+        layBar();
+        CHECK(![cornerStack.detachedViews containsObject:toggle] && [cornerStack visibilityPriorityForView:toggle] == NSStackViewVisibilityPriorityMustHold &&
+                  !cornerLights.hidden && fabs(NSMinX(bar.back.frame) - bar.leading) < 0.5 &&
+                  fabs(NSWidth(bar.titleView.frame) - diaTitleW) < 0.5,
+              "turning both off puts the toggle and lights back and restores Dia's toolbar frames");
+        CHECK(DPVerifyCornerGap() == nil, "CornerGap verifies after turning both off");
 
         cornerStack.detachesHiddenViews = YES;
         DPWindowControlsInSidebar.on = YES;

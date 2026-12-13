@@ -368,7 +368,7 @@ HIDE_TOOLBAR_FOCUS := $(addprefix $(HIDE_TOOLBAR_DIR)/,HideToolbar.h HideToolbar
 build/hide-toolbar-focus-bookmarks: tests/hide-toolbar-focus-bookmarks.m $(HIDE_TOOLBAR_FOCUS) $(O_HOOK) $(O_VIEWS) $(wildcard src/dylib/StdPatch/*.h) | build
 	clang $(CFLAGS) -Isrc/dylib -framework AppKit -framework QuartzCore -o $@ tests/hide-toolbar-focus-bookmarks.m $(O_HOOK) $(O_VIEWS)
 
-WINDOW_PATCHES := $(call OBJSAN,src/dylib/Patches/WindowCorners/WindowCorners.m src/dylib/Patches/WindowMaterial/WindowMaterial.m tweaks/PrivateWindowTheme/PrivateWindowTheme.m src/dylib/Patches/HideTrafficLights/HideTrafficLights.m src/dylib/Patches/WindowControlsInSidebar/CornerGap.m src/dylib/Patches/WindowControlsInSidebar/WindowControlsInSidebar.m src/dylib/Patches/CompactCommandBar/CompactCommandBar.m src/dylib/Patches/CompactCommandBar/Layout.m src/dylib/Patches/CompactCommandBar/NewTab.m src/dylib/Patches/CommandBar/HideTabParked.m src/dylib/Patches/CommandBar/HideTabLayout.m)
+WINDOW_PATCHES := $(call OBJSAN,src/dylib/Patches/WindowCorners/WindowCorners.m src/dylib/Patches/WindowMaterial/WindowMaterial.m tweaks/PrivateWindowTheme/PrivateWindowTheme.m src/dylib/Patches/HideTrafficLights/HideTrafficLights.m src/dylib/Patches/WindowControlsInSidebar/CornerGap.m src/dylib/Patches/WindowControlsInSidebar/WindowControlsInSidebar.m src/dylib/Patches/HideSidebarButton/HideSidebarButton.m src/dylib/Patches/CompactCommandBar/CompactCommandBar.m src/dylib/Patches/CompactCommandBar/Layout.m src/dylib/Patches/CompactCommandBar/NewTab.m src/dylib/Patches/CommandBar/HideTabParked.m src/dylib/Patches/CommandBar/HideTabLayout.m)
 build/window-patches: tests/window-patches.m $(WINDOW_PATCHES) src/dylib/Patches/DragWindowFromPage/DragWindowFromPage.m $(S_HOOK) $(S_VIEWS) $(wildcard src/dylib/StdPatch/*.h src/dylib/Patches/CompactCommandBar/*.h src/dylib/Patches/CommandBar/HideTab.h src/dylib/Patches/EdgeToEdge/EdgeToEdge.h) | build
 	clang $(CFLAGS) $(SANITIZE) -Isrc/dylib -framework AppKit -framework QuartzCore -o $@ tests/window-patches.m $(WINDOW_PATCHES) $(S_HOOK) $(S_VIEWS)
 
@@ -380,8 +380,10 @@ check-zoom-on-double-click: build/zoom-on-double-click
 
 check: check-zoom-on-double-click
 
-build/hide-sidebar-button: tests/hide-sidebar-button.m src/dylib/Patches/HideSidebarButton/HideSidebarButton.m $(S_HOOK) $(S_VIEWS) $(wildcard src/dylib/StdPatch/*.h) | build
-	clang $(CFLAGS) -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc/dylib -framework AppKit -framework QuartzCore -o $@ tests/hide-sidebar-button.m src/dylib/Patches/HideSidebarButton/HideSidebarButton.m $(S_HOOK) $(S_VIEWS)
+HIDE_SIDEBAR_BUTTON := $(call OBJSAN,src/dylib/Patches/HideSidebarButton/HideSidebarButton.m src/dylib/Patches/WindowControlsInSidebar/CornerGap.m) $(S_HOOK) $(S_VIEWS)
+
+build/hide-sidebar-button: tests/hide-sidebar-button.m $(HIDE_SIDEBAR_BUTTON) $(wildcard src/dylib/StdPatch/*.h src/dylib/Patches/WindowControlsInSidebar/CornerGap.h) | build
+	clang $(CFLAGS) -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc/dylib -framework AppKit -framework QuartzCore -o $@ tests/hide-sidebar-button.m $(HIDE_SIDEBAR_BUTTON)
 
 check-hide-sidebar-button: build/hide-sidebar-button
 	build/hide-sidebar-button
@@ -538,6 +540,7 @@ COMBINATORIAL := $(S_HOOK) $(S_VIEWS) $(S_APP) $(S_MESSAGES) $(S_BARTABS) \
 	src/dylib/Patches/HideDefaultBrowserBanner/HideDefaultBrowserBanner.m \
 	src/dylib/Patches/TurnOffAI/TurnOffAI.m src/dylib/Patches/TurnOffAI/Rows.m \
 	src/dylib/Patches/HideTrafficLights/HideTrafficLights.m src/dylib/Patches/WindowControlsInSidebar/CornerGap.m src/dylib/Patches/WindowControlsInSidebar/WindowControlsInSidebar.m \
+	src/dylib/Patches/HideSidebarButton/HideSidebarButton.m \
 	src/dylib/Patches/CompactSidebarHeader/CompactSidebarHeader.m \
 	src/dylib/Patches/WindowCorners/WindowCorners.m \
 	$(wildcard src/dylib/Patches/EdgeToEdge/*.m) \
