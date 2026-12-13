@@ -229,6 +229,9 @@ void DPRelayoutContainers(void) {
     // Likewise the headers, which Dia doesn't lay out again just because the web content moved.
     for (NSView *header in DPFindViews(DPDiaSidebarHeader)) [DPHeaders addObject:header];
     for (NSView *header in DPHeaders.allObjects) header.needsLayout = YES;
+    // Dia places the toolbar's buttons from the window's coordinates but lays it out again only when its size changes, so a
+    // page that only slid sideways would keep buttons placed for a frame part-way through the move.
+    for (NSView *bar in DPFindViews(DPDiaToolbar)) bar.needsLayout = YES;
 }
 
 static NSString *DPVerifyEdgeToEdge(DPPatch *patch) {
