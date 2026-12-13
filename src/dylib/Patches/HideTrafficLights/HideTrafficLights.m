@@ -7,7 +7,7 @@ static char DPLightsKey, DPStackFrameKey;
 
 static BOOL DPIsTrafficLights(NSView *view) { return DPIsKind(view, DPDiaTrafficLights); }
 
-// A view the stack takes back after NotVisible goes on top of the others; put it back where it was among them.
+// A stack re-adds a view leaving NotVisible on top of its siblings.
 static NSComparisonResult DPStackOrder(__kindof NSView *a, __kindof NSView *b, void *context) {
     NSArray *order = (__bridge NSArray *)context;
     NSUInteger i = [order indexOfObjectIdenticalTo:a], j = [order indexOfObjectIdenticalTo:b];
@@ -42,8 +42,7 @@ static void DPSidebarHeader_layout(NSView *self, SEL _cmd) {
     NSStackViewVisibilityPriority priority = DPHideTrafficLights.on ? NSStackViewVisibilityPriorityNotVisible : NSStackViewVisibilityPriorityMustHold;
     if ([stack visibilityPriorityForView:held.firstObject] != priority) {
         [stack setVisibilityPriority:priority forView:held.firstObject];
-        // Dia sizes the toolbar's corner only when the window lays out, so without this the corner keeps the lights' room
-        // while they're gone, or squashes them when they come back.
+        // Dia sizes the corner only when the window lays out.
         if (DPIsCornerHeader(self)) DPRelayoutCorner(self);
     }
     DPCallOriginal(DPSidebarHeader_layout, self);

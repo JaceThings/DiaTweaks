@@ -44,7 +44,6 @@ NSView *DPToolbarCorner(NSWindow *window);
 BOOL DPWindowSidebarDocked(NSWindow *window);
 BOOL DPCornerFollowsToolbar(NSView *corner, NSView *bar);
 BOOL DPToolbarCornerFaded(NSView *corner);
-void DPRestoreToolbarCorners(void);
 
 void DPShowCopyToast(NSView *pane, NSString *message);
 

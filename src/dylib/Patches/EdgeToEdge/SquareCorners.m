@@ -184,8 +184,7 @@ static void DPRestoreCornerCurve(CALayer *layer) {
     if (layer.cornerCurve != saved) layer.cornerCurve = saved;
 }
 
-// Dia 1.61 rounds each tab pane again inside the page (PaneFrameView clips it), so a square page corner still shows the
-// pane's round one unless the pane's corners on the page's edge go square with it.
+// Dia 1.61 rounds each tab pane again inside the page, which would show through a square page corner.
 static void DPEachPaneClip(NSView *view, Class pane, void (^block)(NSView *, CALayer *)) {
     for (NSView *sub in view.subviews) {
         if (![sub isKindOfClass:pane]) {

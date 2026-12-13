@@ -12,10 +12,8 @@ static NSView *DPToolbar_hitTest(NSView *self, SEL _cmd, NSPoint point) {
     return hidden ? nil : DPCallOriginal(DPToolbar_hitTest, self, point);
 }
 
-// The faded corner takes no clicks, so the page under it gets them.
 static NSView *DPCorner_hitTest(NSView *self, SEL _cmd, NSPoint point) {
-    if (DPToolbarCornerFaded(self)) return nil;
-    return DPCallOriginal(DPCorner_hitTest, self, point);
+    return DPToolbarCornerFaded(self) ? nil : DPCallOriginal(DPCorner_hitTest, self, point);
 }
 
 static void DPPane_layout(NSView *self, SEL _cmd) {
@@ -77,10 +75,9 @@ static NSString *DPVerifyHideToolbar(DPPatch *patch) {
         if (problem) return problem;
         NSView *corner = DPToolbarCorner(pane.window);
         if (!corner || !DPCornerFollowsToolbar(corner, bar)) continue;
-        NSPoint middle = NSMakePoint(NSMidX(corner.frame), NSMidY(corner.frame));
         if (hidden && patch->on && !peek) {
             if (corner.alphaValue > 0.01) return @"window buttons still show over the hidden toolbar";
-            if ([corner hitTest:middle]) return @"window buttons still take clicks over the hidden toolbar";
+            if ([corner hitTest:NSMakePoint(NSMidX(corner.frame), NSMidY(corner.frame))]) return @"window buttons still take clicks over the hidden toolbar";
         } else if (!patch->on && fabs(corner.alphaValue - 1) > 0.01) {
             return @"window buttons stay faded";
         }

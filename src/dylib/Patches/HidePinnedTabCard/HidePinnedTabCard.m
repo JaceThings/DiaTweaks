@@ -4,8 +4,7 @@ extern DPPatch DPHidePinnedTabCard;
 
 typedef NS_ENUM(NSInteger, DPCardContent) { DPCardEmpty, DPCardOther, DPCardPinned };
 
-// Dia 1.61 shows folder previews and other hover menus in the same window as the pinned tab card,
-// so only block windows whose content is a tab popover (TabHoverMenuPopoverWindowRootViewController.contentViewController).
+// Dia 1.61 shows folder previews and other hover menus in the pinned tab card's window.
 static DPCardContent DPContentOf(NSViewController *vc, NSInteger depth) {
     if (!vc || depth > 4) return DPCardEmpty;
     if (DPIsKind(vc, DPDiaTabPopoverVC)) return DPCardPinned;
@@ -27,16 +26,14 @@ static DPCardContent DPCardContentOf(NSWindow *card) {
 }
 
 static void DPCard_orderWindow(NSWindow *self, SEL _cmd, NSWindowOrderingMode place, NSInteger other) {
-    if (DPHidePinnedTabCard.on && place != NSWindowOut) {
-        DPCardContent content = DPCardContentOf(self);
-        if (content == DPCardPinned) return;
-        if (content == DPCardEmpty) {
-            __weak NSWindow *weak = self;
-            dispatch_async(dispatch_get_main_queue(), ^{
-                NSWindow *card = weak;
-                if (card && DPHidePinnedTabCard.on && DPCardContentOf(card) == DPCardPinned) [card orderOut:nil];
-            });
-        }
+    DPCardContent content = DPHidePinnedTabCard.on && place != NSWindowOut ? DPCardContentOf(self) : DPCardOther;
+    if (content == DPCardPinned) return;
+    if (content == DPCardEmpty) {
+        __weak NSWindow *weak = self;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            NSWindow *card = weak;
+            if (card && DPHidePinnedTabCard.on && DPCardContentOf(card) == DPCardPinned) [card orderOut:nil];
+        });
     }
     DPCallOriginal(DPCard_orderWindow, self, place, other);
 }
