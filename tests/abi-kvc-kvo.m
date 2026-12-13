@@ -46,7 +46,6 @@ NSView *DPMakeDivider(void) { return [NSView new]; }
 void DPMatchPage(NSView *row, id page) {}
 
 NSTimeInterval DPPeekLookAheadDelay(void) { return 0.01; }
-// NativePeek links against these; nothing here reaches them.
 id DPBrowserOfWindow(NSWindow *window) { return nil; }
 NSTextField *DPLabel(NSString *text, CGFloat size, NSFontWeight weight, NSColor *color) { return [NSTextField labelWithString:text ?: @""]; }
 NSStackView *DPColumn(NSArray<NSView *> *views, CGFloat spacing) { return [NSStackView stackViewWithViews:views]; }
@@ -54,7 +53,6 @@ NSStackView *DPColumn(NSArray<NSView *> *views, CGFloat spacing) { return [NSSta
 @implementation DPFillView
 @end
 
-// What AI Side Chat's context bridge reads off a Peek.
 @interface DPFakeChatSession : NSObject <DPPeekChatSession>
 @property (nonatomic, strong) id page, chatBridge;
 @property (nonatomic, weak) id source;
