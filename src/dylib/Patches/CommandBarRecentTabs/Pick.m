@@ -28,10 +28,12 @@ static DPRTEntry *DPRTEntryForCell(DPCommandBarOverlay *overlay, NSView *cell) {
 }
 
 // A live bar showing our rows: empty, or holding a recent tab's address from the arrow keys.
+// Without rows yet (Dia hasn't asked), only an empty bar counts: Return still goes back a tab.
 static DPCommandBarOverlay *DPRTListBar(NSWindow *window) {
     DPCommandBarOverlay *overlay = window && !window.attachedSheet ? DPGet(window, &DPOverlayKey) : nil;
     NSTextView *text = DPBarText(overlay);
-    if (!DPRTOn() || !overlay || !DPRTBarIsLive(overlay) || ![DPGet(overlay, &DPRTEntriesKey) count] || !text || text.hasMarkedText) return nil;
+    if (!DPRTOn() || !overlay || !DPRTBarIsLive(overlay) || !text || text.hasMarkedText) return nil;
+    if (![DPGet(overlay, &DPRTEntriesKey) count]) return DPRTIsBlank(text.string) && DPRTCandidates(overlay).count ? overlay : nil;
     return DPRTIsBlank(text.string) || DPRTEntryForText(overlay, text.string) ? overlay : nil;
 }
 
@@ -47,7 +49,7 @@ static NSEvent *DPRTHandleReturn(NSEvent *event) {
     NSInteger row = !entry && [table isKindOfClass:NSTableView.class] ? table.selectedRow : -1;
     if (row >= 0) entry = DPRTEntryForCell(overlay, [table rowViewAtRow:row makeIfNecessary:NO]);
     // With the placeholder in the field, Return never searches: it goes back a tab.
-    DPRTGoToTab(overlay, (entry ?: entries.firstObject).tab);
+    DPRTGoToTab(overlay, (entry ?: entries.firstObject).tab ?: DPRTCandidates(overlay).firstObject);
     return nil;
 }
 
@@ -99,6 +101,8 @@ void DPRTGoToTab(DPCommandBarOverlay *overlay, id tab) {
     }];
     [NSRunLoop.mainRunLoop addTimer:wait forMode:NSRunLoopCommonModes];
 }
+
+BOOL DPRTWatchingInput(void) { return DPRTKeyMonitor && DPRTClickMonitor; }
 
 void DPRTWatchInput(BOOL on) {
     DPSyncMonitor(&DPRTKeyMonitor, on, NSEventMaskKeyDown, ^NSEvent *(NSEvent *event) { return DPRTHandleReturn(event); });

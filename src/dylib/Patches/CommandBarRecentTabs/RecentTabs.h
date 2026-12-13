@@ -14,6 +14,7 @@ extern char DPRTCurrentKey, DPRTEntriesKey, DPRTMatchesKey, DPRTDeliveredKey;
 
 BOOL DPRTOn(void);
 BOOL DPRTBarIsLive(DPCommandBarOverlay *overlay);
+BOOL DPRTBarIsShowing(DPCommandBarOverlay *overlay);
 NSArray *DPRTCandidates(DPCommandBarOverlay *overlay);
 void DPRTNoteOpening(DPCommandBarOverlay *overlay);
 
@@ -38,3 +39,4 @@ void DPRTInstallReveal(void);
 DPRTEntry *DPRTEntryForText(DPCommandBarOverlay *overlay, NSString *text);
 void DPRTGoToTab(DPCommandBarOverlay *overlay, id tab);
 void DPRTWatchInput(BOOL on);
+BOOL DPRTWatchingInput(void);

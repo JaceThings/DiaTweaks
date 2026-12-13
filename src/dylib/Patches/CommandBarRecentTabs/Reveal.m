@@ -1,8 +1,8 @@
 #import "Patches/CommandBarRecentTabs/RecentTabs.h"
 
 // The command bar keeps itself invisible until Dia has built it. Keep it invisible a little longer, until the
-// recent tabs are in Dia's list with their icons, so it opens straight onto them instead of an empty bar.
-static const CFTimeInterval DPRTHoldLimit = 0.45, DPRTIconWait = 0.12;
+// recent tabs are laid out in Dia's list, so it opens straight onto them instead of an empty bar.
+static const CFTimeInterval DPRTHoldLimit = 0.3;
 static char DPRTHoldKey, DPRTWantAlphaKey;
 
 static NSTableView *DPRTTable(DPCommandBarOverlay *overlay) {
@@ -10,15 +10,9 @@ static NSTableView *DPRTTable(DPCommandBarOverlay *overlay) {
     return [table isKindOfClass:NSTableView.class] ? (NSTableView *)table : nil;
 }
 
-static BOOL DPRTRowsHaveIcons(NSTableView *table, NSUInteger rows) {
-    for (NSUInteger row = 0; row < rows; row++) {
-        NSView *icon = DPFindView([table rowViewAtRow:(NSInteger)row makeIfNecessary:NO], ^BOOL(NSView *view) {
-            if (view.isHiddenOrHasHiddenAncestor) return NO;
-            if ([view isKindOfClass:NSImageView.class]) return ((NSImageView *)view).image != nil;
-            return view.layer.contents != nil && NSWidth(view.frame) >= 10 && NSWidth(view.frame) <= 24;
-        });
-        if (!icon) return NO;
-    }
+static BOOL DPRTRowsDrawn(NSTableView *table, NSUInteger rows) {
+    for (NSUInteger row = 0; row < rows; row++)
+        if (![table rowViewAtRow:(NSInteger)row makeIfNecessary:NO]) return NO;
     return rows > 0;
 }
 
@@ -42,21 +36,19 @@ void DPRTHold(DPCommandBarOverlay *overlay) {
         DPWithoutAnimation(^{ overlay.alphaValue = overlay.shade.alphaValue = 0; });
     }
     CFTimeInterval opened = CACurrentMediaTime();
-    __block int steady = 0;
     __weak DPCommandBarOverlay *weak = overlay;
     NSTimer *check = [NSTimer timerWithTimeInterval:1.0 / 120 repeats:YES block:^(NSTimer *timer) {
         DPCommandBarOverlay *bar = weak;
         if (!bar || ![DPGet(bar, &DPRTHoldKey) boolValue]) return [timer invalidate];
         CFTimeInterval now = CACurrentMediaTime(), elapsed = now - opened;
+        if (!DPBarText(bar).string.length) DPRTPlacePlaceholder(bar);  // As soon as the field takes it.
         BOOL done = !bar.superview || elapsed > DPRTHoldLimit || !DPRTBarIsEmpty(bar)
-            || (elapsed > 0.08 && (!DPRTBarIsLive(bar) || !DPRTCandidates(bar).count));
-        NSNumber *delivered = DPGet(bar, &DPRTDeliveredKey);
-        if (!done && delivered) {
+            || (elapsed > 0.08 && (!DPRTBarIsShowing(bar) || !DPRTCandidates(bar).count));
+        if (!done && DPGet(bar, &DPRTDeliveredKey)) {
             NSTableView *table = DPRTTable(bar);
+            [bar.panel layoutSubtreeIfNeeded];
             NSUInteger rows = MIN([DPGet(bar, &DPRTEntriesKey) count], (NSUInteger)table.numberOfRows);
-            steady = DPRTRowsHaveIcons(table, rows) ? steady + 1 : 0;
-            // Ready on two checks in a row, so the reveal never lands mid-redraw; don't wait long on icons.
-            done = steady >= 2 || now - delivered.doubleValue > DPRTIconWait;
+            done = DPRTRowsDrawn(table, rows);  // The icons fill in on their own a moment later.
         }
         if (!done) return;
         [timer invalidate];
@@ -78,6 +70,7 @@ static void DPRTOpened(DPCommandBarOverlay *overlay) {
     if (!DPRTOn()) return;
     DPRTNoteOpening(overlay);
     DPRTHold(overlay);
+    DPRTPlacePlaceholder(overlay);
     DPRTPlacePlaceholderSoon(overlay);
 }
 

@@ -11,6 +11,14 @@ static NSTimer *DPRTTimer;
 
 BOOL DPRTOn(void) { return DPCommandBarRecentTabs.on && DPCommandBar.on; }
 
+// On screen, though Dia may not have made the bar's new tab yet. A bar is added to the window just before
+// it's recorded as the window's bar, so one not recorded yet counts while nothing else is.
+BOOL DPRTBarIsShowing(DPCommandBarOverlay *overlay) {
+    NSWindow *window = overlay.host;
+    DPCommandBarOverlay *recorded = window ? DPGet(window, &DPOverlayKey) : nil;
+    return window && (recorded == overlay || !recorded) && overlay.superview && !overlay.hidden && DPSpareIn(window) != overlay;
+}
+
 BOOL DPRTBarIsLive(DPCommandBarOverlay *overlay) {
     NSWindow *window = overlay.host;
     return window && DPGet(window, &DPOverlayKey) == overlay && overlay.superview && !overlay.hidden && overlay.openedTab && DPSpareIn(window) != overlay;
@@ -58,7 +66,7 @@ NSArray *DPRTCandidates(DPCommandBarOverlay *overlay) {
     id scriptWindow = DPScriptWindow(window);
     id space = DPScriptProfileHolding(scriptWindow, current) ?: scriptWindow;
     NSMutableArray *tabs = [NSMutableArray array];
-    NSMutableSet *seen = [NSMutableSet setWithObjects:current, barID ?: @"", nil];
+    NSMutableSet *seen = [NSMutableSet setWithObjects:current, barID ?: @"", DPActiveTabID(window) ?: @"", nil];
     void (^add)(id) = ^(id tab) {
         NSString *tabID = DPTabID(tab);
         if (!tab || !tabID || [seen containsObject:tabID] || tabs.count == DPRTRows) return;
@@ -68,13 +76,6 @@ NSArray *DPRTCandidates(DPCommandBarOverlay *overlay) {
     for (NSString *tabID in [DPRTRecent objectForKey:window].reverseObjectEnumerator) add(DPScriptTabIn(space, tabID));
     for (id tab in DPScriptTabs(space)) add(tab);
     return tabs;
-}
-
-static void DPInstallRecentTabs(void) {
-    DPRTRecent = [NSMapTable weakToStrongObjectsMapTable];
-    DPHook(DPDiaContentPane, @selector(viewDidMoveToWindow), (IMP)DPRT_ContentPane_viewDidMoveToWindow);
-    DPRTInstallPlaceholder();
-    DPRTInstallReveal();
 }
 
 static void DPApplyRecentTabs(DPPatch *patch) {
@@ -89,8 +90,18 @@ static void DPApplyRecentTabs(DPPatch *patch) {
     }] : nil;
 }
 
+// Apply only runs when the switch changes, so a tweak that's on when Dia opens starts watching here.
+static void DPInstallRecentTabs(void) {
+    DPRTRecent = [NSMapTable weakToStrongObjectsMapTable];
+    DPHook(DPDiaContentPane, @selector(viewDidMoveToWindow), (IMP)DPRT_ContentPane_viewDidMoveToWindow);
+    DPRTInstallPlaceholder();
+    DPRTInstallReveal();
+    DPApplyRecentTabs(&DPCommandBarRecentTabs);
+}
+
 // An open, empty new-tab bar should be showing our rows; with no bar open there's nothing to check.
 static NSString *DPVerifyRecentTabs(DPPatch *patch) {
+    if (DPRTWatchingInput() != patch->on) return patch->on ? @"Return and clicks aren't watched" : @"Return and clicks are still watched";
     for (NSWindow *window in NSApp.windows) {
         DPCommandBarOverlay *overlay = DPGet(window, &DPOverlayKey);
         if (!overlay || !DPRTBarIsLive(overlay) || !DPRTBarIsEmpty(overlay)) continue;

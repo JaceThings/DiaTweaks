@@ -19,7 +19,7 @@ BOOL DPRTBarIsEmpty(DPCommandBarOverlay *overlay) {
 }
 
 void DPRTPlacePlaceholder(DPCommandBarOverlay *overlay) {
-    NSTextView *text = DPRTOn() && DPRTBarIsLive(overlay) ? DPBarText(overlay) : nil;
+    NSTextView *text = DPRTOn() && DPRTBarIsShowing(overlay) ? DPBarText(overlay) : nil;
     if (!text || text.hasMarkedText || text.string.length || !DPRTCandidates(overlay).count) return;
     CFTimeInterval placed = CACurrentMediaTime();
     [text insertText:DPRTPlaceholder replacementRange:NSMakeRange(0, 0)];
@@ -65,7 +65,7 @@ static BOOL DPRT_Browser_autocomplete(id self, SEL _cmd, NSString *text, int cur
     DPCommandBarOverlay *overlay = DPRTOn() && completion && DPRTIsPlaceholder(text) ? DPGet(NSApp.keyWindow, &DPOverlayKey) : nil;
     Class resultClass = objc_getClass(DPDiaAutocompleteResult);
     NSMutableArray *entries = [NSMutableArray array];
-    NSArray *matches = overlay && DPRTBarIsLive(overlay) && DPRTBarIsEmpty(overlay) && [resultClass instancesRespondToSelector:@selector(init:perProviderMatches:)]
+    NSArray *matches = overlay && DPRTBarIsShowing(overlay) && DPRTBarIsEmpty(overlay) && [resultClass instancesRespondToSelector:@selector(init:perProviderMatches:)]
         ? DPRTMatches(overlay, entries) : nil;
     if (!matches.count) return DPCallOriginal(DPRT_Browser_autocomplete, self, text, cursor, prevent, fresh, keyword, error, completion);
     DPRTLastAsk = CACurrentMediaTime();
@@ -78,6 +78,7 @@ static BOOL DPRT_Browser_autocomplete(id self, SEL _cmd, NSString *text, int cur
         DPCommandBarOverlay *bar = weak;
         if (!bar || !DPRTBarIsEmpty(bar)) return;
         finish(result, YES);
+        [bar.panel layoutSubtreeIfNeeded];  // Draw the rows now rather than on Dia's next pass.
         DPSet(bar, &DPRTDeliveredKey, @(CACurrentMediaTime()));
     });
     return YES;
