@@ -305,7 +305,6 @@ BOOL DPLocalInstallCatalogItems(NSArray<NSDictionary *> *entries, NSString **err
 
 BOOL DPLocalInstallCatalogItem(NSDictionary *entry, NSString **error) { return DPLocalInstallCatalogItems(entry ? @[ entry ] : @[], error); }
 
-// Built-in tweaks that moved to tweaks/, so an install that had one on gets it back.
 static NSArray<NSString *> *DPMovedOutKeys(void) {
     return @[ @"launchFlags", @"narrowerSidebar", @"openSidebarInstantly", @"mouseBackForward", @"deleteProfileMenu", @"privateWindowTheme",
               @"dockClickWindow" ];
@@ -349,11 +348,13 @@ BOOL DPLocalAdopt(NSArray<NSString *> **adopted, NSString **error) {
         if (error) *error = problem;
         return NO;
     }
-    // Recorded so a tweak someone later removes is never put back.
+    // Recorded so a removed tweak is never put back.
     [defaults setObject:[done arrayByAddingObjectsFromArray:[candidates valueForKey:@"id"]] forKey:DPAdoptedKey];
-    NSMutableArray<NSString *> *titles = [NSMutableArray new];
-    for (NSDictionary *entry in candidates) [titles addObject:DPLocalPrimaryPatch(entry)[@"title"]];
-    if (adopted) *adopted = titles;
+    if (adopted) {
+        NSMutableArray<NSString *> *titles = [NSMutableArray new];
+        for (NSDictionary *entry in candidates) [titles addObject:DPLocalPrimaryPatch(entry)[@"title"]];
+        *adopted = titles;
+    }
     return YES;
 }
 

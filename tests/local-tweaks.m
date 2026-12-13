@@ -785,7 +785,6 @@ int main(int argc, const char *argv[]) {
         expectEqual(identity(catalogPath), cachedCatalog, @"a 304 leaves catalog.json alone");
         setenv("DIAPATCH_CATALOG_URL", catalogDir.fileSystemRepresentation, 1);
 
-        // A built-in tweak that moved to tweaks/ comes back on its own for whoever had it on, once.
         [NSFileManager.defaultManager removeItemAtPath:gLocal error:NULL];
         DPLocalWriteState(@[]);
         DPLocalReset();

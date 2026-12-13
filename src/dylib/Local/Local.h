@@ -55,5 +55,5 @@ BOOL DPLocalIsBuiltIn(NSDictionary *entry);
 BOOL DPLocalIsCatalogItemInstalled(NSDictionary *entry, NSArray<NSDictionary *> *localItems);
 BOOL DPLocalInstallCatalogItem(NSDictionary *entry, NSString **error);
 BOOL DPLocalInstallCatalogItems(NSArray<NSDictionary *> *entries, NSString **error);
-BOOL DPLocalAdopt(NSArray<NSString *> **adopted, NSString **error);  // installs moved-out tweaks that were on; titles of what it installed
-BOOL DPLocalAdoptPending(void);  // no network: a moved-out tweak that was on isn't in the local folder yet
+BOOL DPLocalAdopt(NSArray<NSString *> **adopted, NSString **error);
+BOOL DPLocalAdoptPending(void);

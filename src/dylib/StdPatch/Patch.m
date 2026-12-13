@@ -250,7 +250,7 @@ static void DPReadPatches(BOOL includeLocal) {
 
 void DPMigrateSettings(NSUserDefaults *defaults) {
     if (!defaults) return;
-    // Tweaks used to start on. diaFeed is saved once Dia's updater has run under DiaTweaks, so only an earlier install has it.
+    // diaFeed marks an earlier install; keep the four tweaks that used to default on.
     if (![defaults objectForKey:@"tweaksStartOff"]) {
         [defaults setBool:YES forKey:@"tweaksStartOff"];
         if ([defaults objectForKey:@"diaFeed"])

@@ -918,14 +918,12 @@ static BOOL rebuildLocalTweaks(void) {
     return YES;
 }
 
-// Built-in tweaks that moved to optional downloads come back for whoever had them on.
-static BOOL adoptOptionalTweaks(void) {
+static void adoptOptionalTweaks(void) {
     NSString *output = nil;
     BOOL ok = run(@[ inHome(@"bin/diapatch"), @"local", @"adopt" ], &output) == 0;
-    NSString *text = trimmed(output ?: @"");
+    NSString *text = trimmed(output);
     if (ok && text.length) say(@"%@", text);
     else if (!ok) note(@"couldn't move tweaks you had on to your local tweaks: %@", text.length ? text : @"run `diatweaks local available`");
-    return YES;
 }
 
 static BOOL applyTweaks(void) {

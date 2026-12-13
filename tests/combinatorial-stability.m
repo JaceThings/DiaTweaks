@@ -1218,7 +1218,6 @@ static void TestClusterAToolbarChrome(void) {
     Check(b.window.fakeCornerRadius == 26, @"WindowCorners sets window radius to 26");
 
     DPSetTweaksPaused(YES, nil);
-    // Pausing eases Edge-to-Edge out like any switch, and the header row follows the page down until it lands.
     Check(DPPumpUntil(^BOOL { return DPEdgeToEdge.progress == 0 && DPWindowCorners.progress == 0; }), @"Pause Tweaks eases Edge-to-Edge out");
     [b.sidebarController viewWillLayout];
     [b.sidebarHeader layout];
