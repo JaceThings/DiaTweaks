@@ -260,7 +260,6 @@ BOOL DPEventIsKey(NSEvent *event, NSString *key) {
 #import "Patches/NativePeek/NativePeek.m"
 #import "Patches/PeekAnimation/Host.m"
 #import "Patches/PeekChat/PeekChat.m"
-#import "Patches/PeekTabIndicator/PeekTabIndicator.m"
 #import "Patches/PeekPreload/PeekPreload.m"
 
 static NSEvent *MakeKeyEvent(NSWindow *window, NSString *chars, unsigned short code, NSEventModifierFlags mods) {
@@ -405,20 +404,18 @@ int main(int argc, char **argv) {
         [NSApplication sharedApplication];
         CHECK(DPTestPeekNamesOnly(YES), "only this Dia's Peek classes are registered");
         gBrowser = [ArcBrowser new];
-        // Install in Dia's order: Preload Peek on Hover is installLate, so it goes after the other two.
+        // Install in Dia's order: Preload Peek on Hover is installLate, so it goes after Peek Chat.
         DPPeekChat.install();
-        DPPeekTabIndicator.install();
         DPPeekPreload.install();
-        CHECK(!DPPeekChat.unavailable && !DPPeekTabIndicator.unavailable && !DPPeekPreload.unavailable, "the fake Dia has everything the three tweaks read");
+        CHECK(!DPPeekChat.unavailable && !DPPeekPreload.unavailable, "the fake Dia has everything the two tweaks read");
         Class delegateClass = objc_getClass(DPDiaWebContent), pageClass = objc_getClass(DPDiaWebContents);
         SEL created = @selector(webContents:didCreateNewWebContent:targetURL:disposition:);
         BOOL (^hooked)(void) = ^BOOL {
-            return DPIsHooked(delegateClass, created, (IMP)DPWebContent_didCreate) && DPIsHooked(delegateClass, created, (IMP)DPPeekTabIndicatorCreate) &&
-                   DPIsHooked(delegateClass, created, (IMP)DPPreload_didCreate) && DPIsHooked(pageClass, @selector(close), (IMP)DPWebContents_close) &&
-                   DPIsHooked(pageClass, @selector(close), (IMP)DPPeekTabIndicatorPage_close) &&
-                   DPIsHooked(delegateClass, @selector(webContents:finalizeDiscardRequest:), (IMP)DPPeekTabIndicatorDiscard);
+            return DPIsHooked(delegateClass, created, (IMP)DPWebContent_didCreate) &&
+                   DPIsHooked(delegateClass, created, (IMP)DPPreload_didCreate) &&
+                   DPIsHooked(pageClass, @selector(close), (IMP)DPWebContents_close);
         };
-        CHECK(hooked(), "the three tweaks hook Dia's pages and delegate when they install, not when Dia has launched");
+        CHECK(hooked(), "the two tweaks hook Dia's pages and delegate when they install, not when Dia has launched");
         CHECK(class_getMethodImplementation(delegateClass, created) == (IMP)DPPreload_didCreate,
               "Preload Peek on Hover is outermost on a new page, so it swaps its warm page in before the others look");
         CHECK(DPPeekPreload.verify(&DPPeekPreload) == nil, "Preload's verify passes before Dia has launched");
@@ -427,7 +424,7 @@ int main(int argc, char **argv) {
               "Dia launching hooks nothing twice and leaves Preload outermost");
         DPPeekChat.apply(&DPPeekChat);
         CHECK(DPPeekChat.verify(&DPPeekChat) == nil, "verify is clean while the tweak is off");
-        CHECK(DPPeekTabIndicator.verify(&DPPeekTabIndicator) == nil && DPPeekPreload.verify(&DPPeekPreload) == nil, "the other two verify clean while they are off");
+        CHECK(DPPeekPreload.verify(&DPPeekPreload) == nil, "Preload verifies clean while it is off");
 
         DPMenuTarget *menuTarget = [DPMenuTarget new];
         NSMenu *mainMenu = [NSMenu new];
@@ -741,11 +738,10 @@ int main(int argc, char **argv) {
             [round close];
         }
 
-        // All three on together: Preload swaps its warm page into the Peek Dia just made, and the other two have to follow that page.
+        // Both on together: Preload swaps its warm page into the Peek Dia just made, and Chat has to follow that page.
         {
-            DPPeekChat.on = DPPeekTabIndicator.on = DPPeekPreload.on = YES;
+            DPPeekChat.on = DPPeekPreload.on = YES;
             DPPeekChat.apply(&DPPeekChat);
-            DPPeekTabIndicator.apply(&DPPeekTabIndicator);
             DPPeekPreload.apply(&DPPeekPreload);
 
             NSWindow *together = [[DPShownWindow alloc] initWithContentRect:NSMakeRect(-30000, -30000, 1200, 800)
@@ -783,13 +779,11 @@ int main(int argc, char **argv) {
             __block NSDictionary *content = nil;
             [together_extractor getExtractedContentForWebContents:linkTab completion:^(NSDictionary *c) { content = c; }];
             CHECK([content[@"tag"] isEqualToString:@"warm"], "the assistant reads the warm page from the tab that opened it");
-            CHECK(DPPeekTabIndicatorCount() == 1 && DPPeekTabIndicatorEntryFor(warm) != nil && DPPeekTabIndicatorEntryFor(fresh) == nil,
-                  "Parking keeps the warm page, not the one Dia made");
             CHECK(class_getMethodImplementation(delegateClass, created) == (IMP)DPPreload_didCreate, "Preload is still outermost after a full run");
-            CHECK(DPPeekChat.verify(&DPPeekChat) == nil && DPPeekTabIndicator.verify(&DPPeekTabIndicator) == nil && DPPeekPreload.verify(&DPPeekPreload) == nil,
-                  "all three verify clean together");
+            CHECK(DPPeekChat.verify(&DPPeekChat) == nil && DPPeekPreload.verify(&DPPeekPreload) == nil,
+                  "both verify clean together");
 
-            // Leaving the tab as Dia 1.59 does: the page goes with the host and Parking keeps it, Chat lets go.
+            // Leaving the tab as Dia 1.59 does: the page goes with the host and Chat lets go.
             ArcWebContents *frontTab = MakePage(@"front-tab", @"Front Tab", @"front.example", nil);
             frontTab.nativeView = [[NSView alloc] initWithFrame:pane.bounds];
             [pane addSubview:frontTab.nativeView];
@@ -799,16 +793,13 @@ int main(int argc, char **argv) {
             DPTestHostExpanded(peekHost) = NO;
             [peekHost setHidden:YES];
             DrainMain();
-            CHECK(DPPeekTabIndicatorCount() == 1 && DPPeekTabIndicatorEntryFor(warm) != nil, "leaving the tab keeps the warm page parked with Chat and Preload on");
             content = nil;
             [together_extractor getExtractedContentForWebContents:linkTab completion:^(NSDictionary *c) { content = c; }];
             CHECK([content[@"tag"] isEqualToString:@"link-tab"], "Chat lets go of the tab it was following");
 
             [peekHost cancelOperation:nil];
-            CHECK(DPPeekTabIndicatorCount() == 0, "Esc closes the parked page");
-            DPPeekChat.on = DPPeekTabIndicator.on = DPPeekPreload.on = NO;
+            DPPeekChat.on = DPPeekPreload.on = NO;
             DPPeekChat.apply(&DPPeekChat);
-            DPPeekTabIndicator.apply(&DPPeekTabIndicator);
             DPPeekPreload.apply(&DPPeekPreload);
             [together close];
         }

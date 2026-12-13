@@ -1,6 +1,6 @@
 #import "StdPatch/StdPatch.h"
 
-// Helpers the tweaks for Dia's own Peek share: page tracking, Shift-hover warming, chat context, the 👀 tab badge, Genie and settings rows.
+// Helpers the tweaks for Dia's own Peek share: page tracking, Shift-hover warming, chat context, Genie and settings rows.
 
 // Extra layer around a card so its shadow isn't cut off while the card is warped.
 static const CGFloat DPPeekShadowRoom = 48;
@@ -19,19 +19,6 @@ static const CGFloat DPPeekShadowRoom = 48;
 @property (nonatomic, readonly) BOOL closing;
 @property (nonatomic, readonly) BOOL isHiddenOrHasHiddenAncestor;
 @property (nonatomic, strong) id chatBridge;
-@end
-
-// What the 👀 badge on the origin tab needs from a Peek.
-@protocol DPPeekBadgeOwner <NSObject>
-@property (nonatomic, strong) NSView *tabBadge;
-@property (nonatomic, readonly) NSWindow *window;
-@property (nonatomic, weak, readonly) NSWindow *originWindow;
-@property (nonatomic, weak, readonly) id source;
-@property (nonatomic, readonly) BOOL closing;
-@property (nonatomic, readonly, getter=isHidden) BOOL hidden;
-@optional
-// A parked owner's tab is out of view, so its 👀 is found again by what the tab held, never by which tab is selected.
-@property (nonatomic, readonly) BOOL parked;
 @end
 
 // Hooks the pages and hover tracking these helpers rely on; every native Peek tweak calls it, and it runs once.
@@ -58,13 +45,6 @@ typedef struct {
 NSDictionary<NSString *, CAKeyframeAnimation *> *DPPeekGenieAnimations(DPPeekGenieSpec spec);
 CFTimeInterval DPPeekGenieRows(DPPeekGenieSpec spec, CFTimeInterval rows[3]);
 CGFloat DPPeekRemaining(CFTimeInterval t, CFTimeInterval response);
-
-// The content ID in a tab's state, which names the tab across the rebuilds of its row.
-NSString *DPPeekTabContentKey(NSView *tab);
-// A nil tab means the selected one in the owner's window.
-void DPPeekShowTabBadgeOnTab(id<DPPeekBadgeOwner> owner, NSView *tab);
-void DPPeekHideTabBadge(id<DPPeekBadgeOwner> owner);
-void DPPeekRefreshTabBadge(id<DPPeekBadgeOwner> owner);
 
 double DPPeekSetting(NSString *key, double fallback);
 NSView *DPPeekSwitchRow(NSString *title, NSString *detail, NSString *key, double fallback, void (*changed)(void));
