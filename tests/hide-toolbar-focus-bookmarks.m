@@ -86,6 +86,12 @@ NSString *DPChoice(DPPatch *patch) { return @"dia"; }
 - (BOOL)acceptsFirstResponder { return YES; }
 @end
 
+@interface DPVisibleWindow : NSWindow
+@end
+@implementation DPVisibleWindow
+- (BOOL)isVisible { return YES; }
+@end
+
 #import "Patches/HideToolbar/HideToolbar.m"
 #import "Patches/HideToolbar/Layout.m"
 #import "Patches/HideToolbar/Hover.m"
@@ -326,7 +332,7 @@ int main(void) {
         CHECK(NSEqualRects(cornerRow.frame, NSMakeRect(18, 7, 104, 34)), "corner row restores exact stock frame when Hide Toolbar turns off");
         CHECK(NSEqualRects(sbRow.frame, NSMakeRect(18, 9, 166, 34)), "sidebar row restores exact stock frame when Hide Toolbar turns off");
 
-        NSWindow *nwin = [[NSWindow alloc] initWithContentRect:NSMakeRect(200, 200, 900, 600)
+        NSWindow *nwin = [[DPVisibleWindow alloc] initWithContentRect:NSMakeRect(200, 200, 900, 600)
                                                      styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskFullSizeContentView
                                                        backing:NSBackingStoreBuffered defer:NO];
         _TtC10TabSidebar17SidebarCornerView *corner = [[_TtC10TabSidebar17SidebarCornerView alloc] initWithFrame:NSMakeRect(0, 550, 128, 50)];
@@ -371,6 +377,7 @@ int main(void) {
         NSRect c = DPCloseButtonInWindow(nLights);
         CHECK(fabs(NSMinX(c) - DPTopTabsButtonInset) < 0.5 && fabs(NSMinY(c) - DPTopTabsButtonInset) < 0.5,
               "1.61 sidebar closed: the corner's buttons sit in the 14 pt window corner, where the open sidebar puts them");
+        CHECK(DPHideToolbar.verify(&DPHideToolbar) == nil, "1.61 sidebar closed: Hide Toolbar's verify passes with the corner's buttons cornered");
 
         DPToolbarHover *nh = [DPToolbarHover forPane:ncp];
         nh.revealed = YES;

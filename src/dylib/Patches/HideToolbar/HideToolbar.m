@@ -85,7 +85,6 @@ static NSString *DPVerifyHideToolbar(DPPatch *patch) {
     if (patch->on) {
         for (NSView *header in DPFindViews(DPDiaSidebarHeader)) {
             if (header.hiddenOrHasHiddenAncestor || !header.window
-                || (DPIsKind(header.superview, DPDiaSidebarCorner) && !DPWindowSidebarDocked(header.window))
                 || (header.window.styleMask & NSWindowStyleMaskFullScreen)
                 || DPHiddenToolbarHeaderAmount(header.window) < 0.99)
                 continue;
