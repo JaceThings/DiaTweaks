@@ -1,5 +1,6 @@
 #import "StdPatch/StdPatch.h"
 #import "Patches/HideToolbar/HideToolbar.h"
+#import "Patches/EdgeToEdge/EdgeToEdge.h"
 #import "CornerGap.h"
 
 extern DPPatch DPWindowControlsInSidebar, DPHideTrafficLights, DPHideSidebarButton;
@@ -38,7 +39,7 @@ static NSView *DPFindInWindow(NSWindow *window, BOOL (^match)(NSView *view)) {
 
 static CGFloat DPGapFor(NSWindow *window) {
     if (!window || (window.styleMask & NSWindowStyleMaskFullScreen) || DPTabsAtTop(window)) return 0;
-    if (!DPWindowControlsInSidebar.on && !DPHideTrafficLights.on && !DPHideSidebarButton.on) return 0;
+    if (!DPWindowControlsInSidebar.on && !DPHideTrafficLights.on && !DPHideSidebarButton.on && !DPEdgeToEdgeActive()) return 0;
     NSView *header = DPFindInWindow(window, ^BOOL(NSView *view) {
         return DPIsKind(view, DPDiaSidebarHeader) && DPIsCornerHeader(view) && !view.hiddenOrHasHiddenAncestor;
     });
@@ -61,7 +62,9 @@ static CGFloat DPGapFor(NSWindow *window) {
         full += fullSpacing + width, fullSpacing = spacing;
         if (shown) kept += keptSpacing + width, keptSpacing = spacing;
     }
-    return MAX(0, full - kept);
+    // Edge to Edge moves the row left with the toolbar's lift (Hide Window Controls owns its x); Back follows it.
+    CGFloat moved = DPEdgeToEdgeActive() && !DPHideTrafficLights.on ? NSMinX(DPSidebarRowDiaFrame(row)) - NSMinX(row.frame) : 0;
+    return MAX(0, full - kept) + MAX(0, moved);
 }
 
 static NSView *DPTitleIn(NSView *bar) {
@@ -113,7 +116,7 @@ static void DPLayoutLeadingGroup(NSView *bar) {
     DPPlace(title, titleDia, NSMakeRect(NSMinX(titleDia) - gap, NSMinY(titleDia), NSWidth(titleDia) + gap, NSHeight(titleDia)));
 }
 
-static BOOL DPGapInUse(void) { return DPWindowControlsInSidebar.on || DPHideTrafficLights.on || DPHideSidebarButton.on || DPShifted.count; }
+static BOOL DPGapInUse(void) { return DPWindowControlsInSidebar.on || DPHideTrafficLights.on || DPHideSidebarButton.on || DPEdgeToEdgeActive() || DPShifted.count; }
 
 static void DPRelayoutToolbarsIn(NSWindow *window) {
     for (NSView *bar in DPFindViews(DPDiaToolbar))

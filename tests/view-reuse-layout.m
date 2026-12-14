@@ -34,7 +34,8 @@ static NSString *DPTestSuiteName(void) {
 @end
 
 DPPatch DPTranslucentSidebar, DPCompactWithChat, DPLittleDia, DPLittleDiaRemember;
-DPPatch DPHideToolbar, DPShowLoadingProgress, DPHideTrafficLights;
+DPPatch DPHideToolbar, DPShowLoadingProgress, DPHideTrafficLights, DPWindowControlsInSidebar, DPHideSidebarButton;
+BOOL DPTabsAtTop(NSWindow *window) { return NO; }
 NSHashTable<NSView *> *DPPanes;
 NSHashTable<NSView *> *DPHideHosts;
 

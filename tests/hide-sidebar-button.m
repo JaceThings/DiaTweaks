@@ -5,6 +5,7 @@
 extern DPPatch DPHideSidebarButton;
 DPPatch DPWindowControlsInSidebar = { .on = NO };
 DPPatch DPHideTrafficLights = { .on = NO };
+DPPatch DPEdgeToEdge = { .on = NO }, DPWindowCorners = { .on = NO };
 BOOL DPTabsAtTop(NSWindow *window) { return NO; }
 
 BOOL DPTesting = YES;

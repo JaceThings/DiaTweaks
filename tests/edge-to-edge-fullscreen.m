@@ -6,8 +6,9 @@
 
 BOOL DPTesting = YES;
 BOOL DPPaused, DPPausedAtLaunch;
-DPPatch DPWindowCorners, DPHideTrafficLights;
+DPPatch DPWindowCorners, DPHideTrafficLights, DPWindowControlsInSidebar, DPHideSidebarButton;
 CGFloat DPWindowCornerGrowth(NSWindow *window) { return 0; }
+BOOL DPTabsAtTop(NSWindow *window) { return NO; }
 BOOL DPAnimating(void) { return NO; }
 
 @interface _TtC6Window14PlatformWindow : NSWindow
@@ -536,7 +537,9 @@ static void TestDia161Headers(void) {
     [cornerHeader layout];
     Check(fabs(TopOf(cornerRow, window) - TopOf(f.bar, window)) < 0.01,
           ([NSString stringWithFormat:@"1.61 sidebar closed: the corner row follows the toolbar up (row %.1f, toolbar %.1f)", TopOf(cornerRow, window), TopOf(f.bar, window)]));
-    Check(NSMinX(cornerRow.frame) == NSMinX(cornerStock), ([NSString stringWithFormat:@"1.61 sidebar closed: the corner row stays put sideways (x %.1f)", NSMinX(cornerRow.frame)]));
+    Check(NSMinX(cornerRow.frame) == NSMinX(cornerStock) - lift, ([NSString stringWithFormat:@"1.61 sidebar closed: the corner row moves left by lift too (x %.1f)", NSMinX(cornerRow.frame)]));
+    Check(fabs(NSMinX([cornerRow convertRect:cornerRow.bounds toView:nil]) - NSMinX([sidebarRow convertRect:sidebarRow.bounds toView:nil])) < 0.5,
+          @"1.61: with Edge-to-Edge on, the row's x in the window is equal with sidebar open vs closed");
     Check(!DPCornersRound(clip.layer, NO), @"1.61 sidebar closed: the pane's left corners stay square");
 
     f.container.frame = open;

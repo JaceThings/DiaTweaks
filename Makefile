@@ -157,7 +157,7 @@ build/little-dia-route: tests/little-dia-route.m src/dylib/Patches/LittleDia/Rou
 build/chat-card: tests/chat-card.m src/dylib/Patches/EdgeToEdge/ChatCard.m src/dylib/Patches/EdgeToEdge/EdgeToEdge.h $(O_VIEWS) $(wildcard src/dylib/StdPatch/*.h) | build
 	clang $(CFLAGS) -Isrc/dylib -framework AppKit -framework QuartzCore -o $@ tests/chat-card.m $(O_VIEWS)
 
-EDGE_TO_EDGE_SAN := $(call OBJSAN,$(wildcard src/dylib/Patches/EdgeToEdge/*.m))
+EDGE_TO_EDGE_SAN := $(call OBJSAN,$(wildcard src/dylib/Patches/EdgeToEdge/*.m) src/dylib/Patches/WindowControlsInSidebar/CornerGap.m)
 
 build/edge-to-edge-fullscreen: tests/edge-to-edge-fullscreen.m $(EDGE_TO_EDGE_SAN) $(S_HOOK) $(S_VIEWS) $(wildcard src/dylib/StdPatch/*.h) | build
 	clang $(CFLAGS) -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc/dylib -framework AppKit -framework QuartzCore -o $@ tests/edge-to-edge-fullscreen.m $(EDGE_TO_EDGE_SAN) $(S_HOOK) $(S_VIEWS)
@@ -506,7 +506,7 @@ build/abi-kvc-kvo: tests/abi-kvc-kvo.m tests/watchdog.h tests/runloop.h build/ab
 	clang $(CFLAGS) $(SANITIZE) -Isrc/dylib -framework AppKit -framework QuartzCore -framework AVFoundation -framework VideoToolbox -framework CoreMedia -framework CoreVideo \
 		-L$(SWIFT_LIB) -Wl,-rpath,/usr/lib/swift -o $@ tests/abi-kvc-kvo.m $(ABI_KVC_KVO) build/abi-kvc-kvo-swift.o
 
-VIEW_REUSE_LAYOUT := $(call OBJSAN,$(wildcard src/dylib/Patches/EdgeToEdge/*.m) src/dylib/Patches/WindowCorners/WindowCorners.m \
+VIEW_REUSE_LAYOUT := $(call OBJSAN,$(wildcard src/dylib/Patches/EdgeToEdge/*.m) src/dylib/Patches/WindowControlsInSidebar/CornerGap.m src/dylib/Patches/WindowCorners/WindowCorners.m \
 	src/dylib/Patches/WindowMaterial/WindowMaterial.m src/dylib/Patches/PullRequestRepo/PullRequestRepo.m \
 	src/dylib/Patches/PullRequestRepo/Subtitle.m src/dylib/Patches/PullRequestRepo/Rows.m \
 	src/dylib/Patches/CompactTabRows/CompactTabRows.m src/dylib/Patches/CollapsePinned/CollapsePinned.m \

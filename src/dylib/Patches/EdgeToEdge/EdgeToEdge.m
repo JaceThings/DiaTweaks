@@ -1,4 +1,5 @@
 #import "EdgeToEdge.h"
+#import "Patches/WindowControlsInSidebar/CornerGap.h"
 
 extern DPPatch DPHideTrafficLights;
 
@@ -168,7 +169,7 @@ CGFloat DPRowLift(NSRect row, NSRect toolbar, CGFloat moved) {
 
 // In the sidebar layout Dia centres each header's row (window buttons, sidebar toggle, profile label) on the toolbar beside
 // it, so when the toolbar goes up with the web content, the row follows it: to the toolbar's centre, never past its lift.
-// It also goes left by that much unless it sits over the toolbar (1.61's corner with the sidebar closed), where Back stays.
+// It also goes left by that much, so the buttons keep one inset from the window's corner with the sidebar open or closed; CornerGap moves Back along with the closed sidebar's corner.
 static void DPHeader_layout(NSView *self, SEL _cmd) {
     BOOL active = DPEdgeToEdgeActive() && !(self.window.styleMask & NSWindowStyleMaskFullScreen);
     if (!active) {
@@ -196,13 +197,14 @@ static void DPHeader_layout(NSView *self, SEL _cmd) {
     NSView *bar = DPLiftedToolbar(self.window, &moved, &lifted);
     NSRect barInWindow = bar ? [bar convertRect:bar.bounds toView:nil] : NSZeroRect;
     if (bar) lift = DPRowLift([self convertRect:dia toView:nil], barInWindow, moved);
-    BOOL overToolbar = bar && NSMinX(barInWindow) < NSMaxX([self convertRect:self.bounds toView:nil]) - 0.5;
     NSRect target = dia;
     target.origin.y += self.isFlipped ? -lift : lift;
     // Hide Window Controls owns the row's x.
-    if (!DPHideTrafficLights.on && !overToolbar) target.origin.x -= MIN(lift, MAX(0, NSMinX(dia)));
+    if (!DPHideTrafficLights.on) target.origin.x -= MIN(lift, MAX(0, NSMinX(dia)));
     DPSet(self, &DPHeaderLiftedKey, lift > 0 ? @YES : nil);
+    NSRect before = row.frame;
     DPAssignSidebarRowFrame(row, dia, target, !NSEqualRects(row.frame, target) && DPMayAdjust(row));
+    if (DPIsCornerHeader(self) && !NSEqualRects(before, row.frame)) DPRelayoutToolbars();
     NSUInteger retries = [DPGet(self, &DPHeaderRetriesKey) unsignedIntegerValue];
     BOOL settled = lift > 0 || !lifted;
     if (settled) {
@@ -259,6 +261,7 @@ static void DPInstallEdgeToEdge(void) {
     DPHeaders = [NSHashTable weakObjectsHashTable];
     DPHook(DPDiaContentContainer, @selector(setFrame:), (IMP)DPContainer_setFrame);
     DPHook(DPDiaSidebarHeader, @selector(layout), (IMP)DPHeader_layout);
+    DPInstallCornerGap();
     DPInstallRestyle();
     DPInstallPopover();
 }
