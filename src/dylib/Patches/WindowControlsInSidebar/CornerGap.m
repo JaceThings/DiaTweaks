@@ -48,17 +48,20 @@ static CGFloat DPGapFor(NSWindow *window) {
         }))
         return 0;
     NSStackView *row = DPHeaderRow(header);
-    CGFloat gap = 0;
+    // The gap is what the row loses: its width with our dropped views back in, less its width without them.
+    CGFloat full = 0, kept = 0, fullSpacing = 0, keptSpacing = 0;
     for (NSView *view in row.views) {  // Detached views stay in views.
-        BOOL lights = (DPWindowControlsInSidebar.on || DPHideTrafficLights.on) && DPIsKind(view, DPDiaTrafficLights);
-        BOOL toggle = DPHideSidebarButton.on && DPHasLabel(view, @"Toggle sidebar");
-        if (!lights && !toggle) continue;
-        if (view.superview == row && !view.hidden && [row visibilityPriorityForView:view] != NSStackViewVisibilityPriorityNotVisible) continue;
+        BOOL ours = ((DPWindowControlsInSidebar.on || DPHideTrafficLights.on) && DPIsKind(view, DPDiaTrafficLights)) ||
+                    (DPHideSidebarButton.on && DPHasLabel(view, @"Toggle sidebar"));
+        BOOL shown = view.superview == row && !view.hidden && [row visibilityPriorityForView:view] != NSStackViewVisibilityPriorityNotVisible;
+        if (!ours && !shown) continue;
+        CGFloat width = NSWidth(view.frame) > 0 ? NSWidth(view.frame) : view.fittingSize.width;
         CGFloat spacing = [row customSpacingAfterView:view];
         if (spacing == NSStackViewSpacingUseDefault) spacing = row.spacing;
-        gap += MAX(0, (NSWidth(view.frame) > 0 ? NSWidth(view.frame) : view.fittingSize.width) + spacing);
+        full += fullSpacing + width, fullSpacing = spacing;
+        if (shown) kept += keptSpacing + width, keptSpacing = spacing;
     }
-    return gap;
+    return MAX(0, full - kept);
 }
 
 static NSView *DPTitleIn(NSView *bar) {

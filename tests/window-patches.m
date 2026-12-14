@@ -730,13 +730,14 @@ int main(void) {
         DPIvarSidebarHeader *cornerHeader = [[DPIvarSidebarHeader alloc] initWithFrame:corner.bounds];
         DPCountingStack *cornerStack = [[DPCountingStack alloc] initWithFrame:NSMakeRect(18, 9, 104, 34)];
         cornerStack.detachesHiddenViews = NO;
-        cornerStack.spacing = 10;
+        cornerStack.spacing = 2;
         cornerStack.alignment = NSLayoutAttributeCenterY;
         _TtC5ARCUI21WindowStandardButtons *cornerLights = [[_TtC5ARCUI21WindowStandardButtons alloc] initWithFrame:NSMakeRect(0, 0, 60, 34)];
         NSButton *toggle = [NSButton buttonWithTitle:@"" target:nil action:nil];
         toggle.bordered = NO;
         [cornerStack addArrangedSubview:cornerLights];
         [cornerStack addArrangedSubview:toggle];
+        [cornerStack setCustomSpacing:10 afterView:cornerLights];
         [cornerLights.widthAnchor constraintEqualToConstant:60].active = YES;
         [toggle.widthAnchor constraintEqualToConstant:34].active = YES;
         [cornerHeader addSubview:cornerStack];
@@ -918,10 +919,10 @@ int main(void) {
         [cornerHeader layout];
         [cornerStack layoutSubtreeIfNeeded];
         layBar();
-        CHECK(fabs(NSMinX(bar.back.frame) - (bar.leading - 114)) < 0.5 &&
-                  fabs(NSWidth(bar.titleView.frame) - (diaTitleW + 114)) < 0.5 &&
+        CHECK(fabs(NSMinX(bar.back.frame) - (bar.leading - 104)) < 0.5 &&
+                  fabs(NSWidth(bar.titleView.frame) - (diaTitleW + 104)) < 0.5 &&
                   fabs(NSMaxX(bar.titleView.frame) - (NSWidth(bar.content.bounds) - 82)) < 0.5,
-              "with WCIS also on, CornerGap moves Back left and widens the title by the sum of both");
+              "with WCIS also on, CornerGap moves Back left and widens the title by the whole row");
         CHECK(DPWindowControlsInSidebar.verify(&DPWindowControlsInSidebar) == nil,
               "WindowControlsInSidebar verifies with Hide Sidebar Button also on");
 
