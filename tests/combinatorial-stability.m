@@ -95,6 +95,7 @@ void *swift_unknownObjectWeakLoadStrong(void *ref) {
     return shared;
 }
 - (void)check:(void (^)(void))done {}
+- (void)checkNow:(void (^)(void))done {}
 - (void)checkAutomatically:(void (^)(void))done {}
 - (BOOL)available:(NSString *)part { return NO; }
 - (BOOL)staged:(NSString *)part { return NO; }
