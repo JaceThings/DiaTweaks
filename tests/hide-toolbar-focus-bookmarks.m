@@ -368,7 +368,9 @@ int main(void) {
         [nHeader layout];
         CHECK(nbar.alphaValue == 0 && corner.alphaValue == 0, "1.61 sidebar closed: the corner's lights and toggle hide with the toolbar");
         CHECK([corner hitTest:overCorner] == nil && underCorner(), "1.61 sidebar closed: the hidden corner takes no clicks, the page under it does");
-        CHECK(NSEqualRects(nRow.frame, NSMakeRect(18, 9, 104, 34)), "1.61 sidebar closed: the corner's row stays where Dia put it, ready to reveal");
+        NSRect c = DPCloseButtonInWindow(nLights);
+        CHECK(fabs(NSMinX(c) - DPTopTabsButtonInset) < 0.5 && fabs(NSMinY(c) - DPTopTabsButtonInset) < 0.5,
+              "1.61 sidebar closed: the corner's buttons sit in the 14 pt window corner, where the open sidebar puts them");
 
         DPToolbarHover *nh = [DPToolbarHover forPane:ncp];
         nh.revealed = YES;
@@ -397,10 +399,16 @@ int main(void) {
         ncont.frame = NSMakeRect(190, 6, 704, 588);
         [ncp layout];
         CHECK(corner.alphaValue == 1 && [corner hitTest:overCorner] != nil, "1.61: opening the sidebar with the toolbar hidden shows the lights");
+        c = DPCloseButtonInWindow(nLights);
+        CHECK(fabs(NSMinX(c) - DPTopTabsButtonInset) < 0.5 && fabs(NSMinY(c) - DPTopTabsButtonInset) < 0.5,
+              "1.61: the corner's buttons do not move when the sidebar opens or closes");
         gBesideSidebar = NO;
         ncont.frame = NSMakeRect(6, 6, 888, 588);
         [ncp layout];
         CHECK(corner.alphaValue == 0, "1.61: closing it again hides the corner");
+        c = DPCloseButtonInWindow(nLights);
+        CHECK(fabs(NSMinX(c) - DPTopTabsButtonInset) < 0.5 && fabs(NSMinY(c) - DPTopTabsButtonInset) < 0.5,
+              "1.61: the corner's buttons do not move when the sidebar opens or closes");
 
         DPHideToolbar.on = NO;
         DPHideToolbar.progress = 0;

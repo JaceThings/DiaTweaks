@@ -8,7 +8,7 @@ NSHashTable<NSView *> *DPToolbarHeaders;
 static NSHashTable *DPToolbarRowClasses;
 static char DPFrameKey, DPFillsKey, DPLittleDiaHidKey;
 static char DPToolbarButtonsKey, DPToolbarHeaderRowKey, DPToolbarHeaderRetriesKey, DPWindowHeaderAmountKey, DPWindowTabsAtTopKey;
-static char DPCornerAlphaKey, DPCornerDockedKey;
+static char DPCornerAlphaKey;
 
 NSRect DPLaidOutFrame(NSView *view) {
     NSArray *saved = DPGet(view, &DPFrameKey);
@@ -60,8 +60,6 @@ BOOL DPWindowSidebarDocked(NSWindow *window) {
            }) != nil;
 }
 
-static BOOL DPIsToolbarCornerHeader(NSView *header) { return DPIsKind(header.superview, DPDiaSidebarCorner); }
-
 // From 1.61 the lights sit in a corner view over the toolbar, so with the sidebar closed they fade with it.
 BOOL DPCornerFollowsToolbar(NSView *corner, NSView *bar) {
     NSWindow *window = corner.window;
@@ -86,11 +84,6 @@ static void DPFadeCorner(DPToolbarHover *hover, CGFloat alpha) {
     NSView *corner = DPToolbarCorner(hover.pane.window);
     if (!corner) return;
     BOOL docked = DPWindowSidebarDocked(corner.window);
-    NSNumber *wasDocked = DPGet(corner, &DPCornerDockedKey);
-    if (!wasDocked || wasDocked.boolValue != docked) {
-        DPSet(corner, &DPCornerDockedKey, @(docked));
-        if (wasDocked) DPRelayoutToolbarHeaders(corner.window);  // Its row goes into the window corner only while docked.
-    }
     if (docked || DPTabsAtTop(corner.window)) return DPRestoreCorner(corner);
     if (!DPCornerFollowsToolbar(corner, hover.bar)) return;
     if (alpha >= 1) return DPRestoreCorner(corner);
@@ -324,8 +317,7 @@ void DPRelayoutToolbarHeaders(NSWindow *window) {
 }
 
 static void DPToolbarButtonsRow_setFrame(NSView *self, SEL _cmd, NSRect frame) {
-    if (DPHideToolbar.on && DPHiddenToolbarHeaderAmount(self.window) >= 1 &&
-        !(DPIsToolbarCornerHeader(self.superview) && !DPWindowSidebarDocked(self.window))) {
+    if (DPHideToolbar.on && DPHiddenToolbarHeaderAmount(self.window) >= 1) {
         NSView *lights = DPGet(self, &DPToolbarButtonsKey);
         if (lights && !lights.hiddenOrHasHiddenAncestor) {
             NSRect dia = DPSidebarRowDiaFrameFor(self, frame), cornered = DPCorneredButtonsRow(self, lights, dia);
@@ -366,7 +358,6 @@ static void DPToolbarHeader_layout(NSView *self, SEL _cmd) {
     if (!DPToolbarHeaders) DPToolbarHeaders = [NSHashTable weakObjectsHashTable];
     [DPToolbarHeaders addObject:self];
     CGFloat amount = DPHiddenToolbarHeaderAmount(self.window);
-    if (DPIsToolbarCornerHeader(self) && !DPWindowSidebarDocked(self.window)) amount = 0;
     if (amount <= 0) {
         if (DPGet(self, &DPToolbarHeaderRetriesKey)) DPSet(self, &DPToolbarHeaderRetriesKey, nil);
         NSView *row = DPGet(self, &DPToolbarHeaderRowKey);
