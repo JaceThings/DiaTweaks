@@ -124,6 +124,7 @@ body:
         - Genie Animation for Peek
         - AI Side Chat in Peek
         - Preload Peek on Hover
+        - Drag Links to Peek
         - Hide Link Address
         - Split TLS ClientHello
         - Patches pane in Settings
