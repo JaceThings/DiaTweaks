@@ -83,6 +83,7 @@ body:
         - Darken Page Behind
         - Shadow Behind Bar
         - Hide Setup Suggestions
+        - Hide Chat in Command Bar
         - Hide History Suggestions
         - Hide New Tab Logo
         - Hide Default Browser Banner
