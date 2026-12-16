@@ -7,7 +7,10 @@
 BOOL DPTesting = YES;
 BOOL DPPaused, DPPausedAtLaunch;
 DPPatch DPWindowCorners, DPHideTrafficLights, DPWindowControlsInSidebar, DPHideSidebarButton;
-CGFloat DPWindowCornerGrowth(NSWindow *window) { return 0; }
+static CGFloat gWindowCornerGrowth;
+CGFloat DPWindowCornerGrowth(NSWindow *window) {
+    return DPWindowCorners.on && !DPWindowFullScreen(window) ? gWindowCornerGrowth : 0;
+}
 BOOL DPTabsAtTop(NSWindow *window) { return NO; }
 BOOL DPAnimating(void) { return NO; }
 
@@ -730,6 +733,199 @@ static PageFixture MakePageFixture(_TtC6Window14PlatformWindow *window, NSRect c
     return f;
 }
 
+// Settles Dia's run loop so DPMayAdjust's per-turn count starts over, then re-applies the frames like a toggle does.
+static void Reapply(void) {
+    RunMain(0.02);
+    Relayout(&DPEdgeToEdge);
+}
+
+static void SetWindowCorners(BOOL on, CGFloat growth) {
+    DPWindowCorners.on = on;
+    gWindowCornerGrowth = growth;
+    Reapply();
+}
+
+// #753: Window Corners resizes the window, and Dia 1.62's page clips at 12 pt inside a container that reports 10 pt, so the page's
+// corners must stay concentric with the window from their own stock radius, and come back exactly.
+static void TestDia162WindowCorners(void) {
+    for (NSView *c in DPFindViews(DPDiaContentContainer)) [c removeFromSuperview];
+    SetPatches(NO, NO);
+    DPSquareSidebarCorners.on = NO;
+    DPSquareSidebarCorners.progress = 0;
+    _TtC6Window14PlatformWindow *window = MakeWindow(NSMakeSize(900, 600), NO);
+    PageFixture f = MakePageFixture(window, NSMakeRect(220, 0, 680, 600), NSMakeRect(0, 5, 675, 595));
+    Check(f.rounded.layer.cornerRadius == 12 && f.container->cornerRadius == 10, @"1.62 window corners: Dia starts at 12 and 10");
+    Check(DPVerifyWindowPageCorners(window) == nil, @"1.62 window corners: untouched page passes the check");
+
+    SetWindowCorners(YES, 10);
+    Check(f.rounded.layer.cornerRadius == 22, ([NSString stringWithFormat:@"1.62 window corners: a 26 pt window rounds the page to 22 (%.1f)", f.rounded.layer.cornerRadius]));
+    Check(f.container->cornerRadius == 20, @"1.62 window corners: the container's radius grows by the same 10");
+    Check(f.platter.layer.cornerRadius == 27, @"1.62 window corners: the hidden platter grows with the window, ready for a split");
+    Check(DPVerifyWindowPageCorners(window) == nil, @"1.62 window corners: concentric page passes the check");
+    f.rounded.layer.cornerRadius = 12;
+    Check([DPVerifyWindowPageCorners(window) isEqual:@"web page corners aren’t concentric with the window"], @"1.62 window corners: Dia's radius under a 26 pt window fails the check");
+    Reapply();
+    Check(f.rounded.layer.cornerRadius == 22 && DPVerifyWindowPageCorners(window) == nil, @"1.62 window corners: laying out again puts the concentric radius back");
+
+    SetWindowCorners(YES, 1);
+    Check(f.rounded.layer.cornerRadius == 13, ([NSString stringWithFormat:@"1.62 window corners: a 17 pt window grows the page to 13, not down to 11 (%.1f)", f.rounded.layer.cornerRadius]));
+    Check(DPVerifyWindowPageCorners(window) == nil, @"1.62 window corners: 17 pt passes the check");
+
+    SetWindowCorners(YES, -6);
+    Check(f.rounded.layer.cornerRadius == 6 && f.container->cornerRadius == 4, ([NSString stringWithFormat:@"1.62 window corners: a 10 pt window rounds the page to 6 (%.1f)", f.rounded.layer.cornerRadius]));
+    Check(DPVerifyWindowPageCorners(window) == nil, @"1.62 window corners: 10 pt passes the check");
+
+    SetWindowCorners(YES, -16);
+    Check(f.rounded.layer.cornerRadius == 0 && f.container->cornerRadius == 0, @"1.62 window corners: a square window squares the page");
+    Check(DPRoundedContent(f.container) == f.rounded, @"1.62 window corners: a square page is still found");
+    Check(DPVerifyWindowPageCorners(window) == nil, @"1.62 window corners: a square window passes the check");
+    SetWindowCorners(YES, 10);
+    Check(f.rounded.layer.cornerRadius == 22, @"1.62 window corners: a square page rounds again from Dia's 12, not from 0");
+
+    DPWindowCorners.on = NO;
+    Check([DPVerifyWindowPageCorners(window) isEqual:@"web page corners keep the chosen radius"], @"1.62 window corners off: a page still at the chosen radius fails the check");
+    SetWindowCorners(NO, 10);
+    Check(f.rounded.layer.cornerRadius == 12 && f.container->cornerRadius == 10, @"1.62 window corners off: Dia's 12 and 10 come back");
+    Check(f.platter.layer.cornerRadius == 17, @"1.62 window corners off: the platter is Dia's again");
+    Check(DPVerifyWindowPageCorners(window) == nil, @"1.62 window corners off: the page passes the check");
+
+    SetWindowCorners(YES, -16);
+    SetWindowCorners(NO, -16);
+    Check(f.rounded.layer.cornerRadius == 12 && f.container->cornerRadius == 10, @"1.62 window corners: turning off from a square window restores Dia's 12 and 10");
+
+    // Edge-to-Edge adds the 4 pt that closes the padding to the 12 pt clip, so the page's corner meets the window's.
+    SetPatches(YES, NO);
+    DPSquareSidebarCorners.on = NO;
+    DPSquareSidebarCorners.progress = 0;
+    SetWindowCorners(YES, 10);
+    Check(f.rounded.layer.cornerRadius == 26 && f.container->cornerRadius == 26, ([NSString stringWithFormat:@"1.62 edge-to-edge + window corners: a 26 pt window rounds the page to 26 (%.1f)", f.rounded.layer.cornerRadius]));
+    Check(DPVerifyWindowPageCorners(window) == nil && DPEdgeToEdge.verify(&DPEdgeToEdge) == nil, @"1.62 edge-to-edge + window corners: 26 pt passes the checks");
+    SetWindowCorners(YES, -6);
+    Check(f.rounded.layer.cornerRadius == 10 && f.container->cornerRadius == 10, @"1.62 edge-to-edge + window corners: a 10 pt window lands the container back on Dia's radius");
+    Check(DPVerifyWindowPageCorners(window) == nil, @"1.62 edge-to-edge + window corners: 10 pt passes the check");
+    SetWindowCorners(YES, -16);
+    Check(f.rounded.layer.cornerRadius == 0 && f.container->cornerRadius == 0, @"1.62 edge-to-edge + window corners: a square window squares the page");
+    SetPatches(NO, NO);
+    SetWindowCorners(NO, 0);
+    Check(f.rounded.layer.cornerRadius == 12 && f.container->cornerRadius == 10, @"1.62 edge-to-edge + window corners: both off restores 12 and 10");
+
+    SetPatches(YES, NO);
+    DPSquareSidebarCorners.on = NO;
+    DPSquareSidebarCorners.progress = 0;
+    SetWindowCorners(YES, -6);
+    SetPatches(NO, NO);
+    SetWindowCorners(NO, 0);
+    Check(f.rounded.layer.cornerRadius == 12 && f.container->cornerRadius == 10, @"1.62 edge-to-edge + 10 pt window: both off restores 12 and 10 though the container never moved");
+
+    gWindowCornerGrowth = 0;
+    [f.container removeFromSuperview];
+    [window close];
+}
+
+typedef struct {
+    PageFixture page;
+    NSView *left, *right;
+} SplitFixture;
+
+// Dia 1.62 clips each pane of a split on its own; the platter behind them shows through between the two.
+static SplitFixture MakeSplitFixture(_TtC6Window14PlatformWindow *window) {
+    SplitFixture s = {0};
+    s.page = MakePageFixture(window, NSMakeRect(220, 0, 680, 600), NSMakeRect(0, 5, 675, 595));
+    PageFixture f = s.page;
+    CGFloat height = NSHeight(f.page.bounds);
+    NSView *leftPane = f.rounded.superview;
+    leftPane.frame = NSMakeRect(0, 0, 337, height);
+    f.rounded.frame = leftPane.bounds;
+    NSView *rightPane = [[_TtCC15TabPresentation27TabPaneLayoutViewController13PaneFrameView alloc] initWithFrame:NSMakeRect(342, 0, 338, height)];
+    s.right = [[NSView alloc] initWithFrame:rightPane.bounds];
+    s.right.wantsLayer = YES;
+    s.right.layer.masksToBounds = YES;
+    s.right.layer.cornerRadius = 12;
+    s.right.layer.cornerCurve = kCACornerCurveCircular;
+    [rightPane addSubview:s.right];
+    [f.page addSubview:rightPane];
+    s.left = f.rounded;
+    f.platter.hidden = NO;
+    f.platter.layer.maskedCorners = DPLeftCorners;
+    return s;
+}
+
+static BOOL PanesAre(SplitFixture s, CGFloat left, CGFloat right, CGFloat platter) {
+    return s.left.layer.cornerRadius == left && s.right.layer.cornerRadius == right && s.page.platter.layer.cornerRadius == platter;
+}
+
+// #744: both panes of a Dia 1.62 split round with the window and square only where they meet its edge.
+static void TestDia162Split(void) {
+    for (NSView *c in DPFindViews(DPDiaContentContainer)) [c removeFromSuperview];
+    SetPatches(NO, NO);
+    DPSquareSidebarCorners.on = NO;
+    DPSquareSidebarCorners.progress = 0;
+    _TtC6Window14PlatformWindow *window = MakeWindow(NSMakeSize(900, 600), NO);
+    SplitFixture s = MakeSplitFixture(window);
+    PageFixture f = s.page;
+    Check(DPRoundedContent(f.container) == s.left, @"1.62 split: the first pane is the page's rounded content");
+    Check(PanesAre(s, 12, 12, 17), @"1.62 split: Dia starts with 12, 12 and a 17 pt platter");
+
+    SetWindowCorners(YES, 10);
+    Check(PanesAre(s, 22, 22, 27), ([NSString stringWithFormat:@"1.62 split + window corners: both panes round to 22 and the platter to 27 (%.1f, %.1f, %.1f)",
+                                      s.left.layer.cornerRadius, s.right.layer.cornerRadius, f.platter.layer.cornerRadius]));
+    Check(f.container->cornerRadius == 20, @"1.62 split + window corners: the container grows by the same 10");
+    Check(DPVerifyWindowPageCorners(window) == nil, @"1.62 split + window corners: passes the check");
+    SetWindowCorners(YES, -16);
+    Check(PanesAre(s, 0, 0, 1), @"1.62 split + a square window: both panes go square and the platter to 1");
+    Check(DPVerifyWindowPageCorners(window) == nil, @"1.62 split + a square window: passes the check");
+    SetWindowCorners(YES, 10);
+    Check(PanesAre(s, 22, 22, 27), @"1.62 split + window corners: a square split rounds again from Dia's radii");
+    SetWindowCorners(NO, 0);
+    Check(PanesAre(s, 12, 12, 17), @"1.62 split + window corners off: 12, 12 and 17 come back");
+    Check(f.container->cornerRadius == 10 && DPVerifyWindowPageCorners(window) == nil, @"1.62 split + window corners off: Dia's container radius and the check come back");
+    Check(f.platter.layer.maskedCorners == DPLeftCorners && !DPLayerHasSavedRadius(f.platter.layer), @"1.62 split + window corners off: the platter keeps nothing of ours");
+
+    // Square Corners Next to Sidebar squares only the outer corners, so the divider between the panes stays round.
+    SetPatches(YES, NO);
+    DPSquareSidebarCorners.on = YES;
+    DPSquareSidebarCorners.progress = 1;
+    Reapply();
+    Check(NSEqualRects(f.page.frame, NSMakeRect(0, 0, 680, 600)), @"1.62 split + edge-to-edge: the page fills the drop container");
+    Check(PanesAre(s, 16, 16, 17), ([NSString stringWithFormat:@"1.62 split + edge-to-edge: panes close to 16 and the platter stays 17 (%.1f, %.1f, %.1f)",
+                                      s.left.layer.cornerRadius, s.right.layer.cornerRadius, f.platter.layer.cornerRadius]));
+    Check(!DPCornersRound(s.left.layer, NO) && DPCornersRound(s.left.layer, YES), @"1.62 split by the sidebar: the left pane is square by the sidebar and round at the divider");
+    Check(DPCornersRound(s.right.layer, NO) && DPCornersRound(s.right.layer, YES), @"1.62 split by the sidebar: the right pane stays round");
+    Check(!DPCornersRound(f.platter.layer, NO), @"1.62 split by the sidebar: the platter is square by the sidebar");
+    Check(DPEdgeToEdge.verify(&DPEdgeToEdge) == nil && DPSquareSidebarCorners.verify(&DPSquareSidebarCorners) == nil, @"1.62 split by the sidebar: verifies pass");
+
+    SetWindowCorners(YES, 10);
+    Check(PanesAre(s, 26, 26, 27), @"1.62 split + edge-to-edge + window corners: panes meet the 26 pt window");
+    Check(!DPCornersRound(s.left.layer, NO) && DPCornersRound(s.left.layer, YES) && DPCornersRound(s.right.layer, NO) && DPCornersRound(s.right.layer, YES),
+          @"1.62 split + edge-to-edge + window corners: only the sidebar corner is square");
+    Check(DPVerifyWindowPageCorners(window) == nil && DPEdgeToEdge.verify(&DPEdgeToEdge) == nil, @"1.62 split + edge-to-edge + window corners: verifies pass");
+    SetWindowCorners(NO, 0);
+    Check(PanesAre(s, 16, 16, 17), @"1.62 split + edge-to-edge: window corners off leaves only the padding closed");
+
+    SetFullScreen(window, YES);
+    Reapply();
+    Check(!DPCornersRound(s.left.layer, NO) && DPCornersRound(s.left.layer, YES), @"1.62 split in full screen: the left pane is square at the window's edge and round at the divider");
+    Check(DPCornersRound(s.right.layer, NO) && !DPCornersRound(s.right.layer, YES), @"1.62 split in full screen: the right pane is round at the divider and square at the window's edge");
+    Check(!DPCornersRound(f.platter.layer, NO), @"1.62 split in full screen: the platter stays square");
+    Check(DPEdgeToEdge.verify(&DPEdgeToEdge) == nil, @"1.62 split in full screen: edge-to-edge verifies");
+    Check(DPSquareSidebarCorners.verify(&DPSquareSidebarCorners) == nil, @"1.62 split in full screen: square corners verify");
+
+    SetFullScreen(window, NO);
+    SetPatches(NO, NO);
+    Reapply();
+    Check(NSEqualRects(f.page.frame, NSMakeRect(0, 5, 675, 595)), @"1.62 split off: Dia's padded page frame returns");
+    Check(PanesAre(s, 12, 12, 17), @"1.62 split off: 12, 12 and 17 come back");
+    Check(DPCornersRound(s.left.layer, NO) && DPCornersRound(s.left.layer, YES) && DPCornersRound(s.right.layer, NO) && DPCornersRound(s.right.layer, YES),
+          @"1.62 split off: every pane corner is round");
+    Check(f.platter.layer.maskedCorners == DPLeftCorners && f.platter.layer.mask == nil, @"1.62 split off: the platter's corners are Dia's");
+    Check(s.left.layer.cornerCurve == kCACornerCurveCircular && s.right.layer.cornerCurve == kCACornerCurveCircular, @"1.62 split off: the panes' corner curves are Dia's");
+    Check(f.container->cornerRadius == 10, @"1.62 split off: the container's radius is Dia's");
+
+    gWindowCornerGrowth = 0;
+    [f.container removeFromSuperview];
+    [window close];
+}
+
 // Dia 1.62 moved the padding into a FlippedView inside TabPaneDropContainerView and put a hidden platter in front of it.
 static void TestDia162PageView(void) {
     for (NSView *c in DPFindViews(DPDiaContentContainer)) [c removeFromSuperview];
@@ -790,6 +986,9 @@ static void TestDia162PageView(void) {
           @"1.62 top tabs: verifies pass");
     [g.container removeFromSuperview];
     [top close];
+
+    TestDia162WindowCorners();
+    TestDia162Split();
 }
 
 int main(void) {

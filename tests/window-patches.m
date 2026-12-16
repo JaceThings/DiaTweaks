@@ -55,6 +55,7 @@ NSString *DPChoice(DPPatch *patch) { return gMaterialChoice; }
 void DPApplyHides(DPPatch *patch) {}
 NSString *DPVerifyHides(DPPatch *patch) { return nil; }
 void DPRoundCornerControls(NSView *container) { gRoundCornerControlsCalls++; }
+NSString *DPVerifyWindowPageCorners(NSWindow *window) { return nil; }
 CGPathRef DPReshapeCorners(CGPathRef path, CGFloat extent, CGFloat rightScale, CGFloat leftScale) { return path; }
 CAAnimation *DPReshapeDiaAnimation(CALayer *layer, CAAnimation *animation) { return animation; }
 CGPathRef DPReshapeSetPath(CALayer *layer, BOOL shadow, CGPathRef path) { return path; }
