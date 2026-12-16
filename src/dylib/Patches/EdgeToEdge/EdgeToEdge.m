@@ -9,13 +9,40 @@ static char DPRequestedFrameKey, DPRadiusKey, DPAnimationKey, DPLiftKey, DPHeade
 static NSHashTable<NSView *> *DPHeaders;
 static Class DPDropClass, DPFlippedClass, DPPlatterClass;
 
-// Dia 1.62 moved the page padding from ContentContainerView into a FlippedView inside TabPaneDropContainerView.
+// Dia 1.62 stopped clipping the views above TabPaneDropContainerView and moved the page padding onto its FlippedView;
+// 1.61 already has that unmasked FlippedView, while an outer FlippedView under ContentContainerView still clips the page.
+static BOOL DPIsDia162PageView(NSView *v) {
+    if (!v || !DPDropClass || !DPFlippedClass) return NO;
+    if (![v isKindOfClass:DPFlippedClass]) return NO;
+    if (DPPlatterClass && [v isKindOfClass:DPPlatterClass]) return NO;
+    if (![v.superview isKindOfClass:DPDropClass]) return NO;
+    if (v.layer.masksToBounds) return NO;
+    NSView *owner = nil;
+    for (NSView *a = v.superview; a; a = a.superview)
+        if (DPIsKind(a, DPDiaContentContainer)) owner = a;
+    if (!owner || owner.layer.masksToBounds) return NO;
+    for (NSView *a = v.superview; a && a != owner; a = a.superview)
+        if (a.layer.masksToBounds) return NO;
+    return YES;
+}
+
 NSView *DPPageViewIn(NSView *container) {
     if (!container || !DPDropClass || !DPFlippedClass) return nil;
-    return DPFindView(container, ^BOOL(NSView *v) {
-        if (![v isKindOfClass:DPFlippedClass]) return NO;
-        if (DPPlatterClass && [v isKindOfClass:DPPlatterClass]) return NO;
-        return [v.superview isKindOfClass:DPDropClass];
+    return DPFindView(container, ^BOOL(NSView *v) { return DPIsDia162PageView(v); });
+}
+
+static void DPClearDropPages(NSView *container) {
+    if (!container || !DPDropClass || !DPFlippedClass) return;
+    DPFindView(container, ^BOOL(NSView *v) {
+        if ([v isKindOfClass:DPFlippedClass] && [v.superview isKindOfClass:DPDropClass]) {
+            if (DPGet(v, &DPRequestedFrameKey) || DPGet(v, &DPLiftKey) || DPGet(v, &DPAnimationKey)) {
+                [DPContainers removeObject:v];
+                DPSet(v, &DPRequestedFrameKey, nil);
+                DPSet(v, &DPAnimationKey, nil);
+                DPSet(v, &DPLiftKey, nil);
+            }
+        }
+        return NO;
     });
 }
 
@@ -240,6 +267,7 @@ static void DPContainer_setFrame(NSView *self, SEL _cmd, NSRect frame) {
         DPCallOriginal(DPContainer_setFrame, self, frame);
         return;
     }
+    DPClearDropPages(self);
     BOOL recording = NO;
     NSRect adjusted = DPPrepareFrame(self, frame, &recording);
     CGFloat wasX = NSMinX(self.frame);
@@ -249,7 +277,13 @@ static void DPContainer_setFrame(NSView *self, SEL _cmd, NSRect frame) {
 }
 
 static void DPPage_setFrame(NSView *self, SEL _cmd, NSRect frame) {
-    if (!DPDropClass || ![self.superview isKindOfClass:DPDropClass] || (DPPlatterClass && [self isKindOfClass:DPPlatterClass])) {
+    if (!DPIsDia162PageView(self)) {
+        if (DPGet(self, &DPRequestedFrameKey) || DPGet(self, &DPLiftKey)) {
+            [DPContainers removeObject:self];
+            DPSet(self, &DPRequestedFrameKey, nil);
+            DPSet(self, &DPAnimationKey, nil);
+            DPSet(self, &DPLiftKey, nil);
+        }
         DPCallOriginal(DPPage_setFrame, self, frame);
         return;
     }
@@ -343,6 +377,7 @@ void DPRelayoutContainers(void) {
             [DPContainers removeObject:container];
             [DPContainers addObject:page];
         } else {
+            DPClearDropPages(container);
             [DPContainers addObject:container];
         }
     }

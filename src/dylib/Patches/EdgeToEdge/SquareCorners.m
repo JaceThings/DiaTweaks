@@ -249,8 +249,11 @@ static void DPSquarePaneCorners(NSView *container, CGFloat left, CGFloat right, 
     });
     // A split also shows Dia 1.62's platter behind its panes; square it on the sides Dia rounded.
     Class platterCls = objc_getClass(DPDiaWorkspacePlatter), dropCls = objc_getClass(DPDiaDropContainer);
-    if (!platterCls || !dropCls || ![container.superview isKindOfClass:dropCls]) return;
-    for (NSView *platter in container.superview.subviews) {
+    if (!platterCls || !dropCls) return;
+    NSView *drop = [container.superview isKindOfClass:dropCls]
+        ? container.superview
+        : DPFindView(container, ^BOOL(NSView *v) { return [v isKindOfClass:dropCls]; });
+    for (NSView *platter in drop.subviews) {
         CALayer *layer = platter.layer;
         if (![platter isKindOfClass:platterCls] || !layer.masksToBounds) continue;
         if (restore || platter.hidden || (left == 0 && right == 0)) {

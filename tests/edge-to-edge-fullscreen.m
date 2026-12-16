@@ -974,6 +974,127 @@ static void TestDia162Split(void) {
     [window close];
 }
 
+typedef struct {
+    _TtC6Window20ContentContainerView *container;
+    _TtC5ARCUI11FlippedView *outerClip;
+    _TtC15TabPresentation24TabPaneDropContainerView *drop;
+    _TtC15TabPresentation20WorkspacePlatterView *platter;
+    _TtC5ARCUI11FlippedView *page;
+    NSView *pane, *clip;
+} Dia161Fixture;
+
+// Dia 1.61 has the drop container, platter and an unmasked FlippedView too, but ContentContainerView still carries the page padding
+// and an outer FlippedView clips the page at its radius. With `again` Dia sets the page's frame once more after the outer view clips.
+static Dia161Fixture MakeDia161Fixture(NSView *host, NSRect frame, BOOL again) {
+    Dia161Fixture f = {0};
+    f.container = [[_TtC6Window20ContentContainerView alloc] initWithFrame:frame];
+    f.container->cornerRadius = 10;
+    [host addSubview:f.container];
+    f.outerClip = [[_TtC5ARCUI11FlippedView alloc] initWithFrame:f.container.bounds];
+    f.outerClip.wantsLayer = YES;
+    [f.container addSubview:f.outerClip];
+    f.drop = [[_TtC15TabPresentation24TabPaneDropContainerView alloc] initWithFrame:f.outerClip.bounds];
+    [f.outerClip addSubview:f.drop];
+    f.platter = [[_TtC15TabPresentation20WorkspacePlatterView alloc] initWithFrame:f.drop.bounds];
+    f.platter.wantsLayer = YES;
+    f.platter.layer.masksToBounds = YES;
+    f.platter.layer.cornerRadius = 10;
+    f.platter.hidden = YES;
+    [f.drop addSubview:f.platter];
+    f.page = [[_TtC5ARCUI11FlippedView alloc] initWithFrame:f.drop.bounds];
+    f.page.wantsLayer = YES;
+    f.page.layer.masksToBounds = NO;
+    [f.drop addSubview:f.page];
+    f.page.frame = f.drop.bounds;  // Before the outer view clips, this looks like Dia 1.62's page view.
+    Check(DPRequestedFrame(f.page) != nil, @"1.61 drop container: a frame set before the outer view clips is recorded as a 1.62 page's would be");
+    f.outerClip.layer.masksToBounds = YES;
+    f.outerClip.layer.cornerRadius = 10;
+    f.outerClip.layer.cornerCurve = kCACornerCurveCircular;
+    if (again) {
+        f.page.frame = f.drop.bounds;
+        Check(DPRequestedFrame(f.page) == nil && ![DPContainers containsObject:f.page], @"1.61 drop container: the next frame set on the page forgets the early record");
+    }
+    f.pane = [[_TtCC15TabPresentation27TabPaneLayoutViewController13PaneFrameView alloc] initWithFrame:f.page.bounds];
+    [f.page addSubview:f.pane];
+    f.clip = [[NSView alloc] initWithFrame:f.pane.bounds];
+    f.clip.wantsLayer = YES;
+    f.clip.layer.masksToBounds = YES;
+    f.clip.layer.cornerRadius = 10;
+    f.clip.layer.cornerCurve = kCACornerCurveCircular;
+    [f.pane addSubview:f.clip];
+    f.container.frame = frame;  // Dia places the container once its pane is in.
+    Check(DPRequestedFrame(f.page) == nil && ![DPContainers containsObject:f.page], @"1.61 drop container: placing the container forgets an early record on the page");
+    f.outerClip.frame = f.container.bounds;
+    f.drop.frame = f.outerClip.bounds;
+    f.platter.frame = f.drop.bounds;
+    if (again) f.page.frame = f.drop.bounds;
+    f.pane.frame = f.page.bounds;
+    f.clip.frame = f.pane.bounds;
+    return f;
+}
+
+static NSString *Named(NSString *name, NSString *what) { return [NSString stringWithFormat:@"%@: %@", name, what]; }
+
+// Dia 1.61.0's unmasked FlippedView sits under a clipping one, so it is not the 1.62 page view and ContentContainerView keeps the padding and the frame adjustment.
+static void CheckDia161DropContainer(NSString *name, NSRect padded, NSRect full, BOOL sidebar, BOOL again) {
+    for (NSView *c in DPFindViews(DPDiaContentContainer)) [c removeFromSuperview];
+    SetPatches(YES, NO);
+    DPSquareSidebarCorners.on = YES;
+    DPSquareSidebarCorners.progress = 1;
+    SetWindowCorners(YES, 8);
+    _TtC6Window14PlatformWindow *window = MakeWindow(NSMakeSize(900, 600), NO);
+    // With top tabs the tab strip is above the page, so Dia's window view is flipped there.
+    NSView *host = window.contentView;
+    if (!sidebar) {
+        host = [[DPTestFlippedView alloc] initWithFrame:window.contentView.bounds];
+        [window.contentView addSubview:host];
+    }
+    Dia161Fixture f = MakeDia161Fixture(host, padded, again);
+    Reapply();
+    Check(DPPageViewIn(f.container) == nil, Named(name, @"the FlippedView under the outer clip is not taken for the page view"));
+    Check(DPRequestedFrame(f.page) == nil && ![DPContainers containsObject:f.page], Named(name, @"the FlippedView under the outer clip is not tracked"));
+    Check([DPContainers containsObject:f.container] && DPRequestedFrame(f.container) && NSEqualRects(DPRequestedFrame(f.container).rectValue, padded),
+          Named(name, @"ContentContainerView is tracked with Dia's padded frame"));
+    Check(NSEqualRects(f.container.frame, full), Named(name, ([NSString stringWithFormat:@"the container closes its padding (%@)", NSStringFromRect(f.container.frame)])));
+    Check(DPRoundedContent(f.container) == f.outerClip, Named(name, @"the outer clip is the page's rounded content"));
+    Check(f.outerClip.layer.cornerRadius == 24 && f.clip.layer.cornerRadius == 24 && f.container->cornerRadius == 24,
+          Named(name, ([NSString stringWithFormat:@"a 24 pt window rounds the outer clip and the pane clip to 24 (%.1f, %.1f, %.1f)",
+                                                    f.outerClip.layer.cornerRadius, f.clip.layer.cornerRadius, f.container->cornerRadius])));
+    BOOL outerLeft = DPCornersRound(f.outerClip.layer, NO), clipLeft = DPCornersRound(f.clip.layer, NO);
+    Check(DPCornersRound(f.outerClip.layer, YES) && DPCornersRound(f.clip.layer, YES), Named(name, @"the right corners stay round"));
+    Check(outerLeft == !sidebar && clipLeft == !sidebar, Named(name, sidebar ? @"the left corners by the sidebar are square" : @"the left corners stay round below the tabs"));
+    Check(DPEdgeToEdge.verify(&DPEdgeToEdge) == nil, Named(name, ([NSString stringWithFormat:@"edge-to-edge verifies (%@)", DPEdgeToEdge.verify(&DPEdgeToEdge)])));
+    Check(DPSquareSidebarCorners.verify(&DPSquareSidebarCorners) == nil, Named(name, @"square corners verify"));
+    Check(DPVerifyWindowPageCorners(window) == nil, Named(name, ([NSString stringWithFormat:@"window corners verify (%@)", DPVerifyWindowPageCorners(window)])));
+
+    SetPatches(NO, NO);
+    DPSquareSidebarCorners.on = NO;
+    DPSquareSidebarCorners.progress = 0;
+    SetWindowCorners(NO, 0);
+    Check(NSEqualRects(f.container.frame, padded), Named(name, ([NSString stringWithFormat:@"off: Dia's padded frame returns (%@)", NSStringFromRect(f.container.frame)])));
+    Check(f.outerClip.layer.cornerRadius == 10 && f.clip.layer.cornerRadius == 10 && f.platter.layer.cornerRadius == 10 && f.container->cornerRadius == 10,
+          Named(name, ([NSString stringWithFormat:@"off: Dia's 10 comes back (%.1f, %.1f, %.1f, %.1f)", f.outerClip.layer.cornerRadius, f.clip.layer.cornerRadius, f.platter.layer.cornerRadius, f.container->cornerRadius])));
+    Check(f.outerClip.layer.cornerCurve == kCACornerCurveCircular && f.clip.layer.cornerCurve == kCACornerCurveCircular, Named(name, @"off: the curves are circular"));
+    Check(DPCornersRound(f.outerClip.layer, NO) && DPCornersRound(f.outerClip.layer, YES) && DPCornersRound(f.clip.layer, NO) && DPCornersRound(f.clip.layer, YES),
+          Named(name, @"off: every corner is round"));
+    Check(!DPLayerHasSavedRadius(f.outerClip.layer) && !DPLayerHasSavedRadius(f.clip.layer), Named(name, @"off: the layers keep nothing of ours"));
+    Check(DPEdgeToEdge.verify(&DPEdgeToEdge) == nil && DPSquareSidebarCorners.verify(&DPSquareSidebarCorners) == nil && DPVerifyWindowPageCorners(window) == nil,
+          Named(name, @"off: verifies pass"));
+    gWindowCornerGrowth = 0;
+    [f.container removeFromSuperview];
+    [window close];
+}
+
+// Dia 1.61.0 has the drop container, platter and unmasked FlippedView too; an outer FlippedView clips and ContentContainerView carries the padding.
+static void TestDia161DropContainer(void) {
+    NSRect sidebarPadded = NSMakeRect(220, 6, 674, 588), sidebarFull = NSMakeRect(220, 0, 680, 600);
+    NSRect topPadded = NSMakeRect(6, 42, 888, 552), topFull = NSMakeRect(0, 42, 900, 558);
+    CheckDia161DropContainer(@"1.61 drop container, sidebar", sidebarPadded, sidebarFull, YES, YES);
+    CheckDia161DropContainer(@"1.61 drop container, top tabs", topPadded, topFull, NO, YES);
+    // Without a later frame on the page, the early record is dropped when the container is placed or laid out again.
+    CheckDia161DropContainer(@"1.61 drop container, early frame only", sidebarPadded, sidebarFull, YES, NO);
+}
+
 // Dia 1.62 moved the padding into a FlippedView inside TabPaneDropContainerView and put a hidden platter in front of it.
 static void TestDia162PageView(void) {
     for (NSView *c in DPFindViews(DPDiaContentContainer)) [c removeFromSuperview];
@@ -1057,6 +1178,7 @@ int main(void) {
         TestSidebarHeaderFollowsToolbar();
         TestDia161Headers();
         TestSidebarCollapseAndTopTabs();
+        TestDia161DropContainer();
         TestDia162PageView();
     }
     if (failures) return 1;
