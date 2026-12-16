@@ -14,7 +14,7 @@ DP_PATCH(DPHideCommandBarChat) {
     .order = 92,
     .section = @"Command Bar",
     .title = @"Hide Chat in Command Bar",
-    .detail = @"Hide the chat row under the input (Add tabs or files, dictation and Go) and chat suggestions like “Upgrade Chat”. Return still opens what you type.",
+    .detail = @"Hide the chat row under the input (Add tabs or files, dictation and Go) and the chat suggestions in the command bar. Return still opens what you type.",
     .symbol = @"bubble.left.fill",
     .tint = @"systemOrangeColor",
     .classes = DPClasses(DPDiaPopover, DPDiaAssistantPanel, DPDiaNewTabPage, DPDiaCommandBar, DPDiaCommandBarInput, DPDiaCommandBarText, DPDiaCommandBarSuggestions, DPDiaCommandBarToolbar, DPDiaCommandBarButton),
