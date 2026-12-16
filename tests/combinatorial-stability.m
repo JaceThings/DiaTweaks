@@ -337,6 +337,16 @@ static NSEvent *MakeRightClick(NSWindow *window) {
 - (BOOL)isFlipped { return YES; }
 @end
 
+// Dia's theme frame asks for the full screen titlebar height and answers 0, which Mission Control reads as "no preview".
+@interface NSView (DPCombPrivate)
+- (CGFloat)fullScreenTitlebarMaxHeight;
+@end
+@interface DPCombWindowFrame : NSView
+@end
+@implementation DPCombWindowFrame
+- (CGFloat)fullScreenTitlebarMaxHeight { return 0; }
+@end
+
 typedef struct {
     void *tintColorOverride;
     void *topTintColorOverride;
@@ -778,7 +788,7 @@ static Class RegisterMockClass(Class superCls, const char *name) {
 
 static void RegisterAllMockDiaClasses(void) {
     RegisterMockClass(DPCombBaseWindow.class, DPDiaWindow);
-    RegisterMockClass(NSView.class, DPDiaWindowFrame);
+    RegisterMockClass(DPCombWindowFrame.class, DPDiaWindowFrame);
     RegisterMockClass(DPCombTintView.class, DPDiaWindowTint);
     RegisterMockClass(DPCombGradientView.class, DPDiaGradientView);
     RegisterMockClass(NSView.class, DPDiaColorView);
@@ -1773,6 +1783,29 @@ static void TestNativePeekVersionContract(void) {
     gMockKeyWindow = nil;
 }
 
+#pragma mark - Test: Keep Full Screen Preview
+
+static void TestKeepFullScreenPreview(void) {
+    ResetAllPatchesOff();
+    DPMockWindowBundle *b = BuildMockWindow(NO, YES, @"space-preview", @[ (id)NSColor.systemBlueColor.CGColor, (id)NSColor.systemTealColor.CGColor ]);
+    gMockWindows = @[ b.window ];
+    gMockKeyWindow = b.window;
+    NSView *frame = b.window.contentView.superview;
+    DPPatch *preview = DPPatchNamed(@"keepFullScreenPreview");
+    Check(preview && !preview->unavailable, @"Keep Full Screen Preview is registered and available");
+    Check(DPIsKind(frame, DPDiaWindowFrame), @"the mock window's content view sits inside Dia's theme frame");
+    Check(preview->verify(preview) == nil, @"Keep Full Screen Preview verify passes while off");
+    Check([frame respondsToSelector:@selector(fullScreenTitlebarMaxHeight)] && [frame fullScreenTitlebarMaxHeight] == 0, @"the full screen titlebar height is Dia's 0 while off");
+
+    SetPatchImmediate(@"keepFullScreenPreview", YES, YES);
+    Check([frame fullScreenTitlebarMaxHeight] == 1, @"Keep Full Screen Preview raises the full screen titlebar height to 1");
+    Check(preview->verify(preview) == nil, @"Keep Full Screen Preview verify passes while on");
+
+    SetPatchImmediate(@"keepFullScreenPreview", NO, YES);
+    Check([frame fullScreenTitlebarMaxHeight] == 0, @"turning Keep Full Screen Preview off restores Dia's 0");
+    Check(preview->verify(preview) == nil, @"Keep Full Screen Preview verify passes after turning it off");
+}
+
 #pragma mark - Test 7: Multi-Cluster Permutation & Pause/Resume Teardown Stress Under ASan/UBSan
 
 static uint32_t gSeed = 0xD1A57AB1u;
@@ -1790,7 +1823,7 @@ static void TestPermutationAndPauseStress(void) {
         @"windowMaterial", @"translucentSidebar", @"hidePinnedTabBorder",
         @"hideTabGroupBackground", @"unloadTab", @"groupTabsByDomain",
         @"collapsePinned", @"compactTabRows", @"commandBar",
-        @"peekAnimation", @"peekChat", @"peekPreload", @"peekDragLinks"
+        @"peekAnimation", @"peekChat", @"peekPreload", @"peekDragLinks", @"keepFullScreenPreview"
     ];
 
     @autoreleasepool {
@@ -2088,6 +2121,7 @@ int main(int argc, const char *argv[]) {
         DPRunTest(TestClusterCMenusOverlaysAndLayout);
         DPRunTest(TestClusterDLaunchFlagsAndCoveredTweaks);
         DPRunTest(TestNativePeekVersionContract);
+        DPRunTest(TestKeepFullScreenPreview);
         DPRunTest(TestCornerHeaderHideToolbarEdgeToEdgeMatrix);
         DPRunTest(TestPermutationAndPauseStress);
     }

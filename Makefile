@@ -558,7 +558,7 @@ COMBINATORIAL := $(S_HOOK) $(S_VIEWS) $(S_APP) $(S_MESSAGES) $(S_BARTABS) \
 	src/dylib/Patches/HideTrafficLights/HideTrafficLights.m src/dylib/Patches/WindowControlsInSidebar/CornerGap.m src/dylib/Patches/WindowControlsInSidebar/WindowControlsInSidebar.m \
 	src/dylib/Patches/HideSidebarButton/HideSidebarButton.m \
 	src/dylib/Patches/CompactSidebarHeader/CompactSidebarHeader.m \
-	src/dylib/Patches/WindowCorners/WindowCorners.m \
+	src/dylib/Patches/WindowCorners/WindowCorners.m src/dylib/Patches/KeepFullScreenPreview/KeepFullScreenPreview.m \
 	$(wildcard src/dylib/Patches/EdgeToEdge/*.m) \
 	$(wildcard src/dylib/Patches/ProfileColorPicker/*.m) \
 	tweaks/PrivateWindowTheme/PrivateWindowTheme.m \
