@@ -95,9 +95,29 @@ static int headerLayouts;
 @implementation _TtC10TabSidebar17SidebarCornerView
 @end
 
+typedef struct CACornerRadii { CGSize topLeft, topRight, bottomRight, bottomLeft; } CACornerRadii;
+
+@interface CALayer (DPTestCornerRadii)
+@property CACornerRadii cornerRadii;
+@end
+
+// Dia 1.62's PaneFrameView resets its clip's corners in its own layout and updateLayer passes.
 @interface _TtCC15TabPresentation27TabPaneLayoutViewController13PaneFrameView : NSView
+@property BOOL resetsClipOnLayout;
 @end
 @implementation _TtCC15TabPresentation27TabPaneLayoutViewController13PaneFrameView
+- (void)resetClip {
+    if (!self.resetsClipOnLayout) return;
+    for (NSView *sub in self.subviews) {
+        if (!sub.layer.masksToBounds) continue;
+        sub.layer.cornerRadius = 12;
+        sub.layer.maskedCorners = DPLeftCorners | DPRightCorners;
+        sub.layer.cornerCurve = kCACornerCurveCircular;
+        if ([sub.layer respondsToSelector:@selector(setCornerRadii:)]) sub.layer.cornerRadii = (CACornerRadii){0};
+    }
+}
+- (void)layout { [self resetClip]; }
+- (void)updateLayer { [self resetClip]; }
 @end
 
 CGFloat DPRowLift(NSRect row, NSRect toolbar, CGFloat moved);
@@ -899,6 +919,25 @@ static void TestDia162Split(void) {
     Check(!DPCornersRound(s.left.layer, NO) && DPCornersRound(s.left.layer, YES) && DPCornersRound(s.right.layer, NO) && DPCornersRound(s.right.layer, YES),
           @"1.62 split + edge-to-edge + window corners: only the sidebar corner is square");
     Check(DPVerifyWindowPageCorners(window) == nil && DPEdgeToEdge.verify(&DPEdgeToEdge) == nil, @"1.62 split + edge-to-edge + window corners: verifies pass");
+    typedef _TtCC15TabPresentation27TabPaneLayoutViewController13PaneFrameView PaneFrame;
+    PaneFrame *leftFrame = (PaneFrame *)s.left.superview, *rightFrame = (PaneFrame *)s.right.superview;
+    leftFrame.resetsClipOnLayout = YES;
+    rightFrame.resetsClipOnLayout = YES;
+    [leftFrame layout];
+    [rightFrame updateLayer];
+    Check(PanesAre(s, 26, 26, 27), ([NSString stringWithFormat:@"1.62 split: the panes' own layout and updateLayer don't leave Dia's 12 (%.1f, %.1f, %.1f)",
+                                      s.left.layer.cornerRadius, s.right.layer.cornerRadius, f.platter.layer.cornerRadius]));
+    Check(!DPCornersRound(s.left.layer, NO) && DPCornersRound(s.left.layer, YES) && DPCornersRound(s.right.layer, NO) && DPCornersRound(s.right.layer, YES),
+          @"1.62 split: the panes keep their square sidebar corner after their own layout");
+    Check(DPVerifyWindowPageCorners(window) == nil && DPEdgeToEdge.verify(&DPEdgeToEdge) == nil && DPSquareSidebarCorners.verify(&DPSquareSidebarCorners) == nil,
+          @"1.62 split: verifies pass after the panes' own layout");
+
+    s.right.layer.cornerRadius = 12;
+    Check(s.left.layer.cornerRadius == 26 && [DPVerifyWindowPageCorners(window) isEqual:@"web page corners aren’t concentric with the window"],
+          @"1.62 split: a second pane left at Dia's radius fails the check");
+    [rightFrame layout];
+    Check(s.right.layer.cornerRadius == 26 && DPVerifyWindowPageCorners(window) == nil, @"1.62 split: the pane's own layout restores its concentric radius");
+
     SetWindowCorners(NO, 0);
     Check(PanesAre(s, 16, 16, 17), @"1.62 split + edge-to-edge: window corners off leaves only the padding closed");
 
@@ -920,6 +959,15 @@ static void TestDia162Split(void) {
     Check(f.platter.layer.maskedCorners == DPLeftCorners && f.platter.layer.mask == nil, @"1.62 split off: the platter's corners are Dia's");
     Check(s.left.layer.cornerCurve == kCACornerCurveCircular && s.right.layer.cornerCurve == kCACornerCurveCircular, @"1.62 split off: the panes' corner curves are Dia's");
     Check(f.container->cornerRadius == 10, @"1.62 split off: the container's radius is Dia's");
+
+    [leftFrame layout];
+    [rightFrame updateLayer];
+    Check(PanesAre(s, 12, 12, 17) && s.left.layer.maskedCorners == (DPLeftCorners | DPRightCorners) && s.right.layer.maskedCorners == (DPLeftCorners | DPRightCorners),
+          @"1.62 split off: the panes' own layout leaves Dia's 12 and every corner alone");
+    Check(s.left.layer.cornerCurve == kCACornerCurveCircular && s.right.layer.cornerCurve == kCACornerCurveCircular, @"1.62 split off: the panes' own layout leaves Dia's curve alone");
+    Check(!DPLayerHasSavedRadius(s.left.layer) && !DPLayerHasSavedRadius(s.right.layer), @"1.62 split off: the panes' own layout saves nothing of ours");
+    leftFrame.resetsClipOnLayout = NO;
+    rightFrame.resetsClipOnLayout = NO;
 
     gWindowCornerGrowth = 0;
     [f.container removeFromSuperview];

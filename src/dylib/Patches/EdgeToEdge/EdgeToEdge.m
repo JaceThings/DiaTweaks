@@ -155,7 +155,10 @@ void DPSyncCornerRadius(NSView *container) {
     NSView *owner = DPCornerOwner(container);
     if (!active && !DPGet(owner, &DPRadiusKey)) return;
     NSValue *requested = DPRequestedFrame(container);
-    if (!requested) return;
+    if (!requested) {
+        if (DPWindowCorners.on && !DPEdgeToEdge.on && DPEdgeToEdge.progress <= 0) DPSetCornerRadius(container, 0, NO);
+        return;
+    }
     CGFloat amount = active ? DPEdgeToEdgeAmount(container) : 0;
     NSRect dia = requested.rectValue;
     NSRect adjusted = amount > 0 ? DPEdgeToEdgeFrame(container, dia, amount) : dia;
@@ -395,17 +398,23 @@ NSString *DPVerifyWindowPageCorners(NSWindow *window) {
             continue;
         }
         if (DPChatCard(subject)) continue;
-        CALayer *layer = DPRoundedContent(container).layer;
-        if (!layer) continue;
-        NSArray *saved = DPGet(layer, &DPRoundedBaseKey);
-        CGFloat layerBase = saved ? [saved[0] doubleValue] : layer.cornerRadius;
+        CALayer *left = nil, *right = nil;
+        DPEdgeClips(container, &left, &right);
+        if (!left) continue;
         CGFloat amount = (DPEdgeToEdge.on || DPEdgeToEdge.progress > 0) ? DPEdgeToEdgeAmount(subject) : 0;
         NSRect dia = requested.rectValue, adjusted = amount > 0 ? DPEdgeToEdgeFrame(subject, dia, amount) : dia;
         CGFloat closed = NSEqualRects(adjusted, dia) ? 0 : amount;
         CGFloat windowBase = DPOwnerCornerRadius(subject) + DPWindowPadding;
-        CGFloat expected = MAX(0, layerBase + closed * MAX(0, windowBase - layerBase) + DPWindowCornerGrowth(window));
-        if (fabs(layer.cornerRadius - expected) > 0.5)
-            return DPWindowCorners.on ? @"web page corners aren’t concentric with the window" : @"web page corners keep the chosen radius";
+        CALayer *clips[] = { left, right != left ? right : nil };
+        for (size_t i = 0; i < 2; i++) {
+            CALayer *layer = clips[i];
+            if (!layer) continue;
+            NSArray *saved = DPGet(layer, &DPRoundedBaseKey);
+            CGFloat layerBase = saved ? [saved[0] doubleValue] : layer.cornerRadius;
+            CGFloat expected = MAX(0, layerBase + closed * MAX(0, windowBase - layerBase) + DPWindowCornerGrowth(window));
+            if (fabs(layer.cornerRadius - expected) > 0.5)
+                return DPWindowCorners.on ? @"web page corners aren’t concentric with the window" : @"web page corners keep the chosen radius";
+        }
     }
     return nil;
 }
