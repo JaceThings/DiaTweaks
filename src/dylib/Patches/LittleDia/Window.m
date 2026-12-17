@@ -237,6 +237,13 @@ static void DPRememberFrame(NSWindow *window) {
     DPSaveLittleDiaFrame(window.frame);
 }
 
+static BOOL DPOtherLittleDiaShowing(NSWindow *closing) {
+    for (NSWindow *window in NSApp.windows)
+        if (window != closing && DPIsLittleDiaWindow(window) && window.visible && !window.miniaturized && !DPGet(window, &DPClosedKey))
+            return YES;
+    return NO;
+}
+
 static void DPWindowWillClose(NSWindow *window) {
     if (!DPIsLittleDiaWindow(window)) return;
     DPSet(window, &DPClosedKey, @YES);
@@ -244,12 +251,14 @@ static void DPWindowWillClose(NSWindow *window) {
     if (DPLittleDiaRemember.on) DPRememberFrame(window);
     pid_t source = [DPGet(window, &DPSourceKey) intValue];
     BOOL key = window.isKeyWindow, promoted = [DPGet(window, &DPPromotedKey) boolValue];
+    // Going back to the app a link came from would send the other Little Dia windows behind it too.
+    BOOL others = DPOtherLittleDiaShowing(window);
     NSArray<NSDictionary *> *stack = DPWindowStack();
     dispatch_async(dispatch_get_main_queue(), ^{
         if (promoted) {
             DPBringBackPutAway(nil);
             DPShowMainWindow();
-        } else if (!DPHideAgain() && key && source) DPReturnToSource(source, window, stack);
+        } else if (!others && !DPHideAgain() && key && source) DPReturnToSource(source, window, stack);
     });
 }
 
