@@ -7,6 +7,8 @@
 // (TabContentView's PreviewHoverTracker) or a pinned tab's card.
 
 static NSHashTable<NSView *> *DPShields;  // nil while no shield is up, so every hook returns at once.
+static BOOL DPCardsBlocked;
+static char DPOwnCardKey;
 
 static BOOL DPWindowUnder(NSWindow *window, NSWindow *shieldWindow) {
     for (NSWindow *w = shieldWindow; w; w = w.parentWindow)
@@ -91,18 +93,24 @@ static void DPControl_mouseEntered(NSView *self, SEL _cmd, NSEvent *event) {
     if (DPFlag(self, "isHovered")) DPSendExit(self, self, event);
 }
 
-// TabPreviewUI's hover card for pinned tabs and folders, which a mouse listener opens by location, not a tracking area.
+// TabPreviewUI's hover card for pinned tabs and folders, which a mouse listener opens by location, not a tracking area. Never
+// ordered out here: Dia's presenter skips re-adding a card whose parent is unchanged, so one we hid could stay hidden.
 static void DPCard_orderWindow(NSWindow *self, SEL _cmd, NSWindowOrderingMode place, NSInteger other) {
-    if (place != NSWindowOut && DPShields && DPHoverShieldOver(NSEvent.mouseLocation, nil)) return;
+    BOOL ours = DPHoverShieldIsOwnCard(self);
+    if (place != NSWindowOut && !ours && (DPCardsBlocked || (DPShields && DPHoverShieldOver(NSEvent.mouseLocation, nil)))) return;
     DPCallOriginal(DPCard_orderWindow, self, place, other);
 }
+
+void DPHoverShieldTagCard(NSWindow *window) {
+    if (window) objc_setAssociatedObject(window, &DPOwnCardKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+BOOL DPHoverShieldIsOwnCard(NSWindow *window) { return window && [objc_getAssociatedObject(window, &DPOwnCardKey) boolValue]; }
 
 static void DPHookIf(const char *name, SEL sel, IMP imp) {
     if (objc_getClass(name)) DPHook(name, sel, imp);
 }
 
-void DPHoverShieldAdd(NSView *view) {
-    if (!view) return;
+static void DPHoverShieldInstall(void) {
     static dispatch_once_t once;
     dispatch_once(&once, ^{
         DPHookIf(DPDiaHoverTracker, @selector(mouseEntered:), (IMP)DPTracker_mouseEntered);
@@ -111,6 +119,17 @@ void DPHoverShieldAdd(NSView *view) {
         DPHookIf(DPDiaHoverableControl, @selector(mouseEntered:), (IMP)DPControl_mouseEntered);
         DPHookIf(DPDiaPinnedTabCard, @selector(orderWindow:relativeTo:), (IMP)DPCard_orderWindow);
     });
+}
+
+void DPHoverShieldBlockCards(BOOL block) {
+    if (block) DPHoverShieldInstall();
+    DPCardsBlocked = block;
+}
+BOOL DPHoverShieldBlocksCards(void) { return DPCardsBlocked; }
+
+void DPHoverShieldAdd(NSView *view) {
+    if (!view) return;
+    DPHoverShieldInstall();
     if (!DPShields) DPShields = [NSHashTable weakObjectsHashTable];
     [DPShields addObject:view];
 }

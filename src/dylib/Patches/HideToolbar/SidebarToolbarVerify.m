@@ -1,5 +1,6 @@
 #import "SidebarToolbar.h"
 #import "Patches/WindowControlsInSidebar/CornerGap.h"
+#import "StdPatch/HoverShield.h"
 
 // Everything is looked up with DPFindViews, not through our own state or hooks, so a restore that never ran shows as a failure.
 static NSUInteger DPCountIn(NSWindow *window, const char *className) {
@@ -42,8 +43,11 @@ static NSString *DPVerifyGivenBack(NSWindow *window) {
         NSView *tab = container.window == window ? DPSidebarTabArea(container) : nil;
         if (tab && NSMinY(tab.frame) >= DPSidebarFieldTop(container) + DPSidebarRowHeight - 0.5) return @"the tab area is still moved down";
     }
+    // The site card's window: Dia's tab hover card carrying ours (tagged for HoverShield), or our fallback panel. Dia's own hover
+    // cards for its tabs aren't tagged.
     Class card = objc_getClass("DPSitePanelWindow");
-    for (NSWindow *child in window.childWindows) if (card && [child isKindOfClass:card] && child.visible) return @"the site card is still open";
+    for (NSWindow *child in window.childWindows)
+        if (child.visible && ((card && [child isKindOfClass:card]) || DPHoverShieldIsOwnCard(child))) return @"the site card is still open";
     return nil;
 }
 

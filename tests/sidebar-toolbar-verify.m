@@ -105,6 +105,17 @@ int main(void) {
         CHECK([Verify() containsString:@"DPSidebarFieldView"], "a field left behind fails verify");
         [stray removeFromSuperview];
         CHECK(!Verify(), "and passes again once it's all back");
+        // The site card left open: in Dia's tab hover card (tagged as ours) it fails verify; Dia's own hover card doesn't.
+        NSWindow *hover = [[ShownWindow alloc] initWithContentRect:NSMakeRect(-30000, -30000, 200, 200) styleMask:NSWindowStyleMaskBorderless
+                                                           backing:NSBackingStoreBuffered defer:NO];
+        hover.releasedWhenClosed = NO;
+        [window addChildWindow:hover ordered:NSWindowAbove];
+        CHECK(!Verify(), "Dia's own hover card open doesn't fail verify");
+        gOwnCards = [NSHashTable weakObjectsHashTable];
+        [gOwnCards addObject:hover];
+        CHECK([Verify() containsString:@"site card"], "the site card left open in Dia's hover card fails verify");
+        [window removeChildWindow:hover];
+        gOwnCards = nil;
 
         // Tabs at the top (no footer): the same exit checks.
         DPToolbarInSidebar.on = YES;

@@ -58,7 +58,11 @@ NSRect (*DPCardFieldRect)(NSWindow *window);  // Where Command Bar opens the fie
 NSWindow *gCardAsk;                            // The window a field click asked for the card in.
 void DPAskForCard(NSWindow *window) { gCardAsk = window; }
 CGFloat (*DPCardRadius)(NSWindow *window);     // And its corners.
-NSFont *(*DPCardTextFont)(NSWindow *window);     // The card's text size.
+NSString *(*DPCardURL)(NSWindow *window);       // And what it shows there.
+NSImage *(*DPCardFavicon)(NSWindow *window);
+NSString *(*DPCardSearchTemplate)(NSWindow *window);
+NSFont *(*DPCardTextFont)(NSWindow *window);     // And its text size.
+NSString *DPEngineURLForWindow(NSWindow *window) { return nil; }  // Search Engine Name in Chat Toggle's.
 
 NSHashTable<NSView *> *DPPanes;  // Hide Toolbar's content panes, which a test adds its panes to.
 DPPatch DPProfileEmoji;          // Space names read its emojis.
@@ -71,3 +75,5 @@ NSNotificationName const DPSitePanelDidChangeNotification = @"DPSitePanelDidChan
 void DPInstallSitePanel(NSRect (*fieldRect)(NSWindow *window)) {}
 void DPCloseSitePanel(void) { gPanelCloses++; gStubPanelUp = NO; }
 void DPToggleSitePanel(NSView *anchor) {}
+static NSHashTable<NSWindow *> *gOwnCards;  // Windows a test tags as the site card's (HoverShield.m's tag).
+BOOL DPHoverShieldIsOwnCard(NSWindow *window) { return [gOwnCards containsObject:window]; }

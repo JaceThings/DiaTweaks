@@ -225,6 +225,7 @@ DPSidebarTheme *DPSidebarThemeFor(NSWindow *window) {
     return theme;
 }
 
+// Here, with the theme, not in SidebarToolbarAssets.m: the site card's tests link that file without the theme.
 CGFloat DPSidebarStandardRadius(NSWindow *window) {
     CGFloat radius = window ? DPSidebarThemeFor(window).tileRadius : 0;
     return radius > 0 ? radius : DPSidebarTileRadius;
