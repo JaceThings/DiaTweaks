@@ -18,7 +18,20 @@
 
 enum { DPPageVisible = 2 };
 
+NSNotificationName const DPUnloadStateDidChangeNotification = @"DPUnloadStateDidChange";
+static NSUInteger DPEpoch;
+
+NSUInteger DPUnloadEpoch(void) { return DPEpoch; }
+NSUInteger DPTrackedPageCount(void);
+
 static NSHashTable *DPPages, *DPDiscarded, *DPUnloadOnHide;
+
+static void DPUnloadStateChanged(void) {
+    DPEpoch++;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        [NSNotificationCenter.defaultCenter postNotificationName:DPUnloadStateDidChangeNotification object:nil];
+    });
+}
 static NSMapTable<NSWindow *, NSMapTable<NSString *, id> *> *DPPanePages;
 static NSMapTable<id, NSString *> *DPPagePaneID;
 
@@ -85,8 +98,10 @@ void DPRecordVisiblePanePages(void) {
 
 static void DPForgetPage(id page) {
     if (!page) return;
+    BOOL wasTracked = [DPPages containsObject:page];
     [DPPages removeObject:page];
     [DPDiscarded removeObject:page];
+    if (wasTracked) DPUnloadStateChanged();
     [DPUnloadOnHide removeObject:page];
     NSString *paneID = [DPPagePaneID objectForKey:page];
     [DPPagePaneID removeObjectForKey:page];
@@ -193,6 +208,8 @@ id DPPageByURL(NSString *tabID, NSString *contentID, NSURL *url) {
     return sharing.count == 1 && [sharing containsObject:tabID] ? DPPageAt(url, contentID) : nil;
 }
 
+NSUInteger DPTrackedPageCount(void) { return DPPages.count; }
+
 BOOL DPPageIsDiscarded(id page) { return page && [DPDiscarded containsObject:page]; }
 
 BOOL DPPageIsVisible(id page) {
@@ -221,7 +238,10 @@ static void DPPage_setVisibility(id self, SEL _cmd, NSInteger visibility) {
     if ([self respondsToSelector:@selector(visibility)] && [self respondsToSelector:@selector(discard)]) {
         if (DPIsNonTabPage(self)) DPForgetPage(self);
         else {
-            [DPPages addObject:self];
+            if (![DPPages containsObject:self]) {
+                [DPPages addObject:self];
+                DPUnloadStateChanged();
+            }
             DPRecordPagePane(self);
         }
     }
@@ -231,7 +251,10 @@ static void DPPage_setVisibility(id self, SEL _cmd, NSInteger visibility) {
     BOOL recorded = DPRecordPagePane(self);
     if (![DPPages containsObject:self]) return;
     if (visibility == DPPageVisible) {
-        [DPDiscarded removeObject:self];
+        if ([DPDiscarded containsObject:self]) {
+            [DPDiscarded removeObject:self];
+            DPUnloadStateChanged();
+        }
         if (!recorded && DPUnloadTab.on) {
             __weak id weakSelf = self;
             dispatch_async(dispatch_get_main_queue(), ^{ if (weakSelf) DPRecordPagePane(weakSelf); });
@@ -253,7 +276,10 @@ static void DPPage_setVisibility(id self, SEL _cmd, NSInteger visibility) {
 // Discard can be declined (e.g. playing audio), so only the finalize callback marks it unloaded.
 static void DPWebContent_finalizeDiscard(id self, SEL _cmd, id page, BOOL discarded) {
     DPCallOriginal(DPWebContent_finalizeDiscard, self, page, discarded);
-    if (discarded && page) [DPDiscarded addObject:page];
+    if (discarded && page && ![DPDiscarded containsObject:page]) {
+        [DPDiscarded addObject:page];
+        DPUnloadStateChanged();
+    }
 }
 
 static void DPWebContent_didClose(id self, SEL _cmd, id page, id sessionID) {
