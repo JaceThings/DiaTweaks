@@ -192,7 +192,7 @@ int main(void) {
 
         [DPSettingsDefaults() setBool:YES forKey:@"showExperimentalTweaks"];
         DPLoadPatches();
-        expect(DPPatchCount == 113, @"the dylib lists 113 tweaks");
+        expect(DPPatchCount == 105, @"the dylib lists 105 tweaks");
         // Dia's classes aren't here, so every tweak would look unavailable; this test is about the layout.
         for (NSUInteger i = 0; i < DPPatchCount; i++) DPPatches[i]->unavailable = NO;
 
@@ -214,7 +214,6 @@ int main(void) {
         expectBefore(order, @"pullRequestRepo", @"commandBarHideTab");
         expectBefore(order, @"sidebarGrain", @"profileEmoji");
         expectBefore(order, @"profileEmoji", @"profileColorPicker");
-        expectBefore(order, @"profileColorPicker", @"privateWindowTheme");
         expectBefore(order, @"turnOffAI", @"skipAccount");
         // Window Material copies the corner radius Window Corners sets, so only installLate can order them.
         expect(DPPatchNamed(@"windowMaterial")->installLate, @"Window Material installs late");
@@ -226,7 +225,7 @@ int main(void) {
         expectEqual(@(groups.count), @15, @"Overview has 13 sections, Paused and Experimental");
         NSUInteger rows = 0;
         for (NSUInteger i = 1; i < groups.count; i++) rows += DPRowsIn(groups[i]).count;
-        expectEqual(@(rows), @71, @"Overview has 70 tweak and folder rows and the experimental row");
+        expectEqual(@(rows), @63, @"Overview has 62 tweak and folder rows and the experimental row");
         expect(DPRowTitled(overview, @"Sidebar Address Pill") != nil, @"the sidebar address pill has a settings row");
         for (NSString *folder in @[ @"Pinned Tabs", @"Hide AI Prompts & Buttons", @"Password Managers" ])
             expect(DPRowTitled(overview, folder) != nil, [NSString stringWithFormat:@"Overview has a %@ folder row", folder]);
