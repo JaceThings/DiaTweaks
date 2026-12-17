@@ -63,7 +63,7 @@ BOOL DPWindowSidebarDocked(NSWindow *window) {
 // From 1.61 the lights sit in a corner view over the toolbar, so with the sidebar closed they fade with it.
 BOOL DPCornerFollowsToolbar(NSView *corner, NSView *bar) {
     NSWindow *window = corner.window;
-    if (!window || !bar || bar.window != window || (window.styleMask & NSWindowStyleMaskFullScreen) || DPTabsAtTop(window) ||
+    if (!window || !bar || bar.window != window || DPTabsAtTop(window) ||
         DPWindowSidebarDocked(window))
         return NO;
     NSRect cornerRect = [corner convertRect:corner.bounds toView:nil], barRect = [bar convertRect:bar.bounds toView:nil];
