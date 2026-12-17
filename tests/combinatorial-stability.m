@@ -128,6 +128,7 @@ NSDictionary *DPDefaultGroupTabsShortcut(void) { return @{ @"keyCode" : @5, @"mo
 // LittleDia runtime stubs (LinkMenu.m + Options.m are real)
 DPPatch DPHideCommandBarChat = { .key = @"hideCommandBarChat" };
 DPPatch DPLittleDia = { .key = @"littleDia", .title = @"Little Dia", .detail = @"", .symbol = @"macwindow", .tint = @"systemMintColor", .section = @"Links" };
+DPPatch DPNewTabNextToCurrent;
 DPPatch DPLittleDiaTabLinks = { .key = @"littleDiaTabLinks", .title = @"Open Links from Tabs", .detail = @"", .symbol = @"macwindow", .tint = @"systemMintColor", .requires = @"littleDia" };
 static NSHashTable<NSWindow *> *gLittleDiaWindows;
 static NSMutableArray<NSURL *> *gLittleDiaOpenedLinks;
