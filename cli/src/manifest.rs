@@ -1,4 +1,8 @@
-use std::{collections::HashSet, fmt::Write, fs, io};
+use std::{
+    collections::{BTreeMap, HashSet},
+    fmt::Write,
+    fs, io,
+};
 
 use anyhow::{anyhow, bail, Context, Result};
 use serde::Deserialize;
@@ -22,6 +26,9 @@ pub struct Patch {
     pub disabled_by: Option<String>,
     #[serde(default)]
     pub covered_by: Option<String>,
+    /// Comma-separated keys this tweak turns on, and keeps on while it's on.
+    #[serde(default)]
+    pub turns_on: Option<String>,
     #[serde(default)]
     pub relaunch: bool,
     #[serde(default)]
@@ -101,7 +108,14 @@ impl Manifest {
             .patches
             .iter()
             .flat_map(|patch| [&patch.requires, &patch.disabled_by, &patch.covered_by])
-            .flatten();
+            .flatten()
+            .map(String::as_str)
+            .chain(
+                manifest
+                    .patches
+                    .iter()
+                    .flat_map(|patch| keys(&patch.turns_on)),
+            );
         for key in links {
             if manifest.index(key).is_none() {
                 return Err(broken(format!(
@@ -138,6 +152,8 @@ impl Manifest {
         for mut patch in local {
             if keys.insert(patch.key.clone()) {
                 patch.local = true;
+                // As in the dylib, which ignores a local tweak's turnsOn.
+                patch.turns_on = None;
                 accepted.push(patch);
             }
         }
@@ -202,6 +218,85 @@ impl Manifest {
         (!has_option_on).then_some(disabler)
     }
 
+    /// The tweaks this one turns on.
+    pub fn turns_on(&self, index: usize) -> Vec<usize> {
+        keys(&self.patches[index].turns_on)
+            .filter_map(|key| self.index(key))
+            .filter(|&target| target != index)
+            .collect()
+    }
+
+    /// The tweak that's on and turns this one on, so this one can't be turned off.
+    pub fn locked_by(&self, index: usize, state: &[bool]) -> Option<usize> {
+        (0..self.patches.len()).find(|&locker| {
+            locker != index && state[locker] && self.turns_on(locker).contains(&index)
+        })
+    }
+
+    /// The saved flag that says `by` turned `target` on, named as the dylib's DPTurnedOnKey names it.
+    pub fn turned_on_key(&self, by: usize, target: usize) -> String {
+        let key = &self.patches[target].key;
+        let mut chars = key.chars();
+        let first = chars.next().map(|c| c.to_ascii_uppercase());
+        format!(
+            "{}Enabled{}{}",
+            self.patches[by].key,
+            first.map(String::from).unwrap_or_default(),
+            chars.as_str()
+        )
+    }
+
+    /// The turned-on flags to forget so `target` stays on: those of tweaks that turn it on but are off in `wanted`.
+    /// For a choice the user made, as the dylib's DPKeepTurnedOn does.
+    pub fn keep_turned_on(&self, target: usize, wanted: &[bool]) -> Vec<String> {
+        (0..self.patches.len())
+            .filter(|&by| !wanted[by] && self.turns_on(by).contains(&target))
+            .map(|by| self.turned_on_key(by, target))
+            .collect()
+    }
+
+    /// Applies every turnsOn to `wanted`, as the dylib's DPSaveTurnsOn does to the saved switches. `saved` reads a
+    /// turned-on flag (None when there's none); returns the flags to write (Some) or delete (None).
+    pub fn bind(
+        &self,
+        wanted: &mut [bool],
+        saved: impl Fn(&str) -> Option<bool>,
+    ) -> Vec<(String, Option<bool>)> {
+        let mut records: BTreeMap<String, Option<bool>> = BTreeMap::new();
+        for _ in 0..8 {
+            let mut again = false;
+            for by in 0..self.patches.len() {
+                for target in self.turns_on(by) {
+                    let record = self.turned_on_key(by, target);
+                    let current = records
+                        .get(&record)
+                        .copied()
+                        .unwrap_or_else(|| saved(&record));
+                    if wanted[by] && !wanted[target] {
+                        wanted[target] = true;
+                        records.insert(record, Some(true));
+                        again = true;
+                    } else if let (false, Some(turned_on)) = (wanted[by], current) {
+                        let needed = turned_on && wanted[target];
+                        // Another tweak still needs it: keep the record, so the last one to go off turns it off.
+                        if needed && self.locked_by(target, wanted).is_some() {
+                            continue;
+                        }
+                        records.insert(record, None);
+                        if needed {
+                            wanted[target] = false;
+                            again = true;
+                        }
+                    }
+                }
+            }
+            if !again {
+                break;
+            }
+        }
+        records.into_iter().collect()
+    }
+
     pub fn title(&self, index: usize) -> &str {
         &self.patches[index].title
     }
@@ -231,6 +326,9 @@ impl Manifest {
                 "does nothing while {} is off",
                 self.title(required)
             ));
+        }
+        if let Some(locker) = self.locked_by(index, state).filter(|_| state[index]) {
+            notes.push(format!("needed by {}", self.title(locker)));
         }
         if let Some(cover) = self.covered_by(index, state) {
             notes.push(format!("{} hides this too", self.title(cover)));
@@ -319,6 +417,14 @@ impl Manifest {
             ),
         }
     }
+}
+
+fn keys(list: &Option<String>) -> impl Iterator<Item = &str> {
+    list.as_deref()
+        .unwrap_or("")
+        .split(',')
+        .map(str::trim)
+        .filter(|key| !key.is_empty())
 }
 
 fn normalize(name: &str) -> String {
@@ -461,5 +567,110 @@ mod tests {
             }"#,
         );
         assert!(dangling.is_err());
+    }
+
+    #[test]
+    fn turns_on_locks_records_and_releases_only_what_it_turned_on() {
+        let manifest = load_json(
+            r#"{
+                "version": 1,
+                "patches": [
+                    {"key": "commandBar", "title": "Command Bar", "detail": "C", "defaultOn": false, "requires": null, "disabledBy": null},
+                    {"key": "toolbarInSidebar", "title": "Toolbar in Sidebar", "detail": "T", "defaultOn": false, "requires": null, "disabledBy": null, "turnsOn": "commandBar"}
+                ]
+            }"#,
+        )
+        .unwrap();
+        let record = "toolbarInSidebarEnabledCommandBar";
+        assert_eq!(manifest.turned_on_key(1, 0), record);
+        assert_eq!(manifest.locked_by(0, &[true, true]), Some(1));
+        assert_eq!(manifest.locked_by(0, &[true, false]), None);
+        assert_eq!(
+            manifest.annotations(0, &[true, true]),
+            vec!["needed by Toolbar in Sidebar"]
+        );
+
+        let mut wanted = [false, true];
+        assert_eq!(
+            manifest.bind(&mut wanted, |_| None),
+            vec![(record.into(), Some(true))]
+        );
+        assert_eq!(wanted, [true, true]);
+
+        let mut wanted = [true, false];
+        assert_eq!(
+            manifest.bind(&mut wanted, |_| Some(true)),
+            vec![(record.into(), None)]
+        );
+        assert_eq!(wanted, [false, false]);
+
+        assert_eq!(
+            manifest.keep_turned_on(0, &[true, false]),
+            vec![record.to_string()]
+        );
+        assert!(manifest.keep_turned_on(0, &[true, true]).is_empty());
+
+        let mut wanted = [true, false];
+        assert!(manifest.bind(&mut wanted, |_| None).is_empty());
+        assert_eq!(wanted, [true, false], "on beforehand, so it stays on");
+
+        let dangling = load_json(
+            r#"{"version": 1, "patches": [
+                {"key": "a", "title": "A", "detail": "A", "defaultOn": false, "requires": null, "disabledBy": null, "turnsOn": "missing"}
+            ]}"#,
+        );
+        assert!(dangling.is_err());
+    }
+
+    #[test]
+    fn a_shared_target_goes_off_with_the_last_tweak_that_needs_it() {
+        let manifest = load_json(
+            r#"{"version": 1, "patches": [
+                {"key": "target", "title": "T", "detail": "T", "defaultOn": false, "requires": null, "disabledBy": null},
+                {"key": "first", "title": "A", "detail": "A", "defaultOn": false, "requires": null, "disabledBy": null, "turnsOn": "target"},
+                {"key": "second", "title": "B", "detail": "B", "defaultOn": false, "requires": null, "disabledBy": null, "turnsOn": "target"}
+            ]}"#,
+        )
+        .unwrap();
+        let mut flags: BTreeMap<String, bool> = BTreeMap::new();
+        let step = |wanted: &mut [bool], flags: &mut BTreeMap<String, bool>| {
+            for (key, value) in manifest.bind(wanted, |key| flags.get(key).copied()) {
+                match value {
+                    Some(value) => flags.insert(key, value),
+                    None => flags.remove(&key),
+                };
+            }
+        };
+
+        let mut wanted = [false, true, false];
+        step(&mut wanted, &mut flags);
+        wanted[2] = true;
+        step(&mut wanted, &mut flags);
+        assert_eq!(wanted, [true, true, true]);
+        wanted[1] = false;
+        step(&mut wanted, &mut flags);
+        assert_eq!(wanted, [true, false, true], "the other still needs it");
+        wanted[2] = false;
+        step(&mut wanted, &mut flags);
+        assert_eq!(
+            wanted,
+            [false, false, false],
+            "off with the last one, since one of them turned it on"
+        );
+        assert!(flags.is_empty(), "and no record is left behind");
+
+        let mut wanted = [true, true, false];
+        step(&mut wanted, &mut flags);
+        wanted[2] = true;
+        step(&mut wanted, &mut flags);
+        wanted[1] = false;
+        step(&mut wanted, &mut flags);
+        wanted[2] = false;
+        step(&mut wanted, &mut flags);
+        assert_eq!(
+            wanted,
+            [true, false, false],
+            "on beforehand, so it stays on"
+        );
     }
 }

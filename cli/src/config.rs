@@ -69,6 +69,7 @@ struct Prepared {
     wanted: Vec<bool>,
     sets: Vec<(usize, bool)>,
     clears: Vec<usize>,
+    records: Vec<(String, Option<bool>)>,
     settings: Vec<(String, CFType)>,
     cleared_settings: Vec<String>,
     resets: Vec<String>,
@@ -245,6 +246,31 @@ impl Prepared {
                 wanted[index] = patch.default_on;
             }
         }
+        // An imported tweak that turns others on does so here too, as it would in Settings.
+        let unbound = wanted.clone();
+        // A tweak the file turns on stays on, even if the file turns off the one that had turned it on.
+        let forgotten: Vec<String> = plan
+            .tweaks
+            .iter()
+            .filter(|&(_, &on)| on)
+            .flat_map(|(&index, _)| manifest.keep_turned_on(index, &wanted))
+            .collect();
+        let saved = tweaks::recorded(prefs);
+        prepared.records = manifest.bind(&mut wanted, |key| {
+            (!forgotten.iter().any(|name| name == key))
+                .then(|| saved(key))
+                .flatten()
+        });
+        for key in forgotten {
+            if saved(&key).is_some() && !prepared.records.iter().any(|(name, _)| *name == key) {
+                prepared.records.push((key, None));
+            }
+        }
+        for index in (0..wanted.len()).filter(|&index| wanted[index] != unbound[index]) {
+            prepared.sets.retain(|&(set, _)| set != index);
+            prepared.clears.retain(|&clear| clear != index);
+            prepared.sets.push((index, wanted[index]));
+        }
         prepared.changes = (0..wanted.len())
             .filter(|&index| wanted[index] != before[index])
             .collect();
@@ -289,6 +315,12 @@ impl Prepared {
         }
         for &(index, on) in &self.sets {
             prefs.set(&manifest.patches[index].key, on);
+        }
+        for (key, value) in &self.records {
+            match value {
+                Some(on) => prefs.set(key, *on),
+                None => prefs.clear(key),
+            }
         }
         for (key, value) in &self.settings {
             prefs.set_value(key, value);

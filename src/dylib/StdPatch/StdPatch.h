@@ -102,6 +102,15 @@ static inline void DPSyncMonitor(__strong id *monitor, BOOL on, NSEventMask mask
         DP_LOCAL_ABI, sizeof(DPPatch)};                                                                                     \
     DPPatch name =
 
+// DP_TURNS_ON(name, @"key", @"other,keys"): the tweak `key` can't work without the comma-separated tweaks, which may
+// live in other folders. Turning it on turns them on, they stay on while it is, and turning it off turns back off only
+// the ones it turned on. A section entry rather than a DPPatch field, so DPPatch, and local tweaks' ABI, stay as they are.
+typedef struct {
+    __unsafe_unretained NSString *key, *turnsOn;
+} DPTurnsOnEntry;
+#define DP_TURNS_ON(name, patchKey, keys) \
+    __attribute__((used, no_sanitize("address"), section("__DATA,__dpturnson"))) static const DPTurnsOnEntry name = {patchKey, keys}
+
 extern DPPatch *const *DPPatches;
 extern NSUInteger DPPatchCount;
 DPPatch *DPPatchNamed(NSString *key);
@@ -112,6 +121,9 @@ void DPApplySavedSettings(void);
 BOOL DPEffectiveOn(DPPatch *patch);
 BOOL DPAnimating(void);
 BOOL DPSavedOn(DPPatch *patch);
+DPPatch *DPLockedBy(DPPatch *patch);  // The tweak that turnsOn this one and is on, so this one can't be turned off.
+NSString *DPTurnedOnKey(DPPatch *patch, DPPatch *target);  // Saved while `patch` turned `target` on, so turning it off undoes only that.
+void DPKeepTurnedOn(DPPatch *target);  // Forget that an off tweak turned `target` on, so it stays on: for a choice the user made.
 NSString *DPChoice(DPPatch *patch);
 void DPSetChoice(DPPatch *patch, NSString *value);
 void DPMigrateSettings(NSUserDefaults *defaults);

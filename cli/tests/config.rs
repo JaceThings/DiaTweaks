@@ -309,6 +309,74 @@ fn merge_import_keeps_everything_the_file_does_not_mention() {
 }
 
 #[test]
+fn an_imported_tweak_turns_on_what_it_needs_and_replace_turns_it_back_off() {
+    let sandbox = Sandbox::new("bound");
+    fs::write(
+        sandbox.path().join("patches.json"),
+        r#"{"version": 1, "patches": [
+            {"key": "commandBar", "title": "Open New Tabs in Command Bar", "detail": "C", "defaultOn": false, "requires": null, "disabledBy": null},
+            {"key": "toolbarInSidebar", "title": "Toolbar in Sidebar", "detail": "T", "defaultOn": false, "requires": null, "disabledBy": null, "turnsOn": "commandBar"}
+        ]}"#,
+    )
+    .unwrap();
+
+    let file = json!({"version": 1, "tweaks": {"toolbarInSidebar": true, "commandBar": false}});
+    let output = sandbox.import(&file, &[]);
+    assert!(output.status.success(), "{}", err(&output));
+    assert!(out(&output).contains("Turned on Open New Tabs in Command Bar."));
+    assert_eq!(sandbox.saved("commandBar").as_deref(), Some("1"));
+    assert_eq!(
+        sandbox
+            .saved("toolbarInSidebarEnabledCommandBar")
+            .as_deref(),
+        Some("1")
+    );
+    let exported = sandbox.exported();
+    assert_eq!(exported["tweaks"]["commandBar"], true);
+    assert!(!exported
+        .to_string()
+        .contains("toolbarInSidebarEnabledCommandBar"));
+
+    let output = sandbox.import(&json!({"version": 1, "tweaks": {}}), &["--replace"]);
+    assert!(output.status.success(), "{}", err(&output));
+    assert_eq!(sandbox.saved("toolbarInSidebarEnabledCommandBar"), None);
+    assert_ne!(sandbox.saved("commandBar").as_deref(), Some("1"));
+
+    // Explicitly on in the file: the user's choice wins over the record.
+    sandbox.import(
+        &json!({"version": 1, "tweaks": {"toolbarInSidebar": true}}),
+        &[],
+    );
+    assert_eq!(
+        sandbox
+            .saved("toolbarInSidebarEnabledCommandBar")
+            .as_deref(),
+        Some("1")
+    );
+    let output = sandbox.import(
+        &json!({"version": 1, "tweaks": {"toolbarInSidebar": false, "commandBar": true}}),
+        &[],
+    );
+    assert!(output.status.success(), "{}", err(&output));
+    assert_eq!(sandbox.saved("commandBar").as_deref(), Some("1"));
+    assert_eq!(sandbox.saved("toolbarInSidebarEnabledCommandBar"), None);
+
+    // Not mentioned: it goes off with the tweak that turned it on.
+    sandbox.run(&["off", "commandBar"]);
+    sandbox.import(
+        &json!({"version": 1, "tweaks": {"toolbarInSidebar": true}}),
+        &[],
+    );
+    let output = sandbox.import(
+        &json!({"version": 1, "tweaks": {"toolbarInSidebar": false}}),
+        &[],
+    );
+    assert!(output.status.success(), "{}", err(&output));
+    assert!(out(&output).contains("Turned off Open New Tabs in Command Bar."));
+    assert_eq!(sandbox.saved("toolbarInSidebarEnabledCommandBar"), None);
+}
+
+#[test]
 fn replace_import_resets_portable_keys_and_nothing_else() {
     let sandbox = Sandbox::new("replace");
     sandbox.run(&["on", "showAddressField", "hideToolbar"]);

@@ -23,6 +23,7 @@ Each patch is one folder in `src/dylib/Patches/`, built on StdPatch: `src/dylib/
 - `.apply` applies a toggle at once. Without it the patch animates: `progress` eases between 0 and 1 while `.relayout` runs each frame.
 - `.relaunch` says the tweak only changes when Dia opens, like a launch flag or an extension: pausing or resuming it finishes at the next launch, and `diatweaks pause` names it.
 - `.section` is its group in Settings. `.requires` and `.disabledBy` take another patch's key; a patch that requires another is listed as an option on that one's page instead of in a section.
+- `DP_TURNS_ON(name, @"key", @"other,keys")` names tweaks in other folders that a tweak can't work without. Turning it on turns them on, they stay on while it is, and turning it off turns back off only the ones it turned on. It's the one link that changes another folder's switch, so StdPatch keeps it, for Settings, `diatweaks` and imports alike.
 - List the Dia classes it relies on in `.classes`. On a Dia version without one of them, the patch stays off and Settings shows it as unavailable.
 - Give it a `.verify` that looks at Dia's views and returns `nil` when they match `on`, or a few words saying what's wrong. Find the views with `DPFindViews`, not through your own hooks, so a hook that never ran shows up as a failure.
 - Keep files to about 100 lines. Split a big patch into several files in its folder.

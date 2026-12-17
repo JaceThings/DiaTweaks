@@ -134,6 +134,52 @@ fn on_off_and_toggle_flip_tweaks() {
     );
 }
 
+const BOUND: &str = r#"{"version": 1, "patches": [
+    {"key": "commandBar", "title": "Open New Tabs in Command Bar", "detail": "C", "defaultOn": false, "requires": null, "disabledBy": null},
+    {"key": "toolbarInSidebar", "title": "Toolbar in Sidebar", "detail": "T", "defaultOn": false, "requires": null, "disabledBy": null, "turnsOn": "commandBar"}
+]}"#;
+
+#[test]
+fn a_tweak_turns_on_and_locks_what_it_needs_and_turns_off_only_that() {
+    let sandbox = Sandbox::new("bound");
+    fs::write(sandbox.path().join("patches.json"), BOUND).unwrap();
+
+    let on = sandbox.run(&["on", "toolbarInSidebar"]);
+    assert!(on.status.success(), "{}", err(&on));
+    assert!(out(&on).contains("Turned on Open New Tabs in Command Bar."));
+    assert!(out(&on).contains("Turned on Toolbar in Sidebar."));
+    let list = sandbox.run(&["ls"]);
+    assert!(out(&list).contains("Open New Tabs in Command Bar (needed by Toolbar in Sidebar)"));
+
+    let refused = sandbox.run(&["off", "commandBar"]);
+    assert!(!refused.status.success());
+    assert!(err(&refused).contains(
+        "Open New Tabs in Command Bar is needed by Toolbar in Sidebar, so it stays on while Toolbar in Sidebar is on."
+    ));
+
+    let off = sandbox.run(&["off", "toolbarInSidebar"]);
+    assert!(off.status.success(), "{}", err(&off));
+    assert!(out(&off).contains("Turned off Open New Tabs in Command Bar."));
+    assert_eq!(
+        out(&sandbox.run(&["ls"])),
+        "off  commandBar        Open New Tabs in Command Bar\noff  toolbarInSidebar  Toolbar in Sidebar\n"
+    );
+
+    // Already on beforehand, so it stays on.
+    sandbox.run(&["on", "commandBar"]);
+    sandbox.run(&["on", "toolbarInSidebar"]);
+    let off = sandbox.run(&["off", "toolbarInSidebar"]);
+    assert!(off.status.success(), "{}", err(&off));
+    assert!(!out(&off).contains("Command Bar"));
+    assert!(out(&sandbox.run(&["ls"])).starts_with("on   commandBar"));
+
+    // Both at once is fine: nothing is left needing it.
+    sandbox.run(&["on", "toolbarInSidebar"]);
+    let both = sandbox.run(&["off", "toolbarInSidebar", "commandBar"]);
+    assert!(both.status.success(), "{}", err(&both));
+    assert!(out(&sandbox.run(&["ls"])).starts_with("off  commandBar"));
+}
+
 #[test]
 fn naming_nothing_outside_a_terminal_explains_how() {
     let sandbox = Sandbox::new("nothing");

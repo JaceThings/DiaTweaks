@@ -236,7 +236,7 @@ static void DPSetRowControlsEnabled(NSView *view, BOOL enabled) {
                 for (NSView *view in appeared) if (view.window && !view.hidden) view.animator.alphaValue = 1;
             }];
         });
-    _note.stringValue = DPWhyDisabled(_patch) ?: @"";
+    _note.stringValue = DPWhyDisabled(_patch) ?: DPWhyLocked(_patch) ?: @"";
     _note.hidden = !_note.stringValue.length;
 }
 @end

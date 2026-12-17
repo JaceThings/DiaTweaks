@@ -48,7 +48,7 @@ NSUInteger DPHiddenExperimentalCount(void) {
 }
 
 NSString *DPActiveSummary(DPPatch *patch) {
-    NSString *why = DPWhyDisabled(patch);
+    NSString *why = DPWhyDisabled(patch) ?: DPWhyLocked(patch);
     if (why || !DPShownOn(patch)) return why;
     NSMutableArray<NSString *> *options = [NSMutableArray new];
     DPForEachOption(patch, ^(DPPatch *option) {
@@ -66,6 +66,12 @@ NSString *DPWhyDisabled(DPPatch *patch) {
         if (!DPShownOn(required)) return [NSString stringWithFormat:@"Needs %@.", required->title];
     DPPatch *cover = DPPatchNamed(patch->coveredBy);
     return DPShownOn(cover) ? [NSString stringWithFormat:@"%@ hides this too.", cover->title] : nil;
+}
+
+// Only the switch locks: the tweak's own options stay free to change.
+NSString *DPWhyLocked(DPPatch *patch) {
+    DPPatch *locker = DPSavedOn(patch) ? DPLockedBy(patch) : NULL;
+    return locker ? [NSString stringWithFormat:@"Needed by %@.", locker->title] : nil;
 }
 
 NSString *DPWhyHiddenBy(DPPatch *disabler) {
@@ -181,7 +187,7 @@ void DPSetTweaksPaused(BOOL paused, NSWindow *window) {
 
 - (void)sync {
     self.state = DPShownOn(self.patch) ? NSControlStateValueOn : NSControlStateValueOff;
-    self.enabled = !DPWhyDisabled(self.patch) && !DPPaused;
+    self.enabled = !DPWhyDisabled(self.patch) && !DPWhyLocked(self.patch) && !DPPaused;
     NSString *hint = DPWhyHidden(self.patch);
     DPSetHint(self.hiddenIcon, hint);
     self.hiddenIcon.hidden = !hint;
