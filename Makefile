@@ -310,7 +310,7 @@ build/diapatch-passkeys: tests/diapatch-passkeys.m src/diapatch/Disclaim.m src/d
 	clang $(CFLAGS) -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc/diapatch -framework Foundation -framework CoreGraphics -framework Security -o $@ tests/diapatch-passkeys.m
 
 build/passkeys-origin: tests/passkeys-origin.m src/diapatch/Passkeys.m src/diapatch/Disclaim.m $(addprefix src/diapatch/,Passkeys.h LaunchServices.h Disclaim.h) | build
-	clang $(CFLAGS) -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc -framework Foundation -framework CoreGraphics -o $@ tests/passkeys-origin.m src/diapatch/Disclaim.m
+	clang $(CFLAGS) -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc -framework Foundation -framework CoreGraphics -framework Security -o $@ tests/passkeys-origin.m src/diapatch/Disclaim.m
 
 build/passkeys-managers: tests/passkeys-managers.m tests/passkeys-managers.js $(PASSKEYS)/page.js | build
 	clang $(CFLAGS) -fsanitize=address,undefined -fno-sanitize-recover=all -framework Foundation -framework JavaScriptCore -o $@ tests/passkeys-managers.m
