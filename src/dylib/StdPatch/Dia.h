@@ -31,6 +31,10 @@
 #define DPDiaPinnedPeekTile     "_TtC5TabUI23TabDockItemPeekTileView"
 #define DPDiaPinnedTabCard      "_TtC12TabPreviewUIP33_0170D9E3E5C7E28EB9CF80A3A0FFD69325TabHoverMenuPopoverWindow"
 #define DPDiaTabPopoverVC       "_TtC5TabUI24TabPopoverViewController"
+// The hover card's background (vibrancy in light, a solid fill in dark), and its window's root view controller's card chrome
+// (ARCUI.PopoverBackgroundView: 12 pt corners, hairlines and shadow, 22 pt inside the window). Both are real from Objective-C.
+#define DPDiaTabPopoverMaterial "_TtC5TabUIP33_DF90C98687C0C764C4DA74424665B38232TabPopoverMaterialBackgroundView"
+#define DPDiaHoverCardChromeIvar "$__lazy_storage_$_containerView"
 #define DPDiaPinnedTabOutline   "_TtC5TabUIP33_CFF5B89D7BC9743BBA6108D119E2E37020SelectionOutlineView"
 #define DPDiaContentPane        "_TtC11ContentPane15ContentPaneView"
 #define DPDiaContentContainer   "_TtC6Window20ContentContainerView"
@@ -85,6 +89,7 @@
 #define DPDiaCommandBar         "_TtC15BoostCommandBar8RootView"
 #define DPDiaCommandBarInput    "_TtC15BoostCommandBar18InputContainerView"
 #define DPDiaCommandBarText     "_TtC15BoostCommandBar17TextContainerView"
+#define DPDiaCommandBarIcon     "_TtC15BoostCommandBar17IconContainerView"
 #define DPDiaCommandBarSuggestions "_TtC15BoostCommandBar15SuggestionsView"
 #define DPDiaSuggestionCell     "_TtC15BoostCommandBar23SuggestionTableViewCell"
 #define DPDiaSuggestionTitle    "_TtC15BoostCommandBar19SuggestionTitleView"

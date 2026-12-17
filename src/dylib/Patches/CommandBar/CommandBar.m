@@ -7,6 +7,7 @@
 #import "Patches/CommandBar/HideTab.h"
 #import "Patches/CommandBar/CommandBarOverlay.h"
 #import "Patches/CompactCommandBar/CompactCommandBar.h"
+#import "StdPatch/HoverShield.h"
 
 extern DPPatch DPCommandBar, DPCommandBarBlur, DPCommandBarDarken, DPCommandBarShadow, DPCommandBarInteractive, DPCommandBarKeepText;
 char DPOverlayKey;
@@ -315,6 +316,10 @@ static void DPRefreshShade(DPCommandBarOverlay *overlay) {
 }
 
 void DPShowShade(DPCommandBarOverlay *overlay) {
+    if (DPAnchoredBar(overlay)) {  // A card over the field: nothing behind it, whatever Blur, Darken and Shadow say.
+        DPRemoveShade(overlay);
+        return DPStyleCard(overlay.panel, YES);
+    }
     NSString *returnID = DPTabID(overlay.returnTab);
     BOOL show = returnID && ![(NSSet *)DPGet(overlay.host, &DPBlankKey) containsObject:returnID];
     BOOL blur = show && DPCommandBarBlur.on && DPTuned(DPBlurWindowKey);
@@ -347,6 +352,8 @@ static void DPFitText(DPCommandBarOverlay *overlay, NSTextView *text);
 // ⌘L's popover reports another collapsed height than the new tab bar, so both place their top from that window's new tab bar height.
 - (NSRect)frameForPanelSize:(NSSize)size {
     if (DPIsKind(self.page, DPDiaPopover)) {
+        NSRect card;
+        if (DPCardFrame(self, size, &card)) return card;
         size.width = MIN(652, NSWidth((DPCardIn(self.host) ?: self).bounds) - 28);
         CGFloat anchor = self.host ? [DPGet(self.host, &DPAnchorKey) doubleValue] : 0, full = DPFullHeight(self.panel, size.height);
         NSRect frame = DPBarFrame(self, NSMakeSize(size.width, full), anchor ?: full - DPSuggestionsHeight(self.panel));
@@ -479,6 +486,7 @@ NSView *DPBlankPage(NSWindow *window) {
 }
 
 id DPDismiss(DPCommandBarOverlay *overlay, BOOL closing) {
+    DPHoverShieldRemove(overlay.panel);
     DPNoteSpare(DPTabID(overlay.openedTab), NO);
     DPStopWatching(overlay);
     DPShowTabRow(DPTabID(overlay.openedTab), closing);
@@ -490,6 +498,8 @@ id DPDismiss(DPCommandBarOverlay *overlay, BOOL closing) {
     NSView *page = overlay.page, *panel = overlay.panel, *home = DPGet(panel, &DPHomeKey);
     DPSet(page, &DPOverlayKey, nil);
     DPSet(panel, &DPHomeKey, nil);
+    DPCardForget(overlay);
+    DPStyleCard(panel, NO);
     panel.shadow = nil;
     if (panel && home) [home addSubview:panel];
     for (NSView *view in overlay.shownShadows) view.hidden = YES;
@@ -682,6 +692,7 @@ id DPWatchKeys(DPCommandBarOverlay *overlay) {
     if (text)
         overlay.textWatch = @[ [NSNotificationCenter.defaultCenter addObserverForName:NSTextDidChangeNotification object:text queue:nil usingBlock:^(NSNotification *note) {
             DPFitText(weak, note.object);
+            DPCardTextChanged(weak);
         }] ];
     NSEventMask mask = NSEventMaskKeyDown | NSEventMaskLeftMouseUp | NSEventMaskLeftMouseDown | NSEventMaskRightMouseDown;
     return [NSEvent addLocalMonitorForEventsMatchingMask:mask handler:^NSEvent *(NSEvent *event) {
@@ -788,6 +799,7 @@ static DPCommandBarOverlay *DPLiftBar(NSView *page, id tabBehind) {
     DPSet(window, &DPOverlayKey, overlay);
     DPSet(panel, &DPHomeKey, panel.superview);
     [overlay addSubview:panel];
+    DPHoverShieldAdd(panel);  // It can sit over the sidebar, which mustn't hover through it.
     NSMutableArray<NSView *> *shadows = [NSMutableArray array];
     for (NSView *view in panel.subviews)
         if (DPIsKind(view, DPDiaShadowView) && view.hidden) {
@@ -936,7 +948,8 @@ static void DPPanel_setFrame(NSView *self, SEL _cmd, NSRect frame) {
     if (![self.superview isKindOfClass:DPCommandBarOverlay.class]) return DPCallOriginal(DPPanel_setFrame, self, frame);
     DPCommandBarOverlay *overlay = (DPCommandBarOverlay *)self.superview;
     if (DPIsKind(overlay.page, DPDiaPopover)) {
-        frame.size.height = DPFullHeight(self, frame.size.height) + DPStyleAsNewTab(self);
+        CGFloat grown = DPAnchoredBar(overlay) ? DPCardStyleText(self, YES) : DPStyleAsNewTab(self);
+        frame.size.height = DPFullHeight(self, frame.size.height) + grown;
         overlay.sizedAt = CACurrentMediaTime();
     }
     frame = [overlay frameForPanelSize:frame.size];
@@ -1119,6 +1132,7 @@ static void DPShowWhenBuilt(DPCommandBarOverlay *overlay) {
         CFTimeInterval now = CACurrentMediaTime();
         if (!(toolbar.alphaValue == 1 && now - overlay.sizedAt > 0.02) && now - opened < 0.5) return;
         [timer invalidate];
+        DPCardShowAddress(overlay);
         DPRemoveAnimations(overlay.panel.layer);
         overlay.alphaValue = overlay.shade.alphaValue = 1;
         DPFinishHandOver(overlay.host);
