@@ -10,6 +10,7 @@
 #define DPDiaReloadIcon         "_TtC13NavigationBar14ReloadIconView"
 #define DPDiaHoverTracker       "_TtC5ARCUI16ViewHoverTracker"
 #define DPDiaHoverableButton    "_TtC5ARCUI15HoverableButton"
+#define DPDiaHoverableControl   "_TtC5ARCUI16HoverableControl"
 #define DPDiaSidebarHeader      "_TtC10TabSidebar17SidebarHeaderView"
 #define DPDiaSidebarCorner      "_TtC10TabSidebar17SidebarCornerView"
 #define DPDiaTrafficLights      "_TtC5ARCUI21WindowStandardButtons"
@@ -133,3 +134,34 @@
 
 // Dia's ArcWebContentsNavigationDisposition, numbered differently from Chromium's.
 enum { DPIgnoreAction = 0, DPCurrentTab = 1, DPForegroundTab = 2, DPBackgroundTab = 3, DPNewWindow = 5, DPPopup = 6, DPSplitView = 9, DPPeekDisposition = 11 };
+
+// Dia's Swift stored properties, read or written in place. Swift gives its ivars an empty type encoding, so a slot is used only when
+// the encoding is that (or an Objective-C one at least `size` long, as tests declare) and the ivar has `size` bytes before the next
+// one. Anything else (a renamed or retyped property) gives NULL, never a slot that would spill into its neighbour.
+#include <malloc/malloc.h>
+static inline void *DPDiaIvarTyped(id object, const char *name, size_t size, const char **type) {
+    for (Class cls = object && name ? object_getClass(object) : Nil; cls; cls = class_getSuperclass(cls)) {
+        unsigned count = 0;
+        Ivar *ivars = class_copyIvarList(cls, &count), found = NULL;
+        for (unsigned i = 0; i < count && !found; i++) if (!strcmp(ivar_getName(ivars[i]) ?: "", name)) found = ivars[i];
+        ptrdiff_t offset = found ? ivar_getOffset(found) : 0, end = (ptrdiff_t)class_getInstanceSize(cls);
+        for (unsigned i = 0; found && i < count; i++)
+            if (ivar_getOffset(ivars[i]) > offset && ivar_getOffset(ivars[i]) < end) end = ivar_getOffset(ivars[i]);
+        free(ivars);
+        if (!found) continue;
+        const char *encoding = ivar_getTypeEncoding(found) ?: "";
+        NSUInteger declared = SIZE_MAX;
+        @try { if (*encoding) NSGetSizeAndAlignment(encoding, &declared, NULL); } @catch (NSException *e) { declared = 0; }
+        if (type) *type = encoding;
+        return end - offset >= (ptrdiff_t)size && declared >= size ? (uint8_t *)(__bridge void *)object + offset : NULL;
+    }
+    return NULL;
+}
+static inline void *DPDiaIvar(id object, const char *name, size_t size) { return DPDiaIvarTyped(object, name, size, NULL); }
+// An object Dia keeps in a stored property: pointer-sized, an object encoding (or Swift's empty one) and a heap object; else nil.
+static inline id DPDiaObject(id object, const char *name) {
+    const char *type = NULL;
+    void **slot = DPDiaIvarTyped(object, name, sizeof(void *), &type);
+    if (!slot || ((uintptr_t)slot % sizeof(void *)) || (*type && *type != '@') || !*slot) return nil;
+    return malloc_zone_from_ptr(*slot) ? (__bridge id)*slot : nil;
+}
