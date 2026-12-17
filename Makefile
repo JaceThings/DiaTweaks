@@ -403,16 +403,17 @@ check: $(addprefix check-,$(SIDEBAR_TOOLBAR_TESTS))
 
 # The site card that ⚙︎ opens. Its colours come from Toolbar in Sidebar's DPDiaColor.
 SITE_PANEL_STYLE := $(addprefix $(HIDE_TOOLBAR_DIR)/,SitePanelStyle.m SidebarToolbarAssets.m)
-SITE_PANEL_SHELL := $(addprefix $(HIDE_TOOLBAR_DIR)/,SitePanel.m SitePanelOpen.m SitePanelCard.m SitePanelWindow.m SitePanelGuard.m \
-	SitePanelKeys.m SitePanelActions.m SitePanelTile.m SitePanelFooter.m) src/dylib/StdPatch/HoverShield.m $(SITE_PANEL_STYLE)
-SITE_PANEL_GRID := $(addprefix $(HIDE_TOOLBAR_DIR)/,SitePanelExtensions.m SitePanelExtTile.m SitePanelPin.m)
+SITE_PANEL_SHELL := $(addprefix $(HIDE_TOOLBAR_DIR)/,SitePanel.m SitePanelOpen.m SitePanelCard.m SitePanelChrome.m SitePanelPlace.m \
+	SitePanelWindow.m SitePanelDiaCard.m SitePanelRadius.m SitePanelAnimate.m SitePanelGuard.m SitePanelKeys.m SitePanelActions.m SitePanelTile.m \
+	SitePanelHeader.m SitePanelMore.m) src/dylib/StdPatch/HoverShield.m $(SITE_PANEL_STYLE)
+SITE_PANEL_GRID := $(addprefix $(HIDE_TOOLBAR_DIR)/,SitePanelExtensions.m SitePanelExtGrid.m SitePanelExtTile.m SitePanelPin.m)
 SITE_PANEL_ROWS := $(addprefix $(HIDE_TOOLBAR_DIR)/,SitePanelSettings.m SitePanelSettingRow.m SitePanelSettingMenu.m)
 SITE_PANEL_DATA := $(addprefix $(HIDE_TOOLBAR_DIR)/,SitePanelData.m SitePanelTypes.m)
 SITE_PANEL_DEPS := $(wildcard $(HIDE_TOOLBAR_DIR)/SitePanel*.h src/dylib/StdPatch/*.h) $(O_HOOK) $(O_VIEWS)
 SITE_PANEL_TESTS := site-panel-shell site-panel-toggle site-panel-close site-panel-ext site-panel-pin site-panel-section \
-	site-panel-settings site-panel-layout site-panel-data site-panel-track
+	site-panel-settings site-panel-layout site-panel-data site-panel-track site-panel-diacard
 
-build/site-panel-shell build/site-panel-toggle build/site-panel-close: build/site-panel-%: tests/site-panel-%.m $(SITE_PANEL_SHELL) $(SITE_PANEL_DEPS) | build
+build/site-panel-shell build/site-panel-toggle build/site-panel-close build/site-panel-diacard: build/site-panel-%: tests/site-panel-%.m $(SITE_PANEL_SHELL) $(SITE_PANEL_DEPS) | build
 	clang $(CFLAGS) -MMD -MP -Isrc/dylib -framework AppKit -framework QuartzCore -o $@ $< $(SITE_PANEL_SHELL) $(O_HOOK) $(O_VIEWS)
 
 build/site-panel-ext build/site-panel-pin: build/site-panel-%: tests/site-panel-%.m tests/site-panel-ext.h $(SITE_PANEL_GRID) $(SITE_PANEL_STYLE) $(SITE_PANEL_DEPS) $(O_APP) | build

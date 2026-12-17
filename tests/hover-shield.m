@@ -70,6 +70,13 @@ static NSTrackingArea *DPExitArea(NSEvent *event) {
 }
 @end
 
+static int gOrdered;
+@interface _TtC12TabPreviewUIP33_0170D9E3E5C7E28EB9CF80A3A0FFD69325TabHoverMenuPopoverWindow : NSWindow
+@end
+@implementation _TtC12TabPreviewUIP33_0170D9E3E5C7E28EB9CF80A3A0FFD69325TabHoverMenuPopoverWindow
+- (void)orderWindow:(NSWindowOrderingMode)place relativeTo:(NSInteger)other { gOrdered += place == NSWindowOut ? 100 : 1; }
+@end
+
 @interface DPTestWindow : NSWindow
 @end
 @implementation DPTestWindow
@@ -192,6 +199,34 @@ int main(void) {
         DPReset();
         [tracker mouseMoved:DPMove(covered)];
         check("a deallocated shield drops out", gMoved == 1 && !DPHoverShieldOver(covered, row));
+
+        // Dia's hover card: an untagged one is kept out under a shield, and everywhere while cards are blocked; a tagged one (ours)
+        // always orders in; ordering out always goes through.
+        Class cardClass = NSClassFromString(@"_TtC12TabPreviewUIP33_0170D9E3E5C7E28EB9CF80A3A0FFD69325TabHoverMenuPopoverWindow");
+        NSWindow *dia = [[cardClass alloc] initWithContentRect:NSMakeRect(0, 0, 10, 10) styleMask:NSWindowStyleMaskBorderless backing:NSBackingStoreBuffered defer:NO];
+        NSWindow *ours = [[cardClass alloc] initWithContentRect:NSMakeRect(0, 0, 10, 10) styleMask:NSWindowStyleMaskBorderless backing:NSBackingStoreBuffered defer:NO];
+        DPHoverShieldTagCard(ours);
+        check("only ours is tagged", DPHoverShieldIsOwnCard(ours) && !DPHoverShieldIsOwnCard(dia) && !DPHoverShieldIsOwnCard(nil));
+        NSPoint mouse = NSEvent.mouseLocation;
+        NSWindow *cover = [[DPTestWindow alloc] initWithContentRect:NSMakeRect(mouse.x - 50, mouse.y - 50, 100, 100) styleMask:NSWindowStyleMaskBorderless
+                                                            backing:NSBackingStoreBuffered defer:NO];
+        DPHoverShieldAdd(cover.contentView);
+        gOrdered = 0;
+        [dia orderWindow:NSWindowAbove relativeTo:0];
+        [ours orderWindow:NSWindowAbove relativeTo:0];
+        check("under a shield: Dia's card stays out, ours orders in", gOrdered == 1);
+        [dia orderWindow:NSWindowOut relativeTo:0];
+        check("ordering out is never blocked", gOrdered == 101);
+        DPHoverShieldRemove(cover.contentView);
+        gOrdered = 0;
+        DPHoverShieldBlockCards(YES);
+        [dia orderWindow:NSWindowAbove relativeTo:0];
+        check("blocked: Dia's card stays out with no shield up", gOrdered == 0 && DPHoverShieldBlocksCards() && !DPShields);
+        [ours orderWindow:NSWindowAbove relativeTo:0];
+        check("but ours orders in", gOrdered == 1);
+        DPHoverShieldBlockCards(NO);
+        [dia orderWindow:NSWindowAbove relativeTo:0];
+        check("unblocked, Dia's card orders in again", gOrdered == 2 && !DPHoverShieldBlocksCards());
     }
     if (failures) return printf("%d failure(s)\n", failures), 1;
     printf("hover-shield: ok\n");

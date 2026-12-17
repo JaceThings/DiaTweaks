@@ -444,6 +444,8 @@ int main(void) {
         DPToolbarInSidebar.install();
         CHECK(DPToolbarHostedHook == DPSidebarToolbarShowing, "install lets Hide Toolbar ask whether the sidebar holds the toolbar");
         CHECK(DPCardFieldRect == DPSidebarFieldWindowRect, "and gives Command Bar the field's rect for its card, by pointer, not by name");
+        CHECK(DPCardURL == DPSidebarToolbarURL && DPCardFavicon == DPSidebarFieldFavicon && DPCardSearchTemplate == DPEngineURLForWindow,
+              "and the tab's whole address, its favicon and the search engine for what the card shows");
 
         CHECK(DPToolbarSidebarSyncHook == DPSidebarToolbarSyncAll, "install lets Hide Toolbar's relayout re-check the sidebar");
         container.needsLayout = YES;

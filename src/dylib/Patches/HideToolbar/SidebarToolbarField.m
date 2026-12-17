@@ -67,7 +67,7 @@
     _buttonsShown = show;
     self.needsLayout = YES;
     [NSAnimationContext runAnimationGroup:^(NSAnimationContext *context) {
-        context.duration = 0.12;
+        context.duration = DPHoverFade;
         self->_linkButton.animator.alphaValue = self->_siteButton.animator.alphaValue = show ? 1 : 0;
     }];
 }
