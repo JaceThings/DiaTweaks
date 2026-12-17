@@ -231,6 +231,38 @@ static NSMenu *DPPinnedTab_menuForEvent(NSView *self, SEL _cmd, NSEvent *event) 
     return menu;
 }
 
+// Shared by every tab asked in the same moment, since reading each tab's address walks all of them.
+static NSCountedSet<NSURL *> *DPRecentURLCounts(void) {
+    static NSCountedSet<NSURL *> *counts;
+    static CFAbsoluteTime when;
+    if (!counts || CFAbsoluteTimeGetCurrent() - when > 0.25) {
+        counts = DPScriptTabURLCounts();
+        when = CFAbsoluteTimeGetCurrent();
+    }
+    return counts;
+}
+
+// Dia restores a tab without loading it and loads it when you open it, so a tab behind the one you're on with no page we can find is unloaded too.
+BOOL DPTabIsUnloaded(NSView *tab) {
+    NSString *tabID = nil, *contentID = nil;
+    NSURL *url = nil;
+    BOOL dock = DPIsKind(tab, DPDiaPinnedTab);
+    if (dock) {
+        if (!DPPinnedTabInfo(tab, &tabID, &contentID)) return NO;
+        url = DPScriptTabURL(tab.window, tabID);
+    } else if (!DPTabViewInfo(tab, &tabID, &contentID, &url)) {
+        return NO;
+    }
+    id page = DPPageForPane(tab.window, contentID) ?: DPPageByURL(tabID, contentID, url);
+    if (page) return DPPageIsDiscarded(page);
+    if (!DPTrackedPageCount() || DPTabOpen(tab, tabID)) return NO;
+    // A page open in a pinned tab that we haven't seen yet is loaded.
+    NSView *pane = dock ? nil : DPFindView(tab, ^BOOL(NSView *view) { return DPIsKind(view, DPDiaTabContentView); });
+    if (pane && DPIsOpenPinned(pane)) return NO;
+    // Tabs sharing an address can't be told apart, so the page may be another one's.
+    return url && [DPRecentURLCounts() countForObject:url] <= 1;
+}
+
 static NSArray<NSString *> *DPGroupTabIDs(NSView *group) {
     id tabs = DPSwiftValue(DPControllerOf(group), @"tabControllers");
     if (![tabs isKindOfClass:NSDictionary.class]) return nil;

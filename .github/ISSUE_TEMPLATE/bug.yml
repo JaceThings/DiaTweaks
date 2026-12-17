@@ -65,6 +65,7 @@ body:
         - Delete Profile from Sidebar
         - Tidy Tabs
         - Unload Tabs
+        - Dim Unloaded Tabs
         - Clean Tab Titles
         - Undo Closing a Tab
         - Group Tabs by Domain

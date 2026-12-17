@@ -12,3 +12,9 @@ BOOL DPPageIsDiscarded(id page);
 BOOL DPPageIsVisible(id page);
 BOOL DPPageIsTracked(id page);
 void DPUnloadPage(id page, id before);
+
+// Posted on the main queue whenever a page is unloaded or loads again.
+extern NSNotificationName const DPUnloadStateDidChangeNotification;
+NSUInteger DPUnloadEpoch(void);
+NSUInteger DPTrackedPageCount(void);
+BOOL DPTabIsUnloaded(NSView *tab);

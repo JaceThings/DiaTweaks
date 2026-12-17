@@ -706,6 +706,28 @@ static void TestRegularAndSidebarPinnedTabs(_TtC3ADK18WebContentChromium *chromi
     pinNavPage.onDiscard = ^(ArcWebContents *p) { [chromium webContents:p finalizeDiscardRequest:YES]; };
     Trigger([DPTabContextMenu(pinNavTab) itemWithTitle:@"Unload Tab"]);
     Check([DPTabContextMenu(pinNavTab) itemWithTitle:@"Unload Tab"] == nil, @"finalized discard hides Unload Tab on navigated pinned tab");
+    Check(DPTabIsUnloaded(pinNavTab), @"a pinned tab whose page was discarded reads as unloaded");
+    Check(!DPTabIsUnloaded(pinHomeTab), @"a sidebar pinned tab that was opened again doesn't read as unloaded");
+    Check(!DPTabIsUnloaded(regTab) && regPage.discardCount == 0, @"a tab whose page is still loaded doesn't read as unloaded");
+    NSUInteger epochBefore = DPUnloadEpoch();
+    __block BOOL notified = NO;
+    id observer = [NSNotificationCenter.defaultCenter addObserverForName:DPUnloadStateDidChangeNotification object:nil queue:nil
+                                                              usingBlock:^(NSNotification *note) { notified = YES; }];
+    [pinNavPage setVisibility:2];
+    DrainMainQueue();
+    [NSNotificationCenter.defaultCenter removeObserver:observer];
+    Check(DPUnloadEpoch() == epochBefore + 1 && notified, @"loading an unloaded page again posts the unload-state notification");
+    Check(!DPTabIsUnloaded(pinNavTab), @"a pinned tab that loads again no longer reads as unloaded");
+
+    NSString *idleTabID = @"77777777-7777-7777-7777-777777777771", *idlePaneID = @"77777777-7777-7777-7777-777777777772";
+    NSString *frontTabID = @"77777777-7777-7777-7777-777777777773", *frontPaneID = @"77777777-7777-7777-7777-777777777774";
+    _TtC5TabUI7TabView *idleTab = MakeTabView(win, idleTabID, idlePaneID, @"https://idle.test/", NO, NO, @"none", nil);
+    _TtC5TabUI7TabView *frontNoPageTab = MakeTabView(win, frontTabID, frontPaneID, @"https://front.test/", NO, NO, @"primary", nil);
+    sw.appleScriptTabs = [sw.appleScriptTabs arrayByAddingObjectsFromArray:@[ MakeScriptTab(idleTabID, @"https://idle.test/"), MakeScriptTab(frontTabID, @"https://front.test/") ]];
+    Check(DPTabIsUnloaded(idleTab), @"a tab behind the one you're on with no page reads as unloaded");
+    Check(!DPTabIsUnloaded(frontNoPageTab), @"the tab you're on never reads as unloaded");
+    Check(!DPTabIsUnloaded(pinClosedTab), @"a tab sharing its address with another can't be told apart, so it doesn't read as unloaded");
+    Check(!DPTabIsUnloaded(pinFallbackTab), @"an open pinned tab we haven't seen a page for doesn't read as unloaded");
 
     NSMenuItem *fbItem = [DPTabContextMenu(pinFallbackTab) itemWithTitle:@"Unload Tab"];
     Check(fbItem != nil && fbItem.enabled, @"untracked open pinned tab falls back to keep-pinned close");
