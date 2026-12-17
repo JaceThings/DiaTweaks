@@ -1,0 +1,90 @@
+#import <AppKit/AppKit.h>
+#import "Patches/HideToolbar/HideToolbar.h"
+
+// Toolbar in Sidebar keeps the sidebar header's row where Hide Toolbar lifts it in a window, in full screen too. Dia lays the header
+// out again there when the sidebar is hidden and shown, putting the row back 5 points lower, and the sidebar's rows follow it; with
+// nothing lifting it in full screen, the row stayed low, and after exiting full screen until the next hide and show.
+DPPatch DPRevealToolbarOnHover, DPShowToolbarWithSidebar, DPShowToolbarOnNewTab, DPShowToolbarWithTopTabs;
+BOOL DPBesideSidebar(NSView *view) { return NO; }
+DPPatch DPHidePeekURLBar;
+BOOL DPPaneInPeek(NSView *pane) { return NO; }
+BOOL DPLittleDiaIsOver(NSWindow *window) { return NO; }
+void DPRepaintTabs(NSWindow *window) {}
+
+#define VIEW(name) @interface name : NSView @end @implementation name - (BOOL)isFlipped { return YES; } @end
+VIEW(_TtC10TabSidebar17SidebarHeaderView)
+VIEW(_TtC10TabSidebar26SidebarContainerFooterView)  // A sidebar footer: the tabs are in the sidebar.
+VIEW(_TtC10TabSidebar17SidebarCornerView)
+VIEW(_TtC11ContentPane15ContentPaneView)
+VIEW(_TtC13NavigationBar17NavigationBarView)
+VIEW(_TtC11BookmarkBar15BookmarkBarView)
+
+@interface DPFlippedContent : NSView
+@end
+@implementation DPFlippedContent
+- (BOOL)isFlipped { return YES; }
+@end
+
+// A window that says it is in full screen without going there.
+@interface DPFullScreenWindow : NSWindow
+@property BOOL fullScreen;
+@end
+@implementation DPFullScreenWindow
+- (NSWindowStyleMask)styleMask { return super.styleMask | (self.fullScreen ? NSWindowStyleMaskFullScreen : 0); }
+@end
+
+static BOOL gHosted;  // Whether the sidebar shows the toolbar's rows: off while it's hidden.
+static BOOL Hosted(NSWindow *window) { return gHosted; }
+
+static int failures;
+#define CHECK(cond, msg) do { if (!(cond)) { printf("FAIL: %s\n", msg); failures++; } } while (0)
+
+static const NSRect DiaRow = {{18, 9}, {262, 34}};  // Where Dia's header layout puts the row, in a window or full screen.
+
+// Dia laying the header out again, as showing the sidebar does: the row goes back to Dia's place, then the header's layout runs.
+static CGFloat Relayout(NSView *header, NSStackView *row) {
+    row.frame = DiaRow;
+    header.needsLayout = YES;
+    [header layoutSubtreeIfNeeded];
+    return NSMinY(row.frame);
+}
+
+int main(void) {
+    @autoreleasepool {
+        [NSApplication sharedApplication];
+        DPHideToolbar.on = YES;
+        DPHideToolbar.progress = 1;
+        DPHideToolbar.install();
+        DPToolbarHostedHook = Hosted;
+        DPFullScreenWindow *window = [[DPFullScreenWindow alloc] initWithContentRect:NSMakeRect(-30000, -30000, 800, 600)
+                                                                           styleMask:NSWindowStyleMaskBorderless
+                                                                             backing:NSBackingStoreBuffered defer:NO];
+        window.contentView = [[DPFlippedContent alloc] initWithFrame:NSMakeRect(0, 0, 800, 600)];
+        NSView *header = [[_TtC10TabSidebar17SidebarHeaderView alloc] initWithFrame:NSMakeRect(0, 0, 286, 50)];
+        NSStackView *row = [[NSStackView alloc] initWithFrame:DiaRow];
+        [header addSubview:row];
+        [window.contentView addSubview:header];
+        [window.contentView addSubview:[[_TtC10TabSidebar26SidebarContainerFooterView alloc] initWithFrame:NSMakeRect(0, 559, 286, 41)]];
+
+        gHosted = YES;
+        CHECK(Relayout(header, row) == 4, "in a window the row is lifted to the corner");
+        window.fullScreen = YES;
+        CHECK(Relayout(header, row) == 4, "in full screen, the sidebar hidden and shown, the row stays lifted");
+        gHosted = NO;
+        CHECK(Relayout(header, row) == 9, "in full screen without the toolbar's rows the row is Dia's");
+        gHosted = YES;
+        CHECK(Relayout(header, row) == 4, "and lifted again once the sidebar shows them");
+        window.fullScreen = NO;
+        CHECK(Relayout(header, row) == 4, "after exiting full screen the row stays lifted");
+        for (int i = 0; i < 3; i++) {
+            window.fullScreen = !window.fullScreen;
+            gHosted = NO;
+            Relayout(header, row);
+            gHosted = YES;
+            CHECK(Relayout(header, row) == 4, "any sequence of full screen and sidebar toggles ends lifted");
+        }
+    }
+    if (failures) return 1;
+    printf("sidebar-toolbar-fullscreen: ok\n");
+    return 0;
+}

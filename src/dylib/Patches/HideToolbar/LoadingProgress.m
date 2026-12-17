@@ -8,7 +8,10 @@ static NSTimer *DPProgressTimer;
 static char DPProgressKey;
 
 static BOOL DPPaneLoading(NSView *pane) {
-    NSView *reload = DPFindView(DPSubview(pane, DPDiaToolbar), ^BOOL(NSView *view) { return DPIsKind(view, DPDiaReloadIcon); });
+    NSView *bar = DPSubview(pane, DPDiaToolbar);
+    id control = DPIsKind(bar.nextResponder, DPDiaToolbarController) ? DPDiaObject(bar.nextResponder, DPDiaToolbarReloadIvar) : nil;
+    NSView *root = [control isKindOfClass:NSView.class] ? control : bar;  // Dia's reload control, wherever Toolbar in Sidebar moved it.
+    NSView *reload = DPFindView(root, ^BOOL(NSView *view) { return DPIsKind(view, DPDiaReloadIcon); });
     BOOL *loading = DPIvar(reload, "isLoading");
     return loading && *loading;
 }
