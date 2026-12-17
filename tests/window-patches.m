@@ -1241,6 +1241,15 @@ int main(void) {
         [tileWin close];
         (void)gIsPrivate;
 
+        // A header row lifted after Dia's layout keeps the lift when Dia sets its own frame again, as it does when a tab closes.
+        NSView *liftedRow = [[NSView alloc] initWithFrame:NSMakeRect(18, 9, 258, 34)];
+        NSRect rowDia = liftedRow.frame, rowLifted = NSMakeRect(18, 4, 258, 34);
+        DPAssignSidebarRowFrame(liftedRow, rowDia, rowLifted, YES);
+        CHECK(NSEqualRects(DPSidebarRowHeldFrame(liftedRow, rowDia), rowLifted), "Dia's own row frame again keeps the lifted one");
+        CHECK(NSEqualRects(DPSidebarRowHeldFrame(liftedRow, NSMakeRect(18, 9, 300, 34)), NSMakeRect(18, 9, 300, 34)), "a new frame from Dia passes");
+        DPAssignSidebarRowFrame(liftedRow, rowDia, rowDia, YES);
+        CHECK(NSEqualRects(DPSidebarRowHeldFrame(liftedRow, rowDia), rowDia), "with no lift, Dia's frame passes");
+
         if (failures) return 1;
         puts("PASS: WindowCorners, WindowMaterial, PrivateWindowTheme, HideTrafficLights, WindowControlsInSidebar, HideTabParked, CompactCommandBar, DragWindowFromPage checks");
     }

@@ -26,6 +26,10 @@ CGFloat DPTop(NSView *pane, NSRect r);
 CGFloat DPBottom(NSView *pane, NSRect r);
 NSView *DPBookmarksUnder(NSView *pane, NSView *bar);
 BOOL DPKeptInPlace(NSView *pane);
+extern BOOL (*DPToolbarHostedHook)(NSWindow *window);
+// Called after the panes relayout (Hide Toolbar toggled, tabs moved): Toolbar in Sidebar re-checks every window.
+extern void (*DPToolbarSidebarSyncHook)(void);
+BOOL DPToolbarHostedInSidebar(NSWindow *window);
 BOOL DPTabsAtTop(NSWindow *window);
 NSString *DPVerifyKeptInPlace(DPPatch *patch);
 void DPApplyToolbar(NSView *pane);

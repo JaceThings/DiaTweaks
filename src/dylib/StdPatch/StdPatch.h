@@ -194,6 +194,7 @@ NSRect DPCloseButtonInWindow(NSView *lights);
 BOOL DPNearWindowCorner(NSRect close);
 NSRect DPSidebarRowDiaFrameFor(NSView *row, NSRect current);
 NSRect DPSidebarRowDiaFrame(NSView *row);
+NSRect DPSidebarRowHeldFrame(NSView *row, NSRect frame);  // The override's frame when Dia sets its own again
 void DPAssignSidebarRowFrame(NSView *row, NSRect dia, NSRect target, BOOL applyFrame);
 NSRect DPCorneredButtonsRow(NSView *row, NSView *lights, NSRect dia);
 void *DPIvar(id object, const char *name);

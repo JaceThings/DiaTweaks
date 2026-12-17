@@ -419,6 +419,13 @@ NSRect DPSidebarRowDiaFrame(NSView *row) {
     return row ? DPSidebarRowDiaFrameFor(row, row.frame) : NSZeroRect;
 }
 
+// Dia lays the header out again (closing a tab does) and sets the row's own frame once more: the row keeps the frame the last
+// layout gave it instead of dropping back for a moment, which would move everything that follows the row.
+NSRect DPSidebarRowHeldFrame(NSView *row, NSRect frame) {
+    NSArray *values = row ? DPGet(row, &DPSidebarRowFrameKey) : nil;
+    return values && NSEqualRects(frame, [values[0] rectValue]) ? [values[1] rectValue] : frame;
+}
+
 void DPAssignSidebarRowFrame(NSView *row, NSRect dia, NSRect target, BOOL applyFrame) {
     if (!row) return;
     if (!NSEqualRects(dia, target)) DPOverride(row, &DPSidebarRowFrameKey, @(dia), @(target));

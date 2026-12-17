@@ -7,6 +7,7 @@ static NSDictionary *DPDefaultToggleToolbarShortcut(void) { return @{ @"keyCode"
 static void DPInstallToggleToolbar(void) {
     DPKeyMonitor = [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskKeyDown handler:^NSEvent *(NSEvent *event) {
         if (!DPToggleToolbarVisibility.on || !DPShortcutMatches(event, &DPToggleToolbarVisibility)) return event;
+        if (DPToolbarHostedInSidebar(event.window)) return event;
         if (!event.isARepeat) {
             DPSetPatch(&DPHideToolbar, !DPHideToolbar.on, YES);
             [NSNotificationCenter.defaultCenter postNotificationName:DPPatchesDidChangeNotification object:nil];

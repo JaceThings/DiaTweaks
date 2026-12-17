@@ -58,6 +58,7 @@ S_VIEWS := $(call OBJSAN,src/dylib/StdPatch/Views.m)
 S_APP := $(call OBJSAN,src/dylib/StdPatch/App.m)
 S_MESSAGES := $(call OBJSAN,src/dylib/Commands/GroupTabs/Messages.m)
 S_BARTABS := $(call OBJSAN,src/dylib/Patches/CommandBar/Tabs.m)
+S_SHIELD := $(call OBJSAN,src/dylib/StdPatch/HoverShield.m)
 CLEAN_PLIST = $(2) & pid=$$!; trap 's=$$?; for d in $(1); do case "$$d" in *%s*) d=$$(printf "$$d" "$$pid");; esac; defaults delete "$$d" 2>/dev/null; rm -f "$$HOME/Library/Preferences/$$d.plist"; done; exit $$s' EXIT; wait $$pid
 
 build/obj-tweaks/%.o: tweaks/%.m
@@ -179,6 +180,9 @@ SETTLE := $(call OBJ,src/dylib/Test/Scenarios.m src/dylib/StdPatch/Patch.m $(HID
 build/toolbar-permission: tests/toolbar-permission.m $(call OBJ,$(HIDE_TOOLBAR_LAYOUT)) $(O_HOOK) $(O_VIEWS) | build
 	clang $(CFLAGS) -MMD -MP -Isrc/dylib -framework AppKit -framework QuartzCore -o $@ $(filter %.m %.o,$^)
 
+build/sidebar-toolbar-fullscreen: tests/sidebar-toolbar-fullscreen.m $(call OBJ,$(HIDE_TOOLBAR_LAYOUT)) $(O_HOOK) $(O_VIEWS) | build
+	clang $(CFLAGS) -MMD -MP -Isrc/dylib -framework AppKit -framework QuartzCore -o $@ $(filter %.m %.o,$^)
+
 build/toolbar-performance: tests/toolbar-performance.m $(call OBJSAN,$(addprefix $(HIDE_TOOLBAR_DIR)/,Layout.m Hover.m KeepBookmarks.m)) $(S_HOOK) $(S_VIEWS) | build
 	clang $(CFLAGS) $(SANITIZE) -MMD -MP -Isrc/dylib -framework AppKit -framework QuartzCore -o $@ $(filter %.m %.o,$^)
 
@@ -193,6 +197,15 @@ build/hide-toolbar-settle: tests/hide-toolbar-settle.m src/dylib/Test/Test.m $(c
 
 build/show-address-field: tests/show-address-field.m src/dylib/Patches/ShowAddressField/ShowAddressField.m $(S_HOOK) $(S_VIEWS) | build
 	clang $(CFLAGS) $(SANITIZE) -MMD -MP -Isrc/dylib -framework AppKit -o $@ tests/show-address-field.m $(S_HOOK) $(S_VIEWS)
+
+build/hover-shield: tests/hover-shield.m src/dylib/StdPatch/HoverShield.m $(S_HOOK) $(S_VIEWS) $(wildcard src/dylib/StdPatch/*.h) | build
+	clang $(CFLAGS) $(SANITIZE) -MMD -MP -Isrc/dylib -framework AppKit -o $@ tests/hover-shield.m $(S_HOOK) $(S_VIEWS)
+
+check-hover-shield: build/hover-shield
+	build/hover-shield
+
+check: check-hover-shield
+.PHONY: check-hover-shield
 
 build/destination-toggle-engine-name: tests/destination-toggle-engine-name.m src/dylib/Patches/DestinationToggleEngineName/DestinationToggleEngineName.m src/dylib/Patches/DestinationToggleEngineName/DestinationToggleEngineName.h $(S_HOOK) $(S_VIEWS) $(wildcard src/dylib/StdPatch/*.h) | build
 	clang $(CFLAGS) -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc/dylib -framework AppKit -o $@ tests/destination-toggle-engine-name.m $(S_HOOK) $(S_VIEWS)
@@ -271,8 +284,8 @@ build/command-bar-swap: tests/command-bar-swap.m src/dylib/Patches/CommandBar/Co
 build/command-bar-spare: tests/command-bar-spare.m tests/runloop.h src/dylib/Patches/CommandBar/CommandBarSpare.m src/dylib/Patches/CommandBar/CommandBarSpareMaker.m src/dylib/Patches/CommandBar/HideTab.m src/dylib/Patches/CommandBar/HideTabButton.m $(S_BARTABS) src/dylib/Patches/CommandBar/CommandBarOverlay.h src/dylib/Patches/CommandBar/HideTab.h src/dylib/Patches/CommandBar/Tabs.h $(S_HOOK) $(S_VIEWS) $(wildcard src/dylib/StdPatch/*.h) | build
 	clang $(CFLAGS) -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc/dylib -framework AppKit -framework QuartzCore -o $@ tests/command-bar-spare.m $(S_BARTABS) $(S_HOOK) $(S_VIEWS)
 
-build/command-bar-lifecycle: tests/command-bar-lifecycle.m src/dylib/StdPatch/Shortcut.m src/dylib/Patches/CommandBar/CommandBar.m $(S_BARTABS) src/dylib/Patches/CommandBar/CommandBarOverlay.h src/dylib/Patches/CommandBar/HideTab.h src/dylib/Patches/CommandBar/Tabs.h src/dylib/Patches/CommandBar/AutoPip.h src/dylib/Patches/CompactCommandBar/CompactCommandBar.h $(S_HOOK) $(S_VIEWS) $(wildcard src/dylib/StdPatch/*.h) | build
-	clang $(CFLAGS) -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc/dylib -framework AppKit -framework QuartzCore -o $@ tests/command-bar-lifecycle.m src/dylib/StdPatch/Shortcut.m $(S_BARTABS) $(S_HOOK) $(S_VIEWS)
+build/command-bar-lifecycle: tests/command-bar-lifecycle.m src/dylib/StdPatch/Shortcut.m src/dylib/Patches/CommandBar/CommandBar.m src/dylib/Patches/CommandBar/AnchoredBar.m $(S_BARTABS) src/dylib/Patches/CommandBar/CommandBarOverlay.h src/dylib/Patches/CommandBar/HideTab.h src/dylib/Patches/CommandBar/Tabs.h src/dylib/Patches/CommandBar/AutoPip.h src/dylib/Patches/CompactCommandBar/CompactCommandBar.h $(S_HOOK) $(S_VIEWS) $(S_SHIELD) $(wildcard src/dylib/StdPatch/*.h) | build
+	clang $(CFLAGS) -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc/dylib -framework AppKit -framework QuartzCore -o $@ tests/command-bar-lifecycle.m src/dylib/StdPatch/Shortcut.m $(S_BARTABS) $(S_HOOK) $(S_VIEWS) $(S_SHIELD)
 
 SIDEBAR_GRAIN_DIR := src/dylib/Patches/SidebarGrain
 SIDEBAR_GRAIN := $(call OBJ,$(addprefix $(SIDEBAR_GRAIN_DIR)/,GrainView.m GrainAppearance.m GrainMaterial.m TextureMaterial.m TexturePatterns.m GrainSettings.m GrainControls.m GrainHosts.m GrainMenu.m) \
@@ -372,6 +385,60 @@ check: check-peek-drag-links
 HIDE_TOOLBAR_OFF := $(addprefix $(HIDE_TOOLBAR_DIR)/,HideToolbar.h HideToolbar.m Layout.m Hover.m Permission.m KeepBookmarks.m PlainTab.m ProgressLine.m ProgressColors.m LoadingProgress.m) src/dylib/Patches/PeekURLBar/PeekURLBar.h
 build/hide-toolbar-off: tests/hide-toolbar-off.m $(HIDE_TOOLBAR_OFF) $(O_HOOK) $(O_VIEWS) $(wildcard src/dylib/StdPatch/*.h) | build
 	clang $(CFLAGS) -Isrc/dylib -framework AppKit -framework QuartzCore -framework Metal -o $@ tests/hide-toolbar-off.m $(O_HOOK) $(O_VIEWS)
+
+# Toolbar in Sidebar: each test builds every source through tests/sidebar-toolbar-sources.h and stubs what's outside them.
+SIDEBAR_TOOLBAR := $(wildcard $(HIDE_TOOLBAR_DIR)/SidebarToolbar*.[hm] $(HIDE_TOOLBAR_DIR)/SitePanel.h) $(HIDE_TOOLBAR_DIR)/HideToolbar.h \
+	tests/sidebar-toolbar-sources.h tests/sidebar-toolbar-diabar.h src/dylib/Patches/WindowControlsInSidebar/CornerGap.h \
+	src/dylib/Patches/CommandBar/Tabs.h src/dylib/Patches/CommandBar/Tabs.m
+SIDEBAR_TOOLBAR_TESTS := sidebar-toolbar sidebar-toolbar-nav sidebar-toolbar-redock sidebar-toolbar-reshow sidebar-toolbar-verify \
+	sidebar-toolbar-pinned sidebar-toolbar-space sidebar-toolbar-giveback
+$(addprefix build/,$(SIDEBAR_TOOLBAR_TESTS)): build/%: tests/%.m $(SIDEBAR_TOOLBAR) $(O_HOOK) $(O_VIEWS) $(wildcard src/dylib/StdPatch/*.h) | build
+	clang $(CFLAGS) -MMD -MP -Isrc/dylib -framework AppKit -framework QuartzCore -o $@ $< $(O_HOOK) $(O_VIEWS)
+
+$(addprefix check-,$(SIDEBAR_TOOLBAR_TESTS)): check-%: build/%
+	build/$*
+
+check: $(addprefix check-,$(SIDEBAR_TOOLBAR_TESTS))
+.PHONY: $(addprefix check-,$(SIDEBAR_TOOLBAR_TESTS))
+
+# The site card that ⚙︎ opens. Its colours come from Toolbar in Sidebar's DPDiaColor.
+SITE_PANEL_STYLE := $(addprefix $(HIDE_TOOLBAR_DIR)/,SitePanelStyle.m SidebarToolbarAssets.m)
+SITE_PANEL_SHELL := $(addprefix $(HIDE_TOOLBAR_DIR)/,SitePanel.m SitePanelOpen.m SitePanelCard.m SitePanelWindow.m SitePanelGuard.m \
+	SitePanelKeys.m SitePanelActions.m SitePanelTile.m SitePanelFooter.m) src/dylib/StdPatch/HoverShield.m $(SITE_PANEL_STYLE)
+SITE_PANEL_GRID := $(addprefix $(HIDE_TOOLBAR_DIR)/,SitePanelExtensions.m SitePanelExtTile.m SitePanelPin.m)
+SITE_PANEL_ROWS := $(addprefix $(HIDE_TOOLBAR_DIR)/,SitePanelSettings.m SitePanelSettingRow.m SitePanelSettingMenu.m)
+SITE_PANEL_DATA := $(addprefix $(HIDE_TOOLBAR_DIR)/,SitePanelData.m SitePanelTypes.m)
+SITE_PANEL_DEPS := $(wildcard $(HIDE_TOOLBAR_DIR)/SitePanel*.h src/dylib/StdPatch/*.h) $(O_HOOK) $(O_VIEWS)
+SITE_PANEL_TESTS := site-panel-shell site-panel-toggle site-panel-close site-panel-ext site-panel-pin site-panel-section \
+	site-panel-settings site-panel-layout site-panel-data site-panel-track
+
+build/site-panel-shell build/site-panel-toggle build/site-panel-close: build/site-panel-%: tests/site-panel-%.m $(SITE_PANEL_SHELL) $(SITE_PANEL_DEPS) | build
+	clang $(CFLAGS) -MMD -MP -Isrc/dylib -framework AppKit -framework QuartzCore -o $@ $< $(SITE_PANEL_SHELL) $(O_HOOK) $(O_VIEWS)
+
+build/site-panel-ext build/site-panel-pin: build/site-panel-%: tests/site-panel-%.m tests/site-panel-ext.h $(SITE_PANEL_GRID) $(SITE_PANEL_STYLE) $(SITE_PANEL_DEPS) $(O_APP) | build
+	clang $(CFLAGS) -MMD -MP -Isrc/dylib -Itests -framework AppKit -framework QuartzCore -o $@ $< $(SITE_PANEL_STYLE) $(O_HOOK) $(O_VIEWS) $(O_APP)
+
+build/site-panel-section: tests/site-panel-section.m tests/site-panel-types.h $(SITE_PANEL_ROWS) $(SITE_PANEL_DATA) $(SITE_PANEL_STYLE) $(SITE_PANEL_DEPS) | build
+	clang $(CFLAGS) -MMD -MP -Isrc/dylib -Itests -framework AppKit -framework QuartzCore -o $@ $< $(SITE_PANEL_ROWS) $(SITE_PANEL_DATA) $(SITE_PANEL_STYLE) $(O_HOOK) $(O_VIEWS)
+
+build/site-panel-settings: tests/site-panel-settings.m $(SITE_PANEL_ROWS) $(SITE_PANEL_STYLE) $(SITE_PANEL_DEPS) | build
+	clang $(CFLAGS) -MMD -MP -Isrc/dylib -framework AppKit -framework QuartzCore -o $@ $< $(SITE_PANEL_STYLE) $(O_HOOK) $(O_VIEWS)
+
+build/site-panel-layout: tests/site-panel-layout.m $(SITE_PANEL_SHELL) $(SITE_PANEL_GRID) $(SITE_PANEL_ROWS) $(HIDE_TOOLBAR_DIR)/SitePanelTheme.m $(SITE_PANEL_DEPS) | build
+	clang $(CFLAGS) -MMD -MP -Isrc/dylib -framework AppKit -framework QuartzCore -o $@ $< $(SITE_PANEL_SHELL) $(SITE_PANEL_GRID) $(SITE_PANEL_ROWS) \
+		$(HIDE_TOOLBAR_DIR)/SitePanelTheme.m $(O_HOOK) $(O_VIEWS)
+
+build/site-panel-data: tests/site-panel-data.m tests/site-panel-types.h $(SITE_PANEL_DATA) $(SITE_PANEL_DEPS) | build
+	clang $(CFLAGS) -MMD -MP -Isrc/dylib -Itests -framework AppKit -o $@ $< $(O_HOOK) $(O_VIEWS)
+
+build/site-panel-track: tests/site-panel-track.m $(addprefix $(HIDE_TOOLBAR_DIR)/,SitePanelContext.m SitePanelTrack.m SidebarToolbarURL.m SidebarToolbar.h) $(SITE_PANEL_DEPS) | build
+	clang $(CFLAGS) -MMD -MP -Isrc/dylib -framework AppKit -o $@ $< $(O_HOOK) $(O_VIEWS)
+
+$(addprefix check-,$(SITE_PANEL_TESTS)): check-%: build/%
+	build/$*
+
+check: $(addprefix check-,$(SITE_PANEL_TESTS))
+.PHONY: $(addprefix check-,$(SITE_PANEL_TESTS))
 
 HIDE_TOOLBAR_FOCUS := $(addprefix $(HIDE_TOOLBAR_DIR)/,HideToolbar.h HideToolbar.m Layout.m Hover.m Permission.m RevealOnHover.m KeepBookmarks.m ShowWithSidebar.m ShowOnNewTab.m ShowWithTopTabs.m) src/dylib/Patches/PeekURLBar/PeekURLBar.h
 build/hide-toolbar-focus-bookmarks: tests/hide-toolbar-focus-bookmarks.m $(HIDE_TOOLBAR_FOCUS) $(O_HOOK) $(O_VIEWS) $(wildcard src/dylib/StdPatch/*.h) | build
@@ -541,7 +608,7 @@ VIEW_REUSE_LAYOUT := $(call OBJSAN,$(wildcard src/dylib/Patches/EdgeToEdge/*.m) 
 build/view-reuse-layout: tests/view-reuse-layout.m tests/watchdog.h $(VIEW_REUSE_LAYOUT) $(wildcard src/dylib/StdPatch/*.h src/dylib/Patches/HideSetupSuggestions/*.h) | build
 	clang $(CFLAGS) $(SANITIZE) -Isrc/dylib -framework AppKit -framework QuartzCore -framework Metal -o $@ tests/view-reuse-layout.m $(VIEW_REUSE_LAYOUT)
 
-COMBINATORIAL := $(S_HOOK) $(S_VIEWS) $(S_APP) $(S_MESSAGES) $(S_BARTABS) \
+COMBINATORIAL := $(S_HOOK) $(S_VIEWS) $(S_APP) $(S_MESSAGES) $(S_BARTABS) $(S_SHIELD) \
 	$(call OBJSAN,src/dylib/StdPatch/Hide.m src/dylib/StdPatch/HideHosts.m src/dylib/StdPatch/Patch.m \
 	src/dylib/StdPatch/Shortcut.m src/dylib/StdPatch/Extensions.m src/dylib/StdPatch/Zoom.m \
 	src/dylib/Settings/Controls.m src/dylib/Settings/Items.m src/dylib/Settings/Overview.m \
@@ -567,7 +634,7 @@ COMBINATORIAL := $(S_HOOK) $(S_VIEWS) $(S_APP) $(S_MESSAGES) $(S_BARTABS) \
 	src/dylib/Patches/UnloadTab/UnloadTab.m src/dylib/Patches/UnloadTab/Pages.m src/dylib/Patches/UnloadTab/Recent.m \
 	src/dylib/Patches/PinnedTabCloseButton/PinnedTabs.m \
 	src/dylib/Patches/CollapsePinned/CollapsePinned.m src/dylib/Patches/CompactTabRows/CompactTabRows.m \
-	src/dylib/Patches/CommandBar/CommandBar.m src/dylib/Patches/CommandBar/AutoPip.m \
+	src/dylib/Patches/CommandBar/CommandBar.m src/dylib/Patches/CommandBar/AnchoredBar.m src/dylib/Patches/CommandBar/AutoPip.m \
 	src/dylib/Patches/CommandBar/HideTabLayout.m \
 	src/dylib/Patches/LittleDia/LinkMenu.m src/dylib/Patches/LittleDia/Options.m src/dylib/Patches/LittleDia/Launcher.m \
 	src/dylib/Patches/PinnedCmdClick/PinnedCmdClick.m \
@@ -623,7 +690,7 @@ check-delete-profile-menu: build/delete-profile-menu
 check: check-delete-profile-menu
 .PHONY: check-delete-profile-menu
 
-check: build/diapatch build/diapatch-tests build/group-tabs build/mouse-back-forward build/split-client-hello build/link-key build/safe-mode build/pause build/hook-table build/updates-runtime build/settings-preview build/runtime-guards build/tidy-tabs build/drag-offset build/small-tab-shape build/toolbar-permission build/launch-flags build/little-dia-stack build/little-dia-profile build/little-dia-over build/little-dia-focus build/tracking build/hide-toolbar-settle build/command-bar-swap build/command-bar-spare build/tab-titles build/show-address-field build/destination-toggle-engine-name build/hide-chat-button build/class-lookup build/hide-connect-app-prompt build/hide-peek-url-bar build/hide-ntp-prompts build/open-sidebar-instantly build/ai-history-search build/native-messaging build/diapatch-passkeys build/passkeys-origin build/app-icon-signing build/little-dia-route build/little-dia-tab-links build/little-dia-tab-links-dia160 build/chat-card build/hide-toolbar-off build/hide-toolbar-focus-bookmarks build/little-dia-launcher build/pinned-cmd-click build/command-bar-lifecycle build/window-patches build/pinned-tab-close-button build/pinned-tab-minus-button build/pinned-split-close build/sidebar-tab-bugs build/unload-tab build/unload-tab-dia160 build/profile-color-picker build/profile-emoji build/historical-regressions build/abi-kvc-kvo build/view-reuse-layout build/combinatorial-stability build/local-tweaks build/patches.json
+check: build/diapatch build/diapatch-tests build/group-tabs build/mouse-back-forward build/split-client-hello build/link-key build/safe-mode build/pause build/hook-table build/updates-runtime build/settings-preview build/runtime-guards build/tidy-tabs build/drag-offset build/small-tab-shape build/toolbar-permission build/sidebar-toolbar-fullscreen build/launch-flags build/little-dia-stack build/little-dia-profile build/little-dia-over build/little-dia-focus build/tracking build/hide-toolbar-settle build/command-bar-swap build/command-bar-spare build/tab-titles build/show-address-field build/destination-toggle-engine-name build/hide-chat-button build/class-lookup build/hide-connect-app-prompt build/hide-peek-url-bar build/hide-ntp-prompts build/open-sidebar-instantly build/ai-history-search build/native-messaging build/diapatch-passkeys build/passkeys-origin build/app-icon-signing build/little-dia-route build/little-dia-tab-links build/little-dia-tab-links-dia160 build/chat-card build/hide-toolbar-off build/hide-toolbar-focus-bookmarks build/little-dia-launcher build/pinned-cmd-click build/command-bar-lifecycle build/window-patches build/pinned-tab-close-button build/pinned-tab-minus-button build/pinned-split-close build/sidebar-tab-bugs build/unload-tab build/unload-tab-dia160 build/profile-color-picker build/profile-emoji build/historical-regressions build/abi-kvc-kvo build/view-reuse-layout build/combinatorial-stability build/local-tweaks build/patches.json
 	tests/tweaks-update
 	build/diapatch-tests
 	build/group-tabs
@@ -640,6 +707,7 @@ check: build/diapatch build/diapatch-tests build/group-tabs build/mouse-back-for
 	build/drag-offset
 	build/small-tab-shape
 	build/toolbar-permission
+	build/sidebar-toolbar-fullscreen
 	build/hide-toolbar-off
 	build/hide-toolbar-focus-bookmarks
 	build/little-dia-launcher
