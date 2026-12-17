@@ -2,8 +2,12 @@
 
 extern DPPatch DPCommandBar, DPCommandBarKeepText;
 
+@protocol DPCommandBarSidebarHold <NSObject>
+- (void)endSidebarHold;
+@end
+
 @interface DPCommandBarOverlay : NSView
-@property(weak) NSView *page, *panel;
+@property(weak) NSView *page, *panel, *sidebarAnchor;
 @property(weak) NSWindow *host;
 @property(strong) NSView *shade, *windowBlur;
 @property(strong) id openedTab, returnTab, keyMonitor;
@@ -13,6 +17,8 @@ extern DPPatch DPCommandBar, DPCommandBarKeepText;
 @property(copy) NSString *startURL;
 @property(copy) NSData *startSessionID;
 @property(copy) NSData *startPending;
+@property NSRect sidebarAnchorFrame;
+@property(strong) id<DPCommandBarSidebarHold> sidebarHold;
 @property CGFloat collapsedHeight, collapsedWidth, extraHeight;
 @property CFTimeInterval sizedAt, listlessSince;
 @property BOOL picked, overBlank, passingThrough;
@@ -56,6 +62,8 @@ static inline NSView *DPVisiblePeek(NSWindow *window) {
 }
 
 NSTextView *DPBarText(DPCommandBarOverlay *overlay);
+BOOL DPAnchorCommandBar(NSView *anchor, id<DPCommandBarSidebarHold> hold);
+void DPCloseAnchoredCommandBar(NSView *anchor);
 void DPFocusBar(DPCommandBarOverlay *overlay);
 void DPShowShade(DPCommandBarOverlay *overlay);
 id DPDismiss(DPCommandBarOverlay *overlay, BOOL closing);
