@@ -347,6 +347,13 @@ static NSEvent *MakeRightClick(NSWindow *window) {
 - (CGFloat)fullScreenTitlebarMaxHeight { return 0; }
 @end
 
+// AppKit tells this titlebar accessory of Dia's how far the menu bar has dropped in full screen.
+@interface DPCombMenuBarReveal : NSObject
+@property (nonatomic) double revealAmount;
+@end
+@implementation DPCombMenuBarReveal
+@end
+
 typedef struct {
     void *tintColorOverride;
     void *topTintColorOverride;
@@ -789,6 +796,7 @@ static Class RegisterMockClass(Class superCls, const char *name) {
 static void RegisterAllMockDiaClasses(void) {
     RegisterMockClass(DPCombBaseWindow.class, DPDiaWindow);
     RegisterMockClass(DPCombWindowFrame.class, DPDiaWindowFrame);
+    RegisterMockClass(DPCombMenuBarReveal.class, DPDiaMenuBarReveal);
     RegisterMockClass(DPCombTintView.class, DPDiaWindowTint);
     RegisterMockClass(DPCombGradientView.class, DPDiaGradientView);
     RegisterMockClass(NSView.class, DPDiaColorView);
@@ -1806,6 +1814,28 @@ static void TestKeepFullScreenPreview(void) {
     Check(preview->verify(preview) == nil, @"Keep Full Screen Preview verify passes after turning it off");
 }
 
+#pragma mark - Test: Steady Full Screen
+
+static void TestSteadyFullScreen(void) {
+    ResetAllPatchesOff();
+    DPPatch *steady = DPPatchNamed(@"steadyFullScreen");
+    Check(steady && !steady->unavailable, @"Steady Full Screen is registered and available");
+    Check(steady->verify(steady) == nil, @"Steady Full Screen verify passes while off");
+    DPCombMenuBarReveal *reveal = [objc_getClass(DPDiaMenuBarReveal) new];
+    reveal.revealAmount = 0.5;
+    Check(reveal.revealAmount == 0.5, @"Dia hears how far the menu bar has dropped while off");
+
+    SetPatchImmediate(@"steadyFullScreen", YES, YES);
+    reveal.revealAmount = 1;
+    Check(reveal.revealAmount == 0, @"Steady Full Screen tells Dia the menu bar never moved");
+    Check(steady->verify(steady) == nil, @"Steady Full Screen verify passes while on");
+
+    SetPatchImmediate(@"steadyFullScreen", NO, YES);
+    reveal.revealAmount = 1;
+    Check(reveal.revealAmount == 1, @"turning Steady Full Screen off lets Dia follow the menu bar again");
+    Check(steady->verify(steady) == nil, @"Steady Full Screen verify passes after turning it off");
+}
+
 #pragma mark - Test 7: Multi-Cluster Permutation & Pause/Resume Teardown Stress Under ASan/UBSan
 
 static uint32_t gSeed = 0xD1A57AB1u;
@@ -1823,7 +1853,7 @@ static void TestPermutationAndPauseStress(void) {
         @"windowMaterial", @"translucentSidebar", @"hidePinnedTabBorder",
         @"hideTabGroupBackground", @"unloadTab", @"groupTabsByDomain",
         @"collapsePinned", @"compactTabRows", @"commandBar",
-        @"peekAnimation", @"peekChat", @"peekPreload", @"peekDragLinks", @"keepFullScreenPreview"
+        @"peekAnimation", @"peekChat", @"peekPreload", @"peekDragLinks", @"keepFullScreenPreview", @"steadyFullScreen"
     ];
 
     @autoreleasepool {
@@ -2122,6 +2152,7 @@ int main(int argc, const char *argv[]) {
         DPRunTest(TestClusterDLaunchFlagsAndCoveredTweaks);
         DPRunTest(TestNativePeekVersionContract);
         DPRunTest(TestKeepFullScreenPreview);
+        DPRunTest(TestSteadyFullScreen);
         DPRunTest(TestCornerHeaderHideToolbarEdgeToEdgeMatrix);
         DPRunTest(TestPermutationAndPauseStress);
     }
