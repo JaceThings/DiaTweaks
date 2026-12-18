@@ -22,6 +22,9 @@ body:
         - Square Corners Next to Sidebar
         - Save Page As
         - Mouse Back and Forward Buttons
+        - Capture
+        - Capture Full Page
+        - Capture Part of a Page
         - Hide Toolbar
         - Show Toolbar on Hover
         - Toggle Toolbar Visibility
