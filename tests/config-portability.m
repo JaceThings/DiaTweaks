@@ -553,6 +553,86 @@ static void DPCheckMigration(NSUserDefaults *defaults) {
     DPMigrateSettings(nil);
 }
 
+// Toolbar in Sidebar `.turnsOn` Open New Tabs in Command Bar: Settings, an import and a CLI write all keep the two in step.
+static void DPCheckTurnsOn(NSUserDefaults *defaults) {
+    DPPatch *sidebar = DPPatchNamed(@"toolbarInSidebar"), *commandBar = DPPatchNamed(@"commandBar");
+    NSString *record = @"toolbarInSidebarEnabledCommandBar";
+    expectEqual(DPTurnedOnKey(sidebar, commandBar), record, @"the record is named after both tweaks");
+    void (^reset)(void) = ^{
+        for (NSString *key in @[ @"toolbarInSidebar", @"commandBar", record ]) [defaults removeObjectForKey:key];
+        DPApplySavedSettings();
+    };
+    reset();
+    expect(!DPLockedBy(commandBar) && !DPWhyLocked(commandBar), @"nothing locks Command Bar while Toolbar in Sidebar is off");
+
+    DPSetPatch(sidebar, YES, YES);
+    expect([defaults boolForKey:@"commandBar"] && commandBar->on, @"turning Toolbar in Sidebar on turns Command Bar on");
+    expect([defaults boolForKey:record], @"and records that it did");
+    expect(DPLockedBy(commandBar) == sidebar, @"Command Bar is locked on while Toolbar in Sidebar is on");
+    expectEqual(DPWhyLocked(commandBar), @"Needed by Toolbar in Sidebar.", @"Settings says why");
+    expectEqual(DPActiveSummary(commandBar), @"Needed by Toolbar in Sidebar.", @"and its row's note says so");
+    DPPatchSwitch *toggle = [[DPPatchSwitch alloc] initWithPatch:commandBar];
+    expect(!toggle.enabled, @"its switch is disabled");
+    expect(!DPWhyLocked(sidebar), @"Toolbar in Sidebar's own switch isn't locked");
+    DPSetPatch(commandBar, NO, YES);
+    expect([defaults boolForKey:@"commandBar"] && commandBar->on, @"a locked tweak ignores being turned off");
+
+    // There's no pause file here, so pause the way DPApplySavedSettings does once it has read one.
+    DPPaused = YES;
+    DPSetPatch(sidebar, DPEffectiveOn(sidebar), NO);
+    DPSetPatch(commandBar, DPEffectiveOn(commandBar), NO);
+    expect(!commandBar->on && !sidebar->on, @"pausing still turns both off");
+    expect([defaults boolForKey:@"commandBar"] && [defaults boolForKey:record], @"and keeps the saved switches and the record");
+    DPPaused = NO;
+    DPApplySavedSettings();
+    expect(commandBar->on && sidebar->on, @"resuming turns both back on");
+
+    DPSetPatch(sidebar, NO, YES);
+    expect(![defaults boolForKey:@"commandBar"] && !commandBar->on, @"turning Toolbar in Sidebar off turns off the Command Bar it turned on");
+    expect(![defaults objectForKey:record], @"and clears the record");
+
+    DPSetPatch(commandBar, YES, YES);
+    DPSetPatch(sidebar, YES, YES);
+    expect(![defaults objectForKey:record], @"a Command Bar that was already on isn't recorded");
+    DPSetPatch(sidebar, NO, YES);
+    expect([defaults boolForKey:@"commandBar"] && commandBar->on, @"so it stays on when Toolbar in Sidebar goes off");
+    reset();
+
+    DPImport(@"{\"version\": 1, \"tweaks\": {\"toolbarInSidebar\": true, \"commandBar\": false}}", NO);
+    expect([defaults boolForKey:@"commandBar"] && commandBar->on && [defaults boolForKey:record],
+           @"an import with Command Bar off is normalised like a switch");
+    NSDictionary *exported = DPParse(DPExportConfigJSON(NULL));
+    expect([exported[@"tweaks"][@"commandBar"] boolValue] && !exported[@"tweaks"][record] && !exported[@"settings"][record],
+           @"the export has Command Bar on and no record");
+    DPImport(@"{\"version\": 1, \"tweaks\": {}}", YES);
+    expect(![defaults boolForKey:@"commandBar"] && !commandBar->on && ![defaults objectForKey:record], @"Replace All turns both off and clears the record");
+
+    DPSetPatch(sidebar, YES, YES);
+    DPImport(@"{\"version\": 1, \"tweaks\": {\"toolbarInSidebar\": false, \"commandBar\": true}}", NO);
+    expect([defaults boolForKey:@"commandBar"] && commandBar->on, @"an import that turns Command Bar on keeps it on while turning Toolbar in Sidebar off");
+    expect(![defaults objectForKey:record], @"and clears the record");
+    reset();
+    DPSetPatch(sidebar, YES, YES);
+    DPImport(@"{\"version\": 1, \"tweaks\": {\"toolbarInSidebar\": false}}", NO);
+    expect(![defaults boolForKey:@"commandBar"] && !commandBar->on && ![defaults objectForKey:record],
+           @"an import that doesn't mention Command Bar turns off the one Toolbar in Sidebar turned on");
+    reset();
+
+    // What `diatweaks` or `defaults write` saves is put right when Dia hears about it.
+    [defaults setBool:YES forKey:@"toolbarInSidebar"];
+    DPApplySavedSettings();
+    expect(commandBar->on && [defaults boolForKey:record], @"a saved Toolbar in Sidebar turns Command Bar on when Dia reads it");
+
+    NSString *manifest = [NSTemporaryDirectory() stringByAppendingPathComponent:[NSString stringWithFormat:@"dp-turnson-%d.json", getpid()]];
+    expect(DPWriteManifest(manifest), @"the manifest writes");
+    for (NSDictionary *patch in DPParse([NSData dataWithContentsOfFile:manifest])[@"patches"]) {
+        if ([patch[@"key"] isEqual:@"toolbarInSidebar"]) expectEqual(patch[@"turnsOn"], @"commandBar", @"the manifest tells the CLI what Toolbar in Sidebar turns on");
+        else if ([patch[@"key"] isEqual:@"commandBar"]) expectEqual(patch[@"turnsOn"], NSNull.null, @"and that Command Bar turns on nothing");
+    }
+    [NSFileManager.defaultManager removeItemAtPath:manifest error:NULL];
+    reset();
+}
+
 int main(void) {
     @autoreleasepool {
         [NSApplication sharedApplication];
@@ -639,6 +719,7 @@ int main(void) {
         DPCheckSingleApply();
         DPCheckPreview(defaults);
         DPCheckMigration(defaults);
+        DPCheckTurnsOn(defaults);
 
         [NSFileManager.defaultManager removeItemAtPath:home error:NULL];
         if (failures) {

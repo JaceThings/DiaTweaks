@@ -50,6 +50,7 @@ NSArray<NSValue *> *DPShownMembers(NSArray<NSValue *> *members);
 NSUInteger DPHiddenExperimentalCount(void);
 NSString *DPActiveSummary(DPPatch *patch);
 NSString *DPWhyDisabled(DPPatch *patch);
+NSString *DPWhyLocked(DPPatch *patch);  // "Needed by …" while a tweak that turnsOn this one is on.
 NSString *DPWhyHidden(DPPatch *patch);
 NSString *DPWhyHiddenBy(DPPatch *disabler);
 NSURL *DPWikiURL(DPPatch *patch);

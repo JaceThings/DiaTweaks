@@ -164,6 +164,42 @@ static BOOL rejectsSlotNeighbour(const char *className, const char *lookup) {
     return !DPIsKind(object, lookup) && runtimeLookups <= before + 1;
 }
 
+// Two tweaks that both turn on the same one: it goes back off when the last of them does, and not before.
+static DPPatch DPSharedFirst = { .key = @"sharedFirst" }, DPSharedSecond = { .key = @"sharedSecond" }, DPSharedTarget = { .key = @"sharedTarget" };
+DP_TURNS_ON(DPSharedFirstNeeds, @"sharedFirst", @"sharedTarget");
+DP_TURNS_ON(DPSharedSecondNeeds, @"sharedSecond", @"sharedTarget");
+
+static void DPCheckSharedTurnsOn(void) {
+    static DPPatch *shared[] = { &DPSharedFirst, &DPSharedSecond, &DPSharedTarget };
+    DPPatch *const *savedPatches = DPPatches;
+    NSUInteger savedCount = DPPatchCount;
+    DPPatches = shared;
+    DPPatchCount = 3;
+    NSUserDefaults *defaults = DPSettingsDefaults();
+    void (^setOn)(DPPatch *, BOOL) = ^(DPPatch *patch, BOOL on) { DPSetPatch(patch, on, YES); };
+
+    setOn(&DPSharedFirst, YES);
+    setOn(&DPSharedSecond, YES);
+    expect([defaults boolForKey:@"sharedTarget"] && DPSharedTarget.on, @"two tweaks that need the same one turn it on");
+    setOn(&DPSharedFirst, NO);
+    expect([defaults boolForKey:@"sharedTarget"] && DPSharedTarget.on, @"it stays on while the other still needs it");
+    setOn(&DPSharedSecond, NO);
+    expect(![defaults boolForKey:@"sharedTarget"] && !DPSharedTarget.on, @"it goes off with the last tweak that needed it, since one of them turned it on");
+    expect(![defaults objectForKey:DPTurnedOnKey(&DPSharedFirst, &DPSharedTarget)] && ![defaults objectForKey:DPTurnedOnKey(&DPSharedSecond, &DPSharedTarget)],
+           @"and no record is left behind");
+
+    setOn(&DPSharedTarget, YES);
+    setOn(&DPSharedFirst, YES);
+    setOn(&DPSharedSecond, YES);
+    setOn(&DPSharedFirst, NO);
+    setOn(&DPSharedSecond, NO);
+    expect([defaults boolForKey:@"sharedTarget"] && DPSharedTarget.on, @"one the user had on before stays on after both go off");
+
+    for (NSString *key in @[ @"sharedFirst", @"sharedSecond", @"sharedTarget" ]) [defaults removeObjectForKey:key];
+    DPPatches = savedPatches;
+    DPPatchCount = savedCount;
+}
+
 int main(void) {
     @autoreleasepool {
         [NSApplication sharedApplication];
@@ -448,6 +484,8 @@ int main(void) {
                @"Hide New Tab Logo leaves the rest of a new tab page alone");
         expect(answeredFromCache([swiftLogoCls new], DPDiaNewTabLogoView), @"the new tab logo class is answered from the cache");
         expect(answeredFromCache([swiftPageCls new], DPDiaNewTabPage), @"the new tab page class is answered from the cache");
+
+        DPCheckSharedTurnsOn();
 
         if (savedDomain) setenv("DIATWEAKS_DOMAIN", savedDomain.UTF8String, 1);
         else unsetenv("DIATWEAKS_DOMAIN");

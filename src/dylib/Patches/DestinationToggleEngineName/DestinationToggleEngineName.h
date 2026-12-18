@@ -3,6 +3,7 @@
 extern DPPatch DPDestinationToggleEngineName;
 
 NSString *DPEngineNameForWindow(NSWindow *window);
+NSString *DPEngineURLForWindow(NSWindow *window);
 NSString *DPEngineDisplayName(NSString *name);
 BOOL DPRelabelEngineText(NSView *root, NSString *name);
 BOOL DPRelabelPopover(NSPopover *popover, NSString *name);

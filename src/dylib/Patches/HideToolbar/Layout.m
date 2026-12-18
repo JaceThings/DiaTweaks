@@ -96,9 +96,16 @@ static void DPFadeCorner(DPToolbarHover *hover, CGFloat alpha) {
     for (NSView *header in corner.subviews) header.needsLayout = YES;
 }
 
+BOOL (*DPToolbarHostedHook)(NSWindow *window);
+void (*DPToolbarSidebarSyncHook)(void);
+
+// Toolbar in Sidebar is the toolbar while the sidebar is docked open, so Dia's own stays hidden and its reveals do nothing.
+BOOL DPToolbarHostedInSidebar(NSWindow *window) { return DPToolbarHostedHook && DPToolbarHostedHook(window); }
+
 BOOL DPKeptInPlace(NSView *pane) {
-    return (DPShowToolbarWithSidebar.on && DPSidebarDocked(pane)) || (DPShowToolbarOnNewTab.on && DPShowsNewTab(pane)) ||
-           (DPShowToolbarWithTopTabs.on && DPTabsAtTop(pane.window));
+    if (DPShowToolbarWithTopTabs.on && DPTabsAtTop(pane.window)) return YES;
+    BOOL kept = (DPShowToolbarWithSidebar.on && DPSidebarDocked(pane)) || (DPShowToolbarOnNewTab.on && DPShowsNewTab(pane));
+    return kept && !DPToolbarHostedInSidebar(pane.window);
 }
 
 NSString *DPVerifyKeptInPlace(DPPatch *patch) {
@@ -265,8 +272,14 @@ void DPApplyToolbar(NSView *pane) {
     }
 }
 
+// Full screen keeps Dia's header rows, except under Toolbar in Sidebar, which lines its rows up with the lifted header in a window: the
+// rows don't jump on entering, and Dia laying the header out again there (the sidebar hidden and shown) can't leave them low.
+static BOOL DPHeaderStaysInFullScreen(NSWindow *window) {
+    return (window.styleMask & NSWindowStyleMaskFullScreen) && !DPToolbarHostedInSidebar(window);
+}
+
 CGFloat DPHiddenToolbarHeaderAmount(NSWindow *window) {
-    if ((!DPHideToolbar.on && DPHideToolbar.progress <= 0) || !window || (window.styleMask & NSWindowStyleMaskFullScreen))
+    if ((!DPHideToolbar.on && DPHideToolbar.progress <= 0) || !window || DPHeaderStaysInFullScreen(window))
         return 0;
     NSView *best = nil;
     CGFloat bestX = CGFLOAT_MAX;
@@ -381,7 +394,7 @@ static void DPToolbarHeader_layout(NSView *self, SEL _cmd) {
     BOOL visibleLights = lights && !lights.hiddenOrHasHiddenAncestor;
     if (visibleLights) {
         fullTarget = DPCorneredButtonsRow(row, lights, dia);
-    } else if (self.window && !(self.window.styleMask & NSWindowStyleMaskFullScreen) && !DPTabsAtTop(self.window)) {
+    } else if (self.window && !DPHeaderStaysInFullScreen(self.window) && !DPTabsAtTop(self.window)) {
         NSView *close = [self.window standardWindowButton:NSWindowCloseButton];
         CGFloat closeHeight = close ? NSHeight(close.frame) : 14;
         NSView *frameView = self.window.contentView.superview ?: self.window.contentView;
@@ -429,6 +442,7 @@ void DPRelayoutPanes(void) {
     DPRelayoutToolbarHeaders(nil);
     if (!DPHideToolbar.on && DPHideToolbar.progress <= 0)
         for (NSView *corner in DPFindAllViews(DPDiaSidebarCorner)) DPRestoreCorner(corner);
+    if (DPToolbarSidebarSyncHook) DPToolbarSidebarSyncHook();
 }
 
 void DPApplyRelayoutPanes(DPPatch *patch) { DPRelayoutPanes(); }

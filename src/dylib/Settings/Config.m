@@ -316,6 +316,10 @@ DPConfigImport *DPImportConfigData(NSData *data, BOOL replace, NSError **error) 
         [defaults setObject:value forKey:key];
         touch(key);
     }];
+    // A tweak the file turns on stays on, even if the file turns off the one that had turned it on.
+    [writes enumerateKeysAndObjectsUsingBlock:^(NSString *key, id value, BOOL *stop) {
+        if (patches[key] && [value boolValue]) DPKeepTurnedOn(patches[key].pointerValue);
+    }];
 
     DPApplySavedSettings();
     for (NSValue *value in tuned) {

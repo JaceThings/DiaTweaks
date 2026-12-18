@@ -12,7 +12,8 @@ static BOOL DPWindow_isKeyWindow(NSWindow *self, SEL _cmd) { return self == gKey
 static NSPoint DPEvent_mouseLocation(NSEvent *self, SEL _cmd) { return gMouse; }
 static NSUInteger DPEvent_pressedMouseButtons(NSEvent *self, SEL _cmd) { return 0; }
 
-static BOOL gBesideSidebar;
+static BOOL gBesideSidebar, gHosted;
+static BOOL DPHostedByToolbarInSidebar(NSWindow *window) { return gHosted; }
 BOOL DPBesideSidebar(NSView *container) { return gBesideSidebar; }
 DPPatch DPHidePeekURLBar;
 BOOL DPPaneInPeek(NSView *pane) { return NO; }
@@ -424,6 +425,38 @@ int main(void) {
         [nHeader layout];
         CHECK(corner.alphaValue == 1 && [corner hitTest:overCorner] != nil && NSEqualRects(nRow.frame, NSMakeRect(18, 9, 104, 34)) && !underCorner(),
               "1.61: Hide Toolbar off gives the corner Dia's alpha, clicks and frame back");
+
+        // Toolbar in Sidebar holds the toolbar while the sidebar is docked, so Dia's own stays put and the reveals do nothing.
+        DPToolbarHostedHook = DPHostedByToolbarInSidebar;
+        _TtC6Window20ContentContainerView *hostContainer = [[_TtC6Window20ContentContainerView alloc] initWithFrame:NSMakeRect(200, 0, 600, 600)];
+        _TtC11ContentPane15ContentPaneView *hostPane = [[_TtC11ContentPane15ContentPaneView alloc] initWithFrame:hostContainer.bounds];
+        [hostContainer addSubview:hostPane];
+        [window.contentView addSubview:hostContainer];
+        gBesideSidebar = YES;
+        DPShowToolbarWithSidebar.on = YES;
+        gHosted = NO;
+        CHECK(DPKeptInPlace(hostPane), "Show Toolbar with Sidebar keeps the toolbar without Toolbar in Sidebar");
+        gHosted = YES;
+        CHECK(!DPKeptInPlace(hostPane), "Toolbar in Sidebar overrides Show Toolbar with Sidebar");
+        DPShowToolbarWithSidebar.on = NO;
+        [hostContainer removeFromSuperview];
+        gBesideSidebar = NO;
+        DPHideToolbar.on = YES;
+        DPHideToolbar.progress = 1;
+        DPRevealToolbarOnHover.on = YES;
+        gHosted = NO;
+        [pane layout];
+        CHECK([DPToolbarHover forPane:pane].tracking != nil, "the top of the page is watched without Toolbar in Sidebar");
+        gHosted = YES;
+        [pane layout];
+        CHECK([DPToolbarHover forPane:pane].tracking == nil && DPRevealToolbarOnHover.verify(&DPRevealToolbarOnHover) == nil,
+              "Show Toolbar on Hover watches nothing while Toolbar in Sidebar holds the toolbar");
+        gHosted = NO;
+        DPToolbarHostedHook = NULL;
+        DPRevealToolbarOnHover.on = NO;
+        DPHideToolbar.on = NO;
+        DPHideToolbar.progress = 0;
+        DPRelayoutPanes();
 
         if (failures) return 1;
         puts("PASS: Hide Toolbar overshoot, focus reveal, and Keep Bookmarks Bar");
