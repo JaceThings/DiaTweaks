@@ -3,7 +3,8 @@
 #import "Patches/LittleDia/LittleDia.h"
 #import "runloop.h"
 
-DPPatch DPLittleDia, DPLittleDiaTabLinks, DPLittleDiaFollowRules, DPLittleDiaRemember;
+DPPatch DPLittleDia, DPLittleDiaTabLinks, DPLittleDiaFollowRules, DPLittleDiaRemember, DPLittleDiaProfileButtons;
+NSString *DPLittleDiaProfileEmoji(NSUInteger index) { return nil; }
 
 static NSMutableArray<NSURL *> *gOpened;
 static int gBlankOpened;
@@ -279,6 +280,27 @@ int main(void) {
         DPLittleBar *bar = DPMakeBar(titleView);
         CHECK(fabs(bar.timer.timeInterval - 1.0) < 0.001, "DPMakeBar schedules its safety timer at 1.0 s, not 0.25 s");
         [bar.timer invalidate];
+
+        DPBarButton *openPill = (DPBarButton *)bar.open;
+        CGFloat plainWidth = openPill.intrinsicContentSize.width;
+        CHECK(!bar.profileButtons.count && !bar.profiles.hidden && !DPSyncOpen(bar), "Profile Buttons off: the chevron stays and no profile buttons are made");
+        DPLittleDiaProfileButtons.on = YES;
+        CHECK(DPSyncOpen(bar) && bar.profileButtons.count == 4 && bar.profiles.hidden, "Profile Buttons on: one button per profile replaces the chevron");
+        CHECK(bar.profileButtons[1].image == img && [bar.profileButtons[1].accessibilityLabel isEqual:@"Open in Work"],
+              "each profile button carries its profile's dot and says where it opens");
+        CGFloat buttonsWidth = 10 + DPTextWidth(openPill.pillLabel) + 9 + 4 * DPProfileButton + 3 * DPGap;
+        CHECK([openPill.pillLabel.stringValue isEqual:@"Open in:"] && openPill.pillIcon.hidden && fabs(openPill.intrinsicContentSize.width - buttonsWidth) < 0.01,
+              "the pill reads Open in:, drops its arrow and widens to hold the buttons");
+        CHECK(!DPSyncOpen(bar), "unchanged profiles rebuild nothing");
+        DPPlaceBar(bar);
+        CHECK(bar.profileButtons[0].superview == barRow && NSMinX(bar.profileButtons[0].frame) > NSMinX(bar.open.frame) + 10 + DPTextWidth(openPill.pillLabel)
+                  && fabs(NSMaxX(bar.profileButtons[3].frame) - (NSMaxX(bar.open.frame) - DPProfileEnd)) < 0.01,
+              "the buttons sit inside the pill, after its label");
+        NSArray<NSButton *> *made = bar.profileButtons;
+        DPLittleDiaProfileButtons.on = NO;
+        CHECK(DPSyncOpen(bar) && !bar.profileButtons.count && !made[0].superview && !bar.profiles.hidden, "Profile Buttons off again: the buttons go and the chevron returns");
+        CHECK([openPill.pillLabel.stringValue isEqual:@"Open in Personal"] && !openPill.pillIcon.hidden && fabs(openPill.intrinsicContentSize.width - plainWidth) < 0.01,
+              "and the pill is back to its own label and width");
 
         FakeRGBAColor *dark = [FakeRGBAColor new];
         dark.r = 0.1f; dark.g = 0.1f; dark.b = 0.15f; dark.a = 1.0f;
