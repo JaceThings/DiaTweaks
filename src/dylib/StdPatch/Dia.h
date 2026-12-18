@@ -48,6 +48,7 @@
 #define DPDiaNewTabPage         "NewTabPage.NewTabPageContentView"
 #define DPDiaShadowView         "_TtC5ARCUI10ShadowView"
 #define DPDiaWindowFrame       "_TtC6Window24PlatformWindowThemeFrame"
+#define DPDiaFullScreenTitlebar "_TtC6Window29FullscreenTitlebarCoordinator"
 #define DPDiaMenuBarReveal      "_TtC6WindowP33_AF99D7BC382DAD29E4F0826583F4711D44MenuBarRevealTrackingAccessoryViewController"
 #define DPDiaWindowTint         "_TtC15WindowTreatment31WindowBackgroundOverlayTintView"
 #define DPDiaColorView          "_TtC5ARCUI19BackgroundColorView"

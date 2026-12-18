@@ -306,7 +306,10 @@ static NSEvent *MakeRightClick(NSWindow *window) {
 - (id)safeSwiftValueForKey:(NSString *)key { return [key isEqualToString:@"delegate"] ? self.delegate : nil; }
 @end
 
-@interface DPCombBaseWindow : NSWindow
+@interface DPCombBaseWindow : NSWindow {
+@public
+    id $__lazy_storage_$_fullscreenTitlebarCoordinator;
+}
 @property (nonatomic) CGFloat fakeCornerRadius;
 @property (nonatomic) BOOL fakeVisible, fakeKey, closeCalled;
 @property (nonatomic, strong) NSWindow *fakeSheet;
@@ -352,6 +355,16 @@ static NSEvent *MakeRightClick(NSWindow *window) {
 @property (nonatomic) double revealAmount;
 @end
 @implementation DPCombMenuBarReveal
+@end
+
+// Dia's window makes this on demand, and it keeps the accessory and the menu bar height its padding is worked out from.
+@interface DPCombFullScreenTitlebar : NSObject {
+@public
+    id revealAccessoryViewController;
+    double cachedMenuBarHeight;
+}
+@end
+@implementation DPCombFullScreenTitlebar
 @end
 
 typedef struct {
@@ -797,6 +810,7 @@ static void RegisterAllMockDiaClasses(void) {
     RegisterMockClass(DPCombBaseWindow.class, DPDiaWindow);
     RegisterMockClass(DPCombWindowFrame.class, DPDiaWindowFrame);
     RegisterMockClass(DPCombMenuBarReveal.class, DPDiaMenuBarReveal);
+    RegisterMockClass(DPCombFullScreenTitlebar.class, DPDiaFullScreenTitlebar);
     RegisterMockClass(DPCombTintView.class, DPDiaWindowTint);
     RegisterMockClass(DPCombGradientView.class, DPDiaGradientView);
     RegisterMockClass(NSView.class, DPDiaColorView);
@@ -1827,13 +1841,36 @@ static void TestSteadyFullScreen(void) {
 
     SetPatchImmediate(@"steadyFullScreen", YES, YES);
     reveal.revealAmount = 1;
-    Check(reveal.revealAmount == 0, @"Steady Full Screen tells Dia the menu bar never moved");
+    Check(reveal.revealAmount == 0, @"with no coordinator to be found, Steady Full Screen tells Dia the menu bar never moved");
+    SetPatchImmediate(@"steadyFullScreen", NO, YES);
+
+    DPMockWindowBundle *b = BuildMockWindow(NO, YES, @"space-steady", @[ (id)NSColor.systemBlueColor.CGColor, (id)NSColor.systemTealColor.CGColor ]);
+    gMockWindows = @[ b.window ];
+    gMockKeyWindow = b.window;
+    DPCombFullScreenTitlebar *titlebar = [objc_getClass(DPDiaFullScreenTitlebar) new];
+    titlebar->revealAccessoryViewController = reveal;
+    titlebar->cachedMenuBarHeight = 24;
+    ((DPCombBaseWindow *)b.window)->$__lazy_storage_$_fullscreenTitlebarCoordinator = titlebar;
+    reveal.revealAmount = 1;
+    Check(reveal.revealAmount == 1 && titlebar->cachedMenuBarHeight == 24, @"Dia keeps its menu bar height while off");
+
+    SetPatchImmediate(@"steadyFullScreen", YES, YES);
+    reveal.revealAmount = 0.5;
+    Check(reveal.revealAmount == 0.5, @"Dia still hears the menu bar arrive, so a hidden sidebar comes out with it");
+    Check(titlebar->cachedMenuBarHeight == 0, @"Steady Full Screen empties the height Dia pushes its layout down by");
+    titlebar->cachedMenuBarHeight = 24;
+    reveal.revealAmount = 1;
+    Check(titlebar->cachedMenuBarHeight == 0, @"and empties it again after Dia measures the menu bar afresh");
     Check(steady->verify(steady) == nil, @"Steady Full Screen verify passes while on");
 
     SetPatchImmediate(@"steadyFullScreen", NO, YES);
     reveal.revealAmount = 1;
-    Check(reveal.revealAmount == 1, @"turning Steady Full Screen off lets Dia follow the menu bar again");
+    Check(reveal.revealAmount == 1 && titlebar->cachedMenuBarHeight == 24, @"turning Steady Full Screen off gives Dia its menu bar height back");
     Check(steady->verify(steady) == nil, @"Steady Full Screen verify passes after turning it off");
+
+    [b.window close];
+    gMockWindows = nil;
+    gMockKeyWindow = nil;
 }
 
 #pragma mark - Test 7: Multi-Cluster Permutation & Pause/Resume Teardown Stress Under ASan/UBSan
