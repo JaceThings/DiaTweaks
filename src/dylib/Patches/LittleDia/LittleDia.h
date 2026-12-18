@@ -5,7 +5,7 @@
 #define DPDiaPopupBar      "_TtC5Popup22PopupNavigationBarView"
 #define DPDiaPopupTitle    "_TtC13NavigationBar21AssistantBarTitleView"
 
-extern DPPatch DPLittleDia, DPLittleDiaTabLinks, DPLittleDiaFollowRules, DPLittleDiaRemember, DPLittleDiaLauncher;
+extern DPPatch DPLittleDia, DPLittleDiaTabLinks, DPLittleDiaFollowRules, DPLittleDiaRemember, DPLittleDiaLauncher, DPLittleDiaProfileButtons;
 
 NSString *DPLittleDiaLinkKey(NSString *address);
 
@@ -88,6 +88,8 @@ void DPLittleDiaNavigate(NSWindow *window, NSString *typed);
 
 NSArray<NSString *> *DPLittleDiaProfiles(void);
 NSImage *DPLittleDiaProfileImage(NSString *name);
+id DPLittleDiaScriptProfile(NSUInteger index);
+NSString *DPLittleDiaProfileEmoji(NSUInteger index);
 NSString *DPOpenInLabel(NSString *profile, NSUInteger profiles);
 NSString *DPLittleDiaProfileName(NSWindow *window);
 void DPOpenInProfile(NSString *url, NSUInteger index, void (^done)(BOOL opened));

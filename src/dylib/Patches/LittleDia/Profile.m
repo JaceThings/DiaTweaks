@@ -21,6 +21,15 @@ NSArray<NSString *> *DPLittleDiaProfiles(void) {
     return names;
 }
 
+// Dia's scripting object for the profile DPLittleDiaProfiles lists at `index`.
+id DPLittleDiaScriptProfile(NSUInteger index) {
+    id profiles = DPValueForKey(DPScriptWindow(), @"appleScriptProfiles");
+    if (![profiles isKindOfClass:NSArray.class]) return nil;
+    for (id profile in profiles)
+        if ([DPValueForKey(profile, @"name") isKindOfClass:NSString.class] && !index--) return profile;
+    return nil;
+}
+
 // Single-profile setups and blank names (including Braille blank U+2800) keep "Open in Dia".
 NSString *DPOpenInLabel(NSString *profile, NSUInteger profiles) {
     static NSCharacterSet *blank;
