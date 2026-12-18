@@ -66,6 +66,7 @@ body:
         - Tidy Tabs
         - Unload Tabs
         - Auto-Unload Idle Tabs
+        - Unload Sooner When Memory Is Low
         - Clean Tab Titles
         - Undo Closing a Tab
         - Group Tabs by Domain

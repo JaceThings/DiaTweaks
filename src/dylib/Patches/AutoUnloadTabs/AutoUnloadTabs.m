@@ -1,12 +1,10 @@
-#import "StdPatch/StdPatch.h"
+#import "Patches/AutoUnloadTabs/AutoUnloadTabs.h"
 #import "Patches/UnloadTab/Pages.h"
 #import "Patches/CommandBar/Tabs.h"
 
-extern DPPatch DPAutoUnloadTabs;
-
 enum { DPPageVisible = 2 };
 
-static const NSTimeInterval DPScanEvery = 15, DPRetryAfter = 300;
+static const NSTimeInterval DPScanEvery = 15, DPRetryAfter = 300, DPLowMemoryIdle = 60;
 
 static NSHashTable *DPWatched;
 static dispatch_source_t DPTimer;
@@ -70,9 +68,13 @@ static NSArray *DPCandidates(NSTimeInterval idle) {
     return list;
 }
 
-static void DPAutoUnloadScan(void) {
+void DPAutoUnloadScan(void) {
     if (!DPEffectiveOn(&DPAutoUnloadTabs)) return;
-    for (id page in DPCandidates(DPIdleSeconds())) {
+    BOOL pressure = DPMemoryIsLow();
+    NSArray *pages = DPCandidates(pressure ? MIN(DPLowMemoryIdle, DPIdleSeconds()) : DPIdleSeconds());
+    // Under pressure, free the longest idle tab and look again next scan, as Firefox does.
+    if (pressure && pages.count > 1) pages = @[pages.firstObject];
+    for (id page in pages) {
         DPSet(page, &DPTriedKey, @(DPNow()));
         DPUnloadPage(page, nil);
     }
