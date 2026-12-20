@@ -76,7 +76,7 @@ int main(void) {
         Layout(header);
         CHECK(DPSidebarToolbarAttaches == before, "the header's layout with the row unmoved attaches nothing");
         row.frame = NSMakeRect(18, 9, 262, 34);
-        CHECK(DPSidebarToolbarAttaches - before == 1 && NSMinY(DPSidebarField(window).frame) == 49,
+        CHECK(DPSidebarToolbarAttaches - before == 1 && NSMinY(DPSidebarField(window).frame) == 50,
               "the row really moving attaches once, and the field follows");
         row.frame = NSMakeRect(18, 4, 262, 34);
         Layout(container);

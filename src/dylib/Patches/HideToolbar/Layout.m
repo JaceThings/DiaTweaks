@@ -299,14 +299,12 @@ void DPApplyToolbar(NSView *pane) {
     }
 }
 
-// Full screen keeps Dia's header rows, except under Toolbar in Sidebar, which lines its rows up with the lifted header in a window: the
-// rows don't jump on entering, and Dia laying the header out again there (the sidebar hidden and shown) can't leave them low.
-static BOOL DPHeaderStaysInFullScreen(NSWindow *window) {
-    return (window.styleMask & NSWindowStyleMaskFullScreen) && !DPToolbarHostedInSidebar(window);
-}
+static BOOL DPHeaderStaysInFullScreen(NSWindow *window) { return (window.styleMask & NSWindowStyleMaskFullScreen) != 0; }
 
+// Toolbar in Sidebar is the toolbar, so the header row stays where Dia puts it, in a window and in full screen.
 CGFloat DPHiddenToolbarHeaderAmount(NSWindow *window) {
-    if ((!DPHideToolbar.on && DPHideToolbar.progress <= 0) || !window || DPHeaderStaysInFullScreen(window))
+    if ((!DPHideToolbar.on && DPHideToolbar.progress <= 0) || !window || DPHeaderStaysInFullScreen(window) ||
+        DPToolbarHostedInSidebar(window))
         return 0;
     NSView *best = nil;
     CGFloat bestX = CGFLOAT_MAX;

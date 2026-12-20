@@ -1,9 +1,8 @@
 #import <AppKit/AppKit.h>
 #import "Patches/HideToolbar/HideToolbar.h"
 
-// Toolbar in Sidebar keeps the sidebar header's row where Hide Toolbar lifts it in a window, in full screen too. Dia lays the header
-// out again there when the sidebar is hidden and shown, putting the row back 5 points lower, and the sidebar's rows follow it; with
-// nothing lifting it in full screen, the row stayed low, and after exiting full screen until the next hide and show.
+// Toolbar in Sidebar leaves the sidebar header's row where Dia puts it: Hide Toolbar's lift to the corner is off while the sidebar
+// hosts the toolbar, in a window and in full screen, however Dia lays the header out again (the sidebar hidden and shown).
 DPPatch DPRevealToolbarOnHover, DPShowToolbarWithSidebar, DPShowToolbarOnNewTab, DPShowToolbarWithTopTabs;
 BOOL DPBesideSidebar(NSView *view) { return NO; }
 DPPatch DPHidePeekURLBar;
@@ -66,22 +65,24 @@ int main(void) {
         [window.contentView addSubview:header];
         [window.contentView addSubview:[[_TtC10TabSidebar26SidebarContainerFooterView alloc] initWithFrame:NSMakeRect(0, 559, 286, 41)]];
 
+        gHosted = NO;
+        CHECK(Relayout(header, row) == 4, "in a window without the toolbar's rows Hide Toolbar lifts the row");
         gHosted = YES;
-        CHECK(Relayout(header, row) == 4, "in a window the row is lifted to the corner");
+        CHECK(Relayout(header, row) == 9, "in a window the row stays Dia's while the sidebar hosts the toolbar");
         window.fullScreen = YES;
-        CHECK(Relayout(header, row) == 4, "in full screen, the sidebar hidden and shown, the row stays lifted");
+        CHECK(Relayout(header, row) == 9, "in full screen, the sidebar hidden and shown, the row stays Dia's");
         gHosted = NO;
         CHECK(Relayout(header, row) == 9, "in full screen without the toolbar's rows the row is Dia's");
         gHosted = YES;
-        CHECK(Relayout(header, row) == 4, "and lifted again once the sidebar shows them");
+        CHECK(Relayout(header, row) == 9, "and still Dia's once the sidebar shows them");
         window.fullScreen = NO;
-        CHECK(Relayout(header, row) == 4, "after exiting full screen the row stays lifted");
+        CHECK(Relayout(header, row) == 9, "after exiting full screen the row stays Dia's");
         for (int i = 0; i < 3; i++) {
             window.fullScreen = !window.fullScreen;
             gHosted = NO;
             Relayout(header, row);
             gHosted = YES;
-            CHECK(Relayout(header, row) == 4, "any sequence of full screen and sidebar toggles ends lifted");
+            CHECK(Relayout(header, row) == 9, "any sequence of full screen and sidebar toggles ends at Dia's row");
         }
     }
     if (failures) return 1;

@@ -287,14 +287,14 @@ int main(void) {
         [container addSubview:header];
         [container addSubview:[[_TtC10TabSidebar26SidebarContainerFooterView alloc] initWithFrame:NSMakeRect(0, 1039, 286, 41)]];
         [container addSubview:tabs];
-        NSRect dia = NSMakeRect(0, 50, 286, 989), shifted = NSMakeRect(0, 84, 286, 955);
+        NSRect dia = NSMakeRect(0, 50, 286, 989), shifted = NSMakeRect(0, 85, 286, 954);
 
         DPSidebarToolbarAttach(window);
-        CHECK(NSEqualRects(tabs.frame, shifted), "attach moves the tab area down 42");
+        CHECK(NSEqualRects(tabs.frame, shifted), "attach moves the tab area down 35");
         CHECK(NSEqualRects(header.frame, NSMakeRect(0, 0, 286, 50)), "attach leaves the header alone");
         NSView *field = DPSidebarField(window);
         CHECK(field && [field isKindOfClass:DPSidebarFieldView.class] && [field.accessibilityLabel isEqual:@"Address"], "attach adds the address field");
-        CHECK(NSEqualRects(field.frame, NSMakeRect(6, 44, 274, 34)), "the field is 34 tall, inset 6, one gap under the header row, which ends at 38");
+        CHECK(NSEqualRects(field.frame, NSMakeRect(6, 45, 274, 34)), "the field is 34 tall, inset 6, the field top gap (7) under the header row, which ends at 38");
         DPSidebarFieldView *view = (DPSidebarFieldView *)field;
         CHECK([view.label.stringValue isEqual:@"Search or Enter URL"] && !view.linkButton.enabled,
               "no address text shows the placeholder and disables the link");
@@ -394,7 +394,7 @@ int main(void) {
         stack.frame = NSMakeRect(18, 0, 262, 34);
         tabs.frame = NSMakeRect(0, 40, 286, 999);
         DPSidebarToolbarAttach(window);
-        CHECK(NSEqualRects(DPSidebarField(window).frame, NSMakeRect(6, 40, 274, 34)) && NSEqualRects(tabs.frame, NSMakeRect(0, 80, 286, 959)),
+        CHECK(NSEqualRects(DPSidebarField(window).frame, NSMakeRect(6, 41, 274, 34)) && NSEqualRects(tabs.frame, NSMakeRect(0, 81, 286, 958)),
               "a shorter header moves the field and tab area up with its row");
         Turn();
         DPSidebarToolbarDetach(window);
@@ -416,10 +416,10 @@ int main(void) {
             if (order == 1) DPHookClass(cls, @selector(setFrame:), (IMP)CompactStub_setFrame);  // Compact last, so it wraps ours.
             Turn();
             tabs.frame = dia;
-            CHECK(NSEqualRects(tabs.frame, NSMakeRect(0, 84, 286, 955)), order ? "Compact outside ours: tab area is Compact's frame plus the field" : "Compact inside ours: tab area is Compact's frame plus the field");
+            CHECK(NSEqualRects(tabs.frame, NSMakeRect(0, 85, 286, 954)), order ? "Compact outside ours: tab area is Compact's frame plus the field" : "Compact inside ours: tab area is Compact's frame plus the field");
             Turn();
             tabs.frame = dia;
-            CHECK(NSEqualRects(tabs.frame, NSMakeRect(0, 84, 286, 955)), "and again after the next layout");
+            CHECK(NSEqualRects(tabs.frame, NSMakeRect(0, 85, 286, 954)), "and again after the next layout");
             DPSidebarToolbarDetach(window);
             CHECK(NSEqualRects(tabs.frame, NSMakeRect(0, 40, 286, 999)), "detach leaves Compact's own frame");
         }
@@ -479,12 +479,12 @@ int main(void) {
         stack.frame = NSMakeRect(18, 9, 262, 34);
         header.needsLayout = YES;
         [header layoutSubtreeIfNeeded];
-        CHECK(NSMinY(DPSidebarField(window).frame) == 49, "a header relayout moves the field with the stack row");
+        CHECK(NSMinY(DPSidebarField(window).frame) == 50, "a header relayout moves the field with the stack row");
         Turn();
         stack.frame = NSMakeRect(18, 4, 262, 34);
         header.needsLayout = YES;
         [header layoutSubtreeIfNeeded];
-        CHECK(NSMinY(DPSidebarField(window).frame) == 44 && NSEqualRects(tabs.frame, shifted), "and back");
+        CHECK(NSMinY(DPSidebarField(window).frame) == 45 && NSEqualRects(tabs.frame, shifted), "and back");
         Turn();
         // Hide Toolbar lifts the row to the window's corner after Dia's header layout, outside any hook of ours: the field follows the
         // row's own frame, one gap under the bottom of the row (38), whatever the window's height.
@@ -495,11 +495,11 @@ int main(void) {
             [container layoutSubtreeIfNeeded];
             Turn();
             stack.frame = NSMakeRect(18, 9, 262, 34);  // Where Dia puts it.
-            CHECK(NSMinY(DPSidebarField(window).frame) == 49, "the field follows the row where Dia puts it");
+            CHECK(NSMinY(DPSidebarField(window).frame) == 50, "the field follows the row where Dia puts it");
             Turn();
             stack.frame = NSMakeRect(18, 4, 262, 34);  // Lifted.
-            CHECK(DPSidebarFieldTop(container) == 44 && NSMinY(DPSidebarField(window).frame) == 44 && NSEqualRects(tabs.frame, shifted),
-                  i ? "a 1084 tall window: the field is at 44 once the row is lifted" : "a 1080 tall window: the field is at 44 once the row is lifted");
+            CHECK(DPSidebarFieldTop(container) == 45 && NSMinY(DPSidebarField(window).frame) == 45 && NSEqualRects(tabs.frame, shifted),
+                  i ? "a 1084 tall window: the field is at 45 once the row is lifted" : "a 1080 tall window: the field is at 45 once the row is lifted");
             Turn();
         }
         [window setContentSize:NSMakeSize(800, 600)];

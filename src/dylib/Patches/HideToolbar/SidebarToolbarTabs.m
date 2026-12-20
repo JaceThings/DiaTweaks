@@ -32,12 +32,12 @@ NSRect DPSidebarTabAreaDiaFrame(NSView *tab) {
     return pair ? [pair[0] rectValue] : NSZeroRect;
 }
 
-// Where the address field starts: one tile gap under the header's stack row, so it follows Compact Sidebar Header's shorter header.
+// Where the address field starts: DPSidebarFieldTopGap under the header's stack row, so it follows Compact Sidebar Header's shorter header.
 CGFloat DPSidebarFieldTop(NSView *container) {
     NSView *header = DPSubview(container, DPDiaSidebarHeader);
     NSStackView *row = DPHeaderRow(header);
     CGFloat bottom = row ? NSMaxY([row convertRect:row.bounds toView:container]) : header ? NSMaxY(header.frame) : 0;
-    return bottom + DPSidebarTileGap;
+    return bottom + DPSidebarFieldTopGap;
 }
 
 // Where the rows end: the field's bottom, or the pinned grid's when there is one. The tab area starts one gap below.

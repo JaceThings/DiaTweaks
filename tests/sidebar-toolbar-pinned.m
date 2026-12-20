@@ -239,8 +239,8 @@ static void NativePinned(NSWindow *window, NSView *container, NSView *header, NS
     DPSidebarToolbarAttach(window);
     field = (DPSidebarFieldView *)DPSidebarField(window);
     host = DPSidebarPinnedNativeGrid(container);
-    CHECK(NSMinY(field.frame) == 40 && NSMinY(host.frame) == 80 && NSMinY(tabs.frame) == 160,
-          "a shorter header: field at 40, grid (two rows) at 80, tab area at 160");
+    CHECK(NSMinY(field.frame) == 41 && NSMinY(host.frame) == 81 && NSMinY(tabs.frame) == 161,
+          "a shorter header: field at 41, grid (two rows) at 81, tab area at 161");
     DPSidebarToolbarDetach(window);
     CHECK(NSEqualRects(tabs.frame, NSMakeRect(0, 40, 286, 999)) && !Hosts(container), "detach restores the tab area and removes the grid");
     header.frame = NSMakeRect(0, 0, 286, 50);
@@ -363,7 +363,7 @@ int main(void) {
         // No Dia view to move: nothing in the field, and the tab area starts one gap under it.
         DPSidebarToolbarAttach(window);
         DPSidebarFieldView *field = (DPSidebarFieldView *)DPSidebarField(window);
-        CHECK(field && NSEqualRects(field.frame, NSMakeRect(6, 44, 274, 34)), "the field is where it was");
+        CHECK(field && NSEqualRects(field.frame, NSMakeRect(6, 45, 274, 34)), "the field is where it was");
         CHECK(field.pinnedTiles.count == 0 && !Hosts(container), "no Dia view: no icons and no grid");
         CHECK(NSMinY(tabs.frame) == NSMaxY(field.frame) + 6, "the tab area starts at field.maxY + 6");
 

@@ -4,7 +4,7 @@ extern DPPatch DPToolbarInSidebar;
 
 // The rows' sizes: Dia's tile height, its gap between tile rows (also their inset from the sidebar's edges), and a tile's corner
 // radius until a live one is read.
-extern const CGFloat DPSidebarRowHeight, DPSidebarTileGap, DPSidebarTileRadius;
+extern const CGFloat DPSidebarRowHeight, DPSidebarTileGap, DPSidebarTileRadius, DPSidebarFieldTopGap;
 
 // The host to show for a page's URL: no "www.", port kept, the file name for file: URLs. nil for no URL.
 NSString *DPSidebarToolbarHost(NSString *urlString);

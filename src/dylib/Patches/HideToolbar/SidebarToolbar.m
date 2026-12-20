@@ -5,6 +5,8 @@
 #import "Patches/DestinationToggleEngineName/DestinationToggleEngineName.h"
 
 const CGFloat DPSidebarRowHeight = 34, DPSidebarTileGap = 6, DPSidebarTileRadius = 10;
+// One more than the tile gap, so the field's top lines up with the content pane's beside it.
+const CGFloat DPSidebarFieldTopGap = 7;
 
 NSString *DPSidebarToolbarHost(NSString *urlString) {
     NSURLComponents *url = urlString.length ? [NSURLComponents componentsWithString:urlString] : nil;
