@@ -148,6 +148,7 @@ void DPSidebarSpaceAttach(NSView *container) {
             if (list) [state.pages addObject:list];
         }
     }
-    DPSidebarSpaceIndicator(container, state, YES);
+    // With no spaces (incognito: no paging around the tab list) our name row has no page to sit in, so Dia's profile indicator stays.
+    DPSidebarSpaceIndicator(container, state, !DPIsKind(DPSidebarTabArea(container), DPDiaSidebarRoot));
     for (NSView *list in state.pages) DPSidebarSpaceSyncPage(container, state, list);
 }

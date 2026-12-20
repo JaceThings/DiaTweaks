@@ -27,6 +27,11 @@ NSStackView *DPHeaderRow(NSView *header) {
 @end
 @implementation _TtC5ARCUI11FlippedView
 @end
+@interface _TtC10TabSidebar15SidebarRootView : NSView
+@end
+@implementation _TtC10TabSidebar15SidebarRootView
+- (BOOL)isFlipped { return YES; }
+@end
 @interface _TtC10TabSidebar26SidebarContainerFooterView : NSView
 @end
 @implementation _TtC10TabSidebar26SidebarContainerFooterView
@@ -439,6 +444,22 @@ int main(void) {
         [fullHeight removeFromSuperview];
         [overHeader removeFromSuperview];
         [strip removeFromSuperview];
+        Turn();
+
+        // A window with no spaces (incognito): a footer with no space switcher, and the tab list's SidebarRootView is the tab area itself.
+        [tabs removeFromSuperview];
+        NSView *rootTabs = [[_TtC10TabSidebar15SidebarRootView alloc] initWithFrame:dia];
+        [container addSubview:rootTabs];
+        CHECK(DPSidebarTabArea(container) == rootTabs, "with no spaces the SidebarRootView is the tab area");
+        DPSidebarToolbarAttach(window);
+        CHECK(DPSidebarToolbarHolds(container) && [DPSidebarField(window) isKindOfClass:DPSidebarFieldView.class] && NSEqualRects(rootTabs.frame, shifted),
+              "a container with a footer and no space switcher still gets the field and the tab area moved down");
+        CHECK(DPSidebarToolbarShowing(window), "and counts as showing");
+        CHECK(!DPSidebarSpaceStateOf(container).wrapper || DPSidebarSpaceStateOf(container).diaPriority == nil, "and Dia's profile indicator is left in the header");
+        DPSidebarToolbarDetach(window);
+        CHECK(NSEqualRects(rootTabs.frame, dia) && !DPSidebarField(window), "detach gives it back");
+        [rootTabs removeFromSuperview];
+        [container addSubview:tabs];
         Turn();
 
         DPToolbarInSidebar.install();

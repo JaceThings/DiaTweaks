@@ -15,11 +15,12 @@ static BOOL DPFitsTabArea(NSView *container, NSView *sub) {
     return NSMaxY(frame) <= (footer ? NSMinY(footer.frame) : height) + 0.5;
 }
 
-// The tall FlippedView child that fits, found by what it is rather than where it is, since Compact Sidebar Header moves it.
+// The tall FlippedView child that fits, found by what it is rather than where it is, since Compact Sidebar Header moves it. A window
+// without spaces (incognito) has no paging pages around the tab list: its tab area is the SidebarRootView itself.
 NSView *DPSidebarTabArea(NSView *container) {
     NSView *best = nil;
     for (NSView *sub in container.subviews) {
-        if (!DPIsKind(sub, DPDiaFlippedView) || !DPFitsTabArea(container, sub)) continue;
+        if (!(DPIsKind(sub, DPDiaFlippedView) || DPIsKind(sub, DPDiaSidebarRoot)) || !DPFitsTabArea(container, sub)) continue;
         if (DPGet(sub, &DPTabAreaKey)) return sub;
         if (NSHeight(sub.frame) > NSHeight(best.frame)) best = sub;
     }
