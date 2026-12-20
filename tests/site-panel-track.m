@@ -20,11 +20,41 @@ NSString *const DPSidebarThemeDidChange = @"DPSidebarThemeDidChange";
 @end
 
 @interface ArcBrowser : NSObject
+@property id context;
 - (void)setWindow:(NSWindow *)window;
 @end
 @implementation ArcBrowser
 - (void)setWindow:(NSWindow *)window {}
 @end
+// The Swift-ish chains Dia answers: a browser's context.id, and the window controller's viewModel.delegate.committedFocusedBrowserContextID.profileID.
+@interface Node : NSObject
+@property id id, viewModel, delegate, committedFocusedBrowserContextID, profileID;
+@property NSString *directoryBasename;
+@end
+@implementation Node
+- (id)safeSwiftValueForKey:(NSString *)key { return [self valueForKey:key]; }
+@end
+@interface FakeController : NSWindowController
+@property id viewModel;
+@end
+@implementation FakeController
+- (id)safeSwiftValueForKey:(NSString *)key { return [self valueForKey:key]; }
+@end
+static Node *Profile(NSString *name) { Node *node = [Node new]; node.directoryBasename = name; return node; }
+static ArcBrowser *BrowserOf(NSString *profile) {
+    ArcBrowser *browser = [ArcBrowser new];
+    Node *context = [Node new];
+    context.id = Profile(profile);
+    browser.context = context;
+    return browser;
+}
+static void Focus(NSWindow *window, NSString *profile) {
+    Node *focused = [Node new], *delegate = [Node new], *model = [Node new];
+    focused.profileID = profile ? Profile(profile) : nil;
+    delegate.committedFocusedBrowserContextID = focused;
+    model.delegate = delegate;
+    ((FakeController *)window.windowController).viewModel = model;
+}
 @interface ArcWebContents : NSObject
 @property NSView *nativeView;
 @property NSInteger visibility;
@@ -108,6 +138,32 @@ int main(void) {
         CHECK(DPSitePanelFieldRect == DPSidebarFieldWindowRect, "the card's field rect is registered, not looked up by name");
         [browser setWindow:window];
         CHECK(DPSiteBrowserForWindow(window) == browser, "then the window's browser is known");
+
+        // A window holds a browser per profile: the focused profile's, nothing when that's unknown, one alone as it is.
+        [browser setWindow:nil];
+        CHECK(DPSiteBrowserForWindow(window) == nil, "a browser set to no window is dropped");
+        FakeController *controller = [FakeController new];  // The window holds its controller weakly
+        window.windowController = controller;
+        ArcBrowser *main = BrowserOf(@"Default"), *test = BrowserOf(@"Profile 1");
+        [main setWindow:window];
+        CHECK(DPSiteBrowserForWindow(window) == main, "one browser on the window is returned, focus unknown");
+        [test setWindow:window];
+        CHECK(DPSiteBrowserForWindow(window) == nil, "several browsers with an unknown focus: none, never a guess");
+        Focus(window, @"Profile 1");
+        CHECK(DPSiteBrowserForWindow(window) == test, "the focused profile's browser");
+        Focus(window, @"Default");
+        CHECK(DPSiteBrowserForWindow(window) == main, "focus moves, the browser follows");
+        Focus(window, @"Profile 9");
+        CHECK(DPSiteBrowserForWindow(window) == nil, "a focus with no browser here: none");
+        Focus(window, @"Profile 1");
+        [test setWindow:nil];
+        CHECK(DPSiteBrowserForWindow(window) == main && DPSiteBrowserForWindow(little) == nil, "a dropped browser is gone; other windows have none");
+        ArcBrowser *other = BrowserOf(@"Profile 1");
+        [other setWindow:little];
+        CHECK(DPSiteBrowserForWindow(little) == other && DPSiteBrowserForWindow(window) == main, "each window has its own");
+        [other setWindow:nil];
+        [main setWindow:nil];
+        [browser setWindow:window];
 
         // One rule. No focus: the one shown last. A split's focused pane wins. Peek and Little Dia never count.
         Show(a, 2), Show(b, 2);

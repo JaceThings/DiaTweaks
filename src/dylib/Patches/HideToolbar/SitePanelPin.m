@@ -8,20 +8,11 @@ NSArray<NSString *> *DPExtPinnedIDs(id browser) {
     return [order isKindOfClass:NSArray.class] ? order : @[];
 }
 
-// ArcBrowser's own pinExtension:/unpinExtension: first; else rewrite the context's pinned order with the id added at the end or taken out.
+// Only Dia's own ArcBrowser pinExtension:/unpinExtension:, which keep the pinned order for the browser's profile; NO if it has neither.
 BOOL DPExtSetPinned(id browser, NSString *extensionID, BOOL pin) {
-    if (!extensionID.length) return NO;
-    SEL direct = pin ? @selector(pinExtension:) : @selector(unpinExtension:);
-    if ([browser respondsToSelector:direct]) {
-        ((void (*)(id, SEL, NSString *))objc_msgSend)(browser, direct, extensionID);
-        return YES;
-    }
-    id service = DPExtService(browser);
-    if (![service respondsToSelector:@selector(getPinnedExtensionOrder)] || ![service respondsToSelector:@selector(setPinnedExtensionOrder:)]) return NO;
-    NSMutableArray *order = [DPExtPinnedIDs(browser) mutableCopy];
-    [order removeObject:extensionID];
-    if (pin) [order addObject:extensionID];
-    ((void (*)(id, SEL, NSArray *))objc_msgSend)(service, @selector(setPinnedExtensionOrder:), order);
+    SEL sel = pin ? @selector(pinExtension:) : @selector(unpinExtension:);
+    if (!extensionID.length || ![browser respondsToSelector:sel]) return NO;
+    ((void (*)(id, SEL, NSString *))objc_msgSend)(browser, sel, extensionID);
     return YES;
 }
 

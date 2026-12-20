@@ -78,11 +78,15 @@ int main(void) {
         CHECK(two.badge.face.opacity == 0 && !Animated(two.badge), "and hidden at once");
         DPSitePanelReduceMotion = reduce;
 
-        // Clicking the badge falls back to the pinned order: append, then remove.
+        // Clicking the badge has the browser pin by id: Dia keeps the order, the tweak never rewrites it.
         FakeOrderedExtensions *ordered = [FakeOrderedExtensions new];
         ordered.list = browser.context.extensions.list;
         ordered.order = @[ @"ddd" ];
-        browser.context.extensions = ordered;
+        FakePinningBrowser *pinning = [FakePinningBrowser new];
+        pinning.calls = [NSMutableArray array];
+        pinning.context = browser.context;
+        pinning.context.extensions = ordered;
+        ctx.fakeBrowser = pinning;
         browser.executed = nil;
         gClosed = 0;
         tiles = Tiles(DPSitePanelExtensions(ctx));
@@ -94,16 +98,17 @@ int main(void) {
         [tiles[0] mouseEntered:move];
         [tiles[0].badge mouseEntered:move];
         [tiles[0].badge performClick:nil];
-        CHECK([ordered.order isEqual:(@[ @"ddd", @"aaa" ])] && tiles[0].pinned && tiles[0].badge.shown && [tiles[0].badge.symbol isEqual:@"pin.fill"],
-              "pinning appends the id, keeps the badge up and fills the pin");
+        CHECK([pinning.calls isEqual:(@[ @"pin aaa" ])] && [ordered.order isEqual:(@[ @"ddd", @"aaa" ])] && tiles[0].pinned && tiles[0].badge.shown && [tiles[0].badge.symbol isEqual:@"pin.fill"],
+              "pinning calls pinExtension:, keeps the badge up and fills the pin");
         CHECK(Angle(tiles[0].badge.glyph) < 0.001 && [tiles[0].badge.glyph animationForKey:@"pin_tilt"] && [tiles[0].badge.glyph.mask animationForKey:@"pin_drop"],
               "the click drops the pin with a pop");
         [tiles[0].badge mouseExited:move];
         [tiles[0] mouseExited:move];
         CHECK(gRefreshed == 1, "pinning refreshes the sidebar");
         [tiles[3].badge performClick:nil];
-        CHECK([ordered.order isEqual:(@[ @"aaa" ])] && !tiles[3].pinned && [tiles[3].badge.symbol isEqual:@"pin"], "unpinning removes the id and outlines the pin");
-        CHECK(gRefreshed == 2 && browser.executed == nil && gClosed == 0, "the badge never runs the extension or closes the panel");
+        CHECK([pinning.calls isEqual:(@[ @"pin aaa", @"unpin ddd" ])] && !tiles[3].pinned && [tiles[3].badge.symbol isEqual:@"pin"], "unpinning calls unpinExtension: and outlines the pin");
+        CHECK(ordered.rewrites == 0, "the pinned order is never rewritten");
+        CHECK(gRefreshed == 2 && pinning.executed == nil && gClosed == 0, "the badge never runs the extension or closes the panel");
 
         // The tile hands a click on its badge to the badge, even past its own edge, from the moment it starts to fade in.
         NSView *grid = tiles[0].superview;
@@ -137,24 +142,13 @@ int main(void) {
         CHECK(tiles[0].badge.face.opacity == 1 && tiles[0].badge.shown, "a pinned tile's badge stays after the pointer leaves");
         [grid removeFromSuperview];
 
-        // ArcBrowser's own pinExtension:/unpinExtension: win over the order.
-        FakePinningBrowser *pinning = [FakePinningBrowser new];
-        pinning.calls = [NSMutableArray array];
-        pinning.context = browser.context;
-        ctx.fakeBrowser = pinning;
-        tiles = Tiles(DPSitePanelExtensions(ctx));
-        [tiles[2].badge performClick:nil];
-        [tiles[0].badge performClick:nil];
-        CHECK([pinning.calls isEqual:(@[ @"pin ccc", @"unpin aaa" ])] && [ordered.order isEqual:(@[ @"aaa" ])], "the browser pins and unpins by id");
-        CHECK(pinning.executed == nil && gRefreshed == 4, "and refreshes without running anything");
-
-        // With no way to pin, the badge stays as it was.
-        browser.context.extensions = [FakeExtensions new];
-        browser.context.extensions.list = ordered.list;
+        // A browser that can't pin fails the pin: the badge stays, nothing is written, the sidebar isn't refreshed.
+        ordered.order = @[ @"ddd" ];
         ctx.fakeBrowser = browser;
         tiles = Tiles(DPSitePanelExtensions(ctx));
         [tiles[0].badge performClick:nil];
-        CHECK(!tiles[0].pinned && gRefreshed == 4, "nothing to pin with leaves it unpinned");
+        CHECK(!tiles[0].pinned && ordered.rewrites == 0 && [ordered.order isEqual:(@[ @"ddd" ])] && gRefreshed == 2, "no pinExtension: leaves it unpinned");
+        CHECK(!DPExtSetPinned(browser, @"aaa", YES) && !DPExtSetPinned(browser, @"ddd", NO) && !DPExtSetPinned(pinning, @"", YES), "so DPExtSetPinned says NO");
 
     }
     if (failures) return 1;

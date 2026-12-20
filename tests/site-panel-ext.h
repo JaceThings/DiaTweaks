@@ -33,12 +33,13 @@ void DPToggleSitePanel(NSView *anchor) { DPShowSitePanel(anchor); }
 @implementation FakeExtensions
 - (NSArray *)listExtensions { return self.list; }
 @end
-// Only the order accessors: what DPExtSetPinned falls back to when the browser can't pin.
+// Dia's own pinned order: read with its getter; the tweak never writes it, so a write is counted.
 @interface FakeOrderedExtensions : FakeExtensions
+@property int rewrites;
 @end
 @implementation FakeOrderedExtensions
 - (NSArray *)getPinnedExtensionOrder { return self.order; }
-- (void)setPinnedExtensionOrder:(NSArray *)ids { self.order = ids; }
+- (void)setPinnedExtensionOrder:(NSArray *)ids { self.rewrites++; self.order = ids; }
 @end
 @interface FakeContext : NSObject
 @property FakeExtensions *extensions;
@@ -53,13 +54,22 @@ void DPToggleSitePanel(NSView *anchor) { DPShowSitePanel(anchor); }
 @implementation FakeBrowser
 - (void)executeExtensionAction:(NSString *)extensionId { self.executed = extensionId; }
 @end
-// A browser that pins directly, as ArcBrowser does.
+// A browser that pins directly, as ArcBrowser does: Dia keeps the order itself.
 @interface FakePinningBrowser : FakeBrowser
 @property NSMutableArray<NSString *> *calls;
 @end
 @implementation FakePinningBrowser
-- (void)pinExtension:(NSString *)extensionId { [self.calls addObject:[@"pin " stringByAppendingString:extensionId]]; }
-- (void)unpinExtension:(NSString *)extensionId { [self.calls addObject:[@"unpin " stringByAppendingString:extensionId]]; }
+- (void)pinExtension:(NSString *)extensionId {
+    [self.calls addObject:[@"pin " stringByAppendingString:extensionId]];
+    FakeExtensions *service = self.context.extensions;
+    service.order = [(service.order ?: @[]) arrayByAddingObject:extensionId];
+}
+- (void)unpinExtension:(NSString *)extensionId {
+    [self.calls addObject:[@"unpin " stringByAppendingString:extensionId]];
+    NSMutableArray *order = [self.context.extensions.order mutableCopy];
+    [order removeObject:extensionId];
+    self.context.extensions.order = order;
+}
 @end
 @interface FakeCtx : DPSiteContext
 @property(strong) id fakeBrowser;
