@@ -31,7 +31,7 @@ NSArray<NSString *> *DPSidebarNavFittingSized(CGFloat available, CGFloat size, C
     _lookedIn = self.window;
     _cornerIn = nil;  // The corner is looked for again with the controls, once per navigation.
     id controller = DPSidebarToolbarController(self.window, _native.controller);
-    NSArray *dia = DPNavControlsOf(controller);
+    NSArray *dia = DPWindowSplit(self.window) ? nil : DPNavControlsOf(controller);  // Split panes show their toolbars, whole.
     BOOL had = _native != nil;
     if (_native && ![_native.controls isEqualToArray:dia ?: @[]]) [self giveBack];
     if (dia && !_native) _native = [DPNavNative take:dia of:controller into:self];

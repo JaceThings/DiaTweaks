@@ -64,6 +64,12 @@ NSString *(*DPCardSearchTemplate)(NSWindow *window);
 NSFont *(*DPCardTextFont)(NSWindow *window);     // And its text size.
 NSString *DPEngineURLForWindow(NSWindow *window) { return nil; }  // Search Engine Name in Chat Toggle's.
 
+// Hide Toolbar's split and stand-in hooks (Layout.m), which Toolbar in Sidebar installs itself on.
+BOOL (*DPToolbarStandInHook)(NSWindow *window);
+void (*DPToolbarPaneHook)(NSWindow *window);
+static BOOL gWindowSplit;  // Whether a test has its window's pages side by side.
+BOOL DPWindowSplit(NSWindow *window) { return gWindowSplit; }
+
 NSHashTable<NSView *> *DPPanes;  // Hide Toolbar's content panes, which a test adds its panes to.
 DPPatch DPProfileEmoji;          // Space names read its emojis.
 

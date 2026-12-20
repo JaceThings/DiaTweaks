@@ -214,6 +214,23 @@ static void NativePinned(NSWindow *window, NSView *container, NSView *header, NS
     CHECK(gToolbarWalks == walks && pinned.frameWrites == writes, "no walks and no frame writes in the steady state");
     CHECK(NSEqualRects(host.frame, hostFrame) && NSEqualRects(tabs.frame, tabsFrame), "and nothing moves");
 
+    // Side by side, the panes show their toolbars whole: Dia's view goes back where it was, with its frame and constraints, and
+    // the grid goes. When the split is over the next refresh borrows it again.
+    gWindowSplit = YES;
+    DPSidebarPinnedRefresh(window);
+    CHECK(pinned.superview == toolbar && [toolbar.subviews isEqualToArray:(@[before, pinned, after])] && pinned.hidden && pinned.autoresizingMask == mask &&
+              NSEqualRects(pinned.frame, NSMakeRect(300, 6, 0, 0)) && ![collection.collectionViewLayout isKindOfClass:DPPinnedNativeLayout.class],
+          "a split gives Dia's pinned view back at its index in its toolbar, with its frame, hidden state, and not our layout");
+    CHECK([toolbar.constraints containsObject:leading] && width.active, "and Dia's constraints on it");
+    CHECK(!Hosts(container) && field.pinnedTiles.count == 0, "and the sidebar holds no grid and no icons");
+    DPSidebarPinnedRefresh(window);
+    CHECK(pinned.superview == toolbar && !Hosts(container), "refreshing again during the split borrows nothing");
+    gWindowSplit = NO;
+    DPSidebarPinnedRefresh(window);
+    [container layoutSubtreeIfNeeded];
+    CHECK(pinned.superview != toolbar && [pinned.superview isKindOfClass:DPPinnedNativeHost.class] && Hosts(container),
+          "when the split is over, Dia's pinned view is borrowed again");
+
     // Compact Sidebar Header: a shorter header moves the grid and tab area up with the row.
     DPSidebarToolbarDetach(window);
     header.frame = NSMakeRect(0, 0, 286, 40);

@@ -308,6 +308,18 @@ int main(void) {
         [nav refresh];
         CHECK(Placed(b, nav, 30), "and moves the focused pane's in once a pane has focus");
 
+        // Side by side, the panes show their toolbars whole: the three controls go back at their index and frame, and the sidebar's
+        // group hides. When the split ends the next refresh borrows the focused pane's again.
+        gWindowSplit = YES;
+        DPSidebarNavRefresh(window);
+        CHECK(Home(a, vcA.view, homeA) && Home(b, vcB.view, homeB), "a split gives the controls back to both panes, at their index and frame");
+        CHECK(nav.hidden && !nav.nativeControls && !DPSidebarNavButtons(window).count, "and the sidebar's group is hidden and empty");
+        [nav refresh];
+        CHECK(Home(a, vcA.view, homeA) && Home(b, vcB.view, homeB) && nav.hidden, "refreshing again during the split borrows nothing");
+        gWindowSplit = NO;
+        DPSidebarNavRefresh(window);
+        CHECK(Placed(b, nav, 30) && Home(a, vcA.view, homeA) && !nav.hidden, "when the split is over, the focused pane's controls are borrowed again");
+
         // Peek over the page: its own pane and toolbar, focused. The main pane's controls stay in the sidebar, Peek keeps its own,
         // and copy-link and pinned lookups see the main toolbar too.
         NSView *peek = [[_TtC15TabPresentation12PeekHostView alloc] initWithFrame:NSMakeRect(40, 40, 400, 500)];

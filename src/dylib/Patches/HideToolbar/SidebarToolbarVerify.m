@@ -65,7 +65,9 @@ static NSString *DPVerifyShown(NSWindow *window, NSView *container) {
         controls |= own != nil && !DPVerifyInPeek(bar);
         moved |= in;
     }
-    if (controls && !moved && NSWidth(container.bounds) >= 200) return @"Dia's back, forward and reload aren't in the sidebar";
+    BOOL split = DPWindowSplit(window);  // Then each pane's toolbar shows, with its own controls.
+    if (split && moved) return @"a split pane's back, forward and reload are in the sidebar";
+    if (controls && !moved && !split && NSWidth(container.bounds) >= 200) return @"Dia's back, forward and reload aren't in the sidebar";
     for (NSView *pinned in DPFindViews(DPDiaPinnedExtensionsView))
         if (pinned.window == window && !DPInside(pinned, DPDiaToolbar) && !DPIsKind(pinned.superview, "DPPinnedNativeHost"))
             return @"Dia's pinned extensions are neither in its toolbar nor in the sidebar";

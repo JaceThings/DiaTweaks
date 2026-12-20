@@ -20,11 +20,28 @@ static void DPPane_layout(NSView *self, SEL _cmd) {
     DPCallOriginal(DPPane_layout, self);
     [DPPanes addObject:self];
     DPApplyToolbar(self);
+    if (DPToolbarPaneHook) DPToolbarPaneHook(self.window);
+}
+
+static void DPPane_viewWillMoveToWindow(NSView *self, SEL _cmd, NSWindow *window) {
+    if (DPToolbarPaneHook && self.window != window) DPToolbarPaneHook(self.window);
+    DPCallOriginal(DPPane_viewWillMoveToWindow, self, window);
+}
+static void DPPane_viewDidHide(NSView *self, SEL _cmd) {
+    DPCallOriginal(DPPane_viewDidHide, self);
+    if (DPToolbarPaneHook) DPToolbarPaneHook(self.window);
+}
+static void DPPane_viewDidUnhide(NSView *self, SEL _cmd) {
+    DPCallOriginal(DPPane_viewDidUnhide, self);
+    if (DPToolbarPaneHook) DPToolbarPaneHook(self.window);
 }
 
 static void DPInstallHideToolbar(void) {
     DPPanes = [NSHashTable weakObjectsHashTable];
     DPHook(DPDiaContentPane, @selector(layout), (IMP)DPPane_layout);
+    DPHook(DPDiaContentPane, @selector(viewWillMoveToWindow:), (IMP)DPPane_viewWillMoveToWindow);
+    DPHook(DPDiaContentPane, @selector(viewDidHide), (IMP)DPPane_viewDidHide);
+    DPHook(DPDiaContentPane, @selector(viewDidUnhide), (IMP)DPPane_viewDidUnhide);
     DPHook(DPDiaToolbar, @selector(hitTest:), (IMP)DPToolbar_hitTest);
     DPHook(DPDiaBookmarksBar, @selector(hitTest:), (IMP)DPToolbar_hitTest);
     DPHook(DPDiaSidebarCorner, @selector(hitTest:), (IMP)DPCorner_hitTest);

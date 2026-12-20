@@ -102,10 +102,37 @@ void (*DPToolbarSidebarSyncHook)(void);
 // Toolbar in Sidebar is the toolbar while the sidebar is docked open, so Dia's own stays hidden and its reveals do nothing.
 BOOL DPToolbarHostedInSidebar(NSWindow *window) { return DPToolbarHostedHook && DPToolbarHostedHook(window); }
 
+// The sidebar row stands in for the window's pages, not a Peek card's, so the card's toolbar and its reveals still work.
+BOOL DPPaneHostedInSidebar(NSView *pane) { return DPToolbarHostedInSidebar(pane.window) && !DPPaneInPeek(pane); }
+
+BOOL (*DPToolbarStandInHook)(NSWindow *window);
+void (*DPToolbarPaneHook)(NSWindow *window);
+
+// Pages side by side. Two that overlap are one tab giving way to the next, not a split.
+BOOL DPWindowSplit(NSWindow *window) {
+    NSRect seen[8];
+    NSUInteger count = 0;
+    for (NSView *pane in window ? DPPanes : nil) {
+        if (pane.window != window || pane.hiddenOrHasHiddenAncestor || DPPaneInPeek(pane) || !DPSubview(pane, DPDiaToolbar)) continue;
+        NSRect rect = NSInsetRect([pane convertRect:pane.bounds toView:nil], 1, 1);
+        if (NSWidth(rect) <= 0 || NSHeight(rect) <= 0) continue;
+        for (NSUInteger i = 0; i < count; i++) if (!NSIntersectsRect(seen[i], rect)) return YES;
+        if (count < 8) seen[count++] = rect;
+    }
+    return NO;
+}
+
+// The sidebar's one row can't stand for a Peek card or for several pages at once, and nothing hints at a hidden toolbar there.
+static BOOL DPKeptBesideSidebarRow(NSView *pane) {
+    if (!DPToolbarStandInHook) return NO;
+    return (DPPaneInPeek(pane) ? !DPHidePeekURLBar.on : DPWindowSplit(pane.window)) && DPToolbarStandInHook(pane.window);
+}
+
 BOOL DPKeptInPlace(NSView *pane) {
     if (DPShowToolbarWithTopTabs.on && DPTabsAtTop(pane.window)) return YES;
-    BOOL kept = (DPShowToolbarWithSidebar.on && DPSidebarDocked(pane)) || (DPShowToolbarOnNewTab.on && DPShowsNewTab(pane));
-    return kept && !DPToolbarHostedInSidebar(pane.window);
+    if (DPKeptBesideSidebarRow(pane)) return YES;
+    if (DPToolbarHostedInSidebar(pane.window)) return NO;
+    return (DPShowToolbarWithSidebar.on && DPSidebarDocked(pane)) || (DPShowToolbarOnNewTab.on && DPShowsNewTab(pane));
 }
 
 NSString *DPVerifyKeptInPlace(DPPatch *patch) {

@@ -231,7 +231,7 @@ static NSTimer *DPEase(CGFloat from, CGFloat to, void (^step)(CGFloat value, BOO
     if (DPHideToolbar.on && !self.inPlace) [self observeWindow:self.pane.window];
     else [self stopObservingWindow];
     BOOL watching = DPHideToolbar.on && DPRevealToolbarOnHover.on && !self.inPlace && !bar.hiddenOrHasHiddenAncestor &&
-                    !DPToolbarHostedInSidebar(self.pane.window);
+                    !DPPaneHostedInSidebar(self.pane);
     NSRect rect = NSZeroRect;
     if (watching) {
         rect = DPLaidOutFrame(bar);

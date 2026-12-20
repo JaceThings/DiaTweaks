@@ -30,6 +30,12 @@ extern BOOL (*DPToolbarHostedHook)(NSWindow *window);
 // Called after the panes relayout (Hide Toolbar toggled, tabs moved): Toolbar in Sidebar re-checks every window.
 extern void (*DPToolbarSidebarSyncHook)(void);
 BOOL DPToolbarHostedInSidebar(NSWindow *window);
+BOOL DPPaneHostedInSidebar(NSView *pane);
+// Whether Toolbar in Sidebar is in use for a window, its sidebar open or not: then Peek's and split panes' toolbars stay.
+extern BOOL (*DPToolbarStandInHook)(NSWindow *window);
+BOOL DPWindowSplit(NSWindow *window);  // Two or more of its pages side by side, Peek aside.
+// A pane laid out, came, went, hid or showed: Toolbar in Sidebar looks whether the window's split changed.
+extern void (*DPToolbarPaneHook)(NSWindow *window);
 BOOL DPTabsAtTop(NSWindow *window);
 NSString *DPVerifyKeptInPlace(DPPatch *patch);
 void DPApplyToolbar(NSView *pane);

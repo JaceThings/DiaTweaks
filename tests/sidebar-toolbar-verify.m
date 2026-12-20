@@ -36,6 +36,7 @@ FLIPPED(_TtC10TabSidebarP33_A5F3A8A897E2A4EF3CD6E432ADFF7F2727ProfileIndicatorWr
 static int failures;
 #define CHECK(cond, msg) do { if (!(cond)) { printf("FAIL: %s\n", msg); failures++; } } while (0)
 static NSString *Verify(void) { return DPVerifySidebarToolbar(&DPToolbarInSidebar); }
+static void Turn(void) { [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.05]]; }
 static void Layout(NSView *view) { view.needsLayout = YES; [view layoutSubtreeIfNeeded]; }
 
 int main(void) {
@@ -79,6 +80,28 @@ int main(void) {
               "the row really moving attaches once, and the field follows");
         row.frame = NSMakeRect(18, 4, 262, 34);
         Layout(container);
+
+        // Side by side, each pane's toolbar shows with its own controls: verify wants them there, not in the sidebar's group.
+        gWindowSplit = YES;
+        CHECK([Verify() containsString:@"split pane"], "a split with the controls still in the sidebar fails verify");
+        CHECK(DPToolbarPaneHook != NULL && [back.superview isKindOfClass:DPSidebarNavView.class], "the pane hook is installed and nothing has moved yet");
+        DPToolbarPaneHook(window);  // As a pane arriving beside another does; two in a row are one check, a turn later.
+        DPToolbarPaneHook(window);
+        CHECK([back.superview isKindOfClass:DPSidebarNavView.class], "the check waits for a later turn");
+        Turn();
+        CHECK([back isDescendantOf:bar.view] && !Verify(), "a pane arriving beside another gives the controls back by itself, and a split with them in the panes passes");
+        gWindowSplit = NO;
+        DPToolbarPaneHook(window);  // As a pane leaving does.
+        Turn();
+        CHECK([back.superview isKindOfClass:DPSidebarNavView.class] && !Verify(), "the pane leaving borrows them again by itself");
+        gWindowSplit = YES;
+        DPToolbarPaneHook(window);
+        Turn();
+        CHECK([back isDescendantOf:bar.view], "and again, a second split gives them back");
+        gWindowSplit = NO;
+        DPToolbarPaneHook(window);
+        Turn();
+        CHECK([back.superview isKindOfClass:DPSidebarNavView.class] && !Verify(), "and borrows them once more");
 
         // Off: everything back, and verify agrees. Then each moved view left out on its own fails it.
         DPToolbarInSidebar.on = NO;

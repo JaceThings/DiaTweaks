@@ -49,6 +49,10 @@ static void DPPlaceNative(NSView *container, DPSidebarFieldView *field, DPPinned
 // Dia's view when it can be moved; nothing when it can't (no view, renamed ivars, or Dia keeps taking it back).
 void DPSidebarPinnedSync(NSView *container, DPSidebarFieldView *field) {
     DPPinnedNativeState *state = DPHeldBy(container);
+    if (DPWindowSplit(container.window)) {  // Split panes show their toolbars, whole.
+        if (state) DPSidebarPinnedDetach(container);
+        return (void)(field.pinnedTiles = nil);
+    }
     if (!state) {
         NSNumber *missed = DPGet(container, &DPMissKey);
         if (!container.window || (missed && missed.unsignedIntegerValue == DPSidebarPinnedGeneration)) return (void)(field.pinnedTiles = nil);

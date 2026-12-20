@@ -59,6 +59,36 @@ void DPSidebarToolbarNoteShowing(NSWindow *window) {
     });
 }
 
+// The option needs tabs in the sidebar; with it closed, Peek's and split panes' toolbars stay too.
+static BOOL DPStandsIn(NSWindow *window) { return DPUsable() && !DPTabsAtTop(window); }
+
+// A split came or went: a turn later (Dia is mid-layout, and panes come and go one by one), each pane shows or hides its toolbar,
+// and what the sidebar borrowed from one goes back, or is borrowed again.
+static NSHashTable<NSWindow *> *DPSplitWindows, *DPSplitOwed;
+
+static void DPSplitCheck(NSWindow *window) {
+    BOOL split = DPUsable() && DPWindowSplit(window);
+    if (split == [DPSplitWindows containsObject:window]) return;
+    if (split) [DPSplitWindows addObject:window];
+    else [DPSplitWindows removeObject:window];
+    DPSidebarNavRefresh(window);
+    DPSidebarPinnedRefresh(window);
+    DPRelayoutPanes();
+}
+
+static void DPPaneSeen(NSWindow *window) {
+    if (!window || (!DPUsable() && ![DPSplitWindows containsObject:window]) || [DPSplitOwed containsObject:window]) return;
+    if (!DPSplitWindows) DPSplitWindows = [NSHashTable weakObjectsHashTable], DPSplitOwed = [NSHashTable weakObjectsHashTable];
+    [DPSplitOwed addObject:window];
+    __weak NSWindow *weak = window;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        NSWindow *strong = weak;
+        if (!strong) return;
+        [DPSplitOwed removeObject:strong];
+        DPSplitCheck(strong);
+    });
+}
+
 NSView *DPSidebarContainer(NSWindow *window) {
     return window ? DPFindView(window.contentView, ^BOOL(NSView *view) {
         return DPIsKind(view, DPDiaSidebarContainerRoot) && DPSidebarToolbarWants(view, YES);
@@ -78,6 +108,8 @@ static NSFont *DPSidebarFieldTextFont(NSWindow *window) {
 static void DPInstallSidebarToolbar(void) {
     DPToolbarHostedHook = DPSidebarToolbarShowing;
     DPToolbarSidebarSyncHook = DPSidebarToolbarSyncAll;
+    DPToolbarStandInHook = DPStandsIn;
+    DPToolbarPaneHook = DPPaneSeen;
     DPCardRadius = DPSidebarStandardRadius;  // And takes the sidebar's corners.
     DPCardFieldRect = DPSidebarFieldWindowRect;  // A click on the field opens Command Bar's card over it,
     DPCardURL = DPSidebarToolbarURL;              // on the address and icon of the tab it shows.
