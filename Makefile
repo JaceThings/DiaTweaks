@@ -598,7 +598,7 @@ build/settings-sidebar-fallback: tests/settings-sidebar-fallback.m build/DiaPatc
 check-settings-sidebar-fallback: build/settings-sidebar-fallback
 	home="$$(mktemp -d /tmp/dp-sidebar-fallback.XXXXXX)"; domain="$$home/com.diapatches"; \
 	trap 's=$$?; defaults delete "$$domain" 2>/dev/null; rm -rf "$$home"; exit $$s' EXIT; \
-	DIAPATCH_HOME="$$home" DIATWEAKS_DOMAIN="$$domain" build/settings-sidebar-fallback --type=renderer
+	DIAPATCH_HOME="$$home" DIATWEAKS_DOMAIN="$$domain" build/settings-sidebar-fallback --type=renderer && DIAPATCH_HOME="$$home" DIATWEAKS_DOMAIN="$$domain" build/settings-sidebar-fallback --type=renderer --dia-1-63
 
 check: check-settings-sidebar-fallback
 .PHONY: check-settings-sidebar-fallback
