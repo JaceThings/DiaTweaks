@@ -302,6 +302,9 @@ build/ai-history-search: tests/ai-history-search.m src/dylib/Patches/AIHistorySe
 build/open-sidebar-instantly: tests/open-sidebar-instantly.m tweaks/OpenSidebarInstantly/OpenSidebarInstantly.m $(wildcard src/dylib/StdPatch/*.h) | build
 	clang $(CFLAGS) -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc/dylib -framework AppKit -o $@ tests/open-sidebar-instantly.m
 
+build/no-sidebar-on-menu-bar: tests/no-sidebar-on-menu-bar.m tweaks/NoSidebarOnMenuBar/NoSidebarOnMenuBar.m $(wildcard src/dylib/StdPatch/*.h) | build
+	clang $(CFLAGS) -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc/dylib -framework AppKit -o $@ tests/no-sidebar-on-menu-bar.m
+
 build/native-messaging: tests/native-messaging.m src/dylib/StdPatch/Hosts.m src/dylib/Patches/Passkeys/Passkeys.m src/dylib/Patches/ICloudPasswords/ICloudPasswords.m src/dylib/Patches/Bitwarden/Bitwarden.m src/dylib/Patches/ProtonPass/ProtonPass.m src/dylib/Patches/OnePassword/OnePassword.m src/diapatch/PasswordsHost.m $(wildcard src/dylib/StdPatch/*.h src/diapatch/Passwords*.h $(PASSKEYS)/*) | build
 	clang $(CFLAGS) -fsanitize=address,undefined -fno-sanitize-recover=all -D_mh_dylib_header=_mh_execute_header -Isrc/dylib -Isrc/diapatch $(EXTENSION) -framework AppKit -o $@ \
 		tests/native-messaging.m src/dylib/StdPatch/Hosts.m src/dylib/Patches/Passkeys/Passkeys.m src/dylib/Patches/OnePassword/OnePassword.m
@@ -623,7 +626,7 @@ check-delete-profile-menu: build/delete-profile-menu
 check: check-delete-profile-menu
 .PHONY: check-delete-profile-menu
 
-check: build/diapatch build/diapatch-tests build/group-tabs build/mouse-back-forward build/split-client-hello build/link-key build/safe-mode build/pause build/hook-table build/updates-runtime build/settings-preview build/runtime-guards build/tidy-tabs build/drag-offset build/small-tab-shape build/toolbar-permission build/launch-flags build/little-dia-stack build/little-dia-profile build/little-dia-over build/little-dia-focus build/tracking build/hide-toolbar-settle build/command-bar-swap build/command-bar-spare build/tab-titles build/show-address-field build/destination-toggle-engine-name build/hide-chat-button build/class-lookup build/hide-connect-app-prompt build/hide-peek-url-bar build/hide-ntp-prompts build/open-sidebar-instantly build/ai-history-search build/native-messaging build/diapatch-passkeys build/passkeys-origin build/app-icon-signing build/little-dia-route build/little-dia-tab-links build/little-dia-tab-links-dia160 build/chat-card build/hide-toolbar-off build/hide-toolbar-focus-bookmarks build/little-dia-launcher build/pinned-cmd-click build/command-bar-lifecycle build/window-patches build/pinned-tab-close-button build/pinned-tab-minus-button build/pinned-split-close build/sidebar-tab-bugs build/unload-tab build/unload-tab-dia160 build/profile-color-picker build/profile-emoji build/historical-regressions build/abi-kvc-kvo build/view-reuse-layout build/combinatorial-stability build/local-tweaks build/patches.json
+check: build/diapatch build/diapatch-tests build/group-tabs build/mouse-back-forward build/split-client-hello build/link-key build/safe-mode build/pause build/hook-table build/updates-runtime build/settings-preview build/runtime-guards build/tidy-tabs build/drag-offset build/small-tab-shape build/toolbar-permission build/launch-flags build/little-dia-stack build/little-dia-profile build/little-dia-over build/little-dia-focus build/tracking build/hide-toolbar-settle build/command-bar-swap build/command-bar-spare build/tab-titles build/show-address-field build/destination-toggle-engine-name build/hide-chat-button build/class-lookup build/hide-connect-app-prompt build/hide-peek-url-bar build/hide-ntp-prompts build/open-sidebar-instantly build/no-sidebar-on-menu-bar build/ai-history-search build/native-messaging build/diapatch-passkeys build/passkeys-origin build/app-icon-signing build/little-dia-route build/little-dia-tab-links build/little-dia-tab-links-dia160 build/chat-card build/hide-toolbar-off build/hide-toolbar-focus-bookmarks build/little-dia-launcher build/pinned-cmd-click build/command-bar-lifecycle build/window-patches build/pinned-tab-close-button build/pinned-tab-minus-button build/pinned-split-close build/sidebar-tab-bugs build/unload-tab build/unload-tab-dia160 build/profile-color-picker build/profile-emoji build/historical-regressions build/abi-kvc-kvo build/view-reuse-layout build/combinatorial-stability build/local-tweaks build/patches.json
 	tests/tweaks-update
 	build/diapatch-tests
 	build/group-tabs
@@ -667,6 +670,7 @@ check: build/diapatch build/diapatch-tests build/group-tabs build/mouse-back-for
 	build/hide-peek-url-bar
 	build/hide-ntp-prompts
 	build/open-sidebar-instantly
+	build/no-sidebar-on-menu-bar
 	build/ai-history-search
 	build/native-messaging
 	build/diapatch-passkeys
