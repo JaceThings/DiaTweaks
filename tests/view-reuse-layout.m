@@ -33,7 +33,7 @@ static NSString *DPTestSuiteName(void) {
 }
 @end
 
-DPPatch DPTranslucentSidebar, DPCompactWithChat, DPHideCommandBarChat, DPLittleDia, DPLittleDiaRemember;
+DPPatch DPTranslucentSidebar, DPCompactWithChat, DPHideCommandBarChat, DPLittleDia, DPLittleDiaRemember, DPLittleDiaProfileButtons;
 DPPatch DPHideToolbar, DPShowLoadingProgress, DPHideTrafficLights, DPWindowControlsInSidebar, DPHideSidebarButton;
 BOOL DPTabsAtTop(NSWindow *window) { return NO; }
 NSHashTable<NSView *> *DPPanes;
@@ -94,6 +94,7 @@ void DPLittleDiaGo(NSWindow *window, SEL action) {}
 void DPLittleDiaNavigate(NSWindow *window, NSString *typed) {}
 NSArray<NSString *> *DPLittleDiaProfiles(void) { return @[@"Personal", @"Work"]; }
 NSImage *DPLittleDiaProfileImage(NSString *name) { return nil; }
+NSString *DPLittleDiaProfileEmoji(NSUInteger index) { return nil; }
 NSString *DPOpenInLabel(NSString *profile, NSUInteger profiles) { return @"Open in Dia"; }
 void DPOpenInProfile(NSString *url, NSUInteger index, void (^done)(BOOL opened)) {}
 id DPMsg(id object, SEL sel) { return nil; }

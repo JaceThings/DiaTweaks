@@ -6,6 +6,8 @@
 @property (nonatomic) NSArray<NSButton *> *leading;
 @property (nonatomic) NSButton *open;
 @property (nonatomic) NSButton *profiles;
+@property (nonatomic) NSArray<NSButton *> *profileButtons;
+@property (nonatomic, copy) NSString *shownProfiles;
 @property (nonatomic) NSView *address;
 @property (nonatomic) NSView *divider;
 @property (nonatomic, weak) NSView *downloads;
@@ -14,6 +16,7 @@
 @end
 
 static const CGFloat DPInset = 6, DPGap = 2, DPButton = 28, DPChevron = 20, DPOpenLabelMax = 150;
+static const CGFloat DPProfileButton = 24, DPProfileButtonHeight = 22, DPProfileEnd = 3;
 
 @interface DPBarDivider : NSView
 @end
@@ -74,6 +77,7 @@ void DPMatchPage(NSView *row, id page) {
 @property (nonatomic) BOOL hovered, pill;
 @property (nonatomic) NSImageView *pillIcon;
 @property (nonatomic) NSTextField *pillLabel;
+@property (nonatomic) CGFloat trailing;  // Room a pill keeps after its label, for the buttons laid over that end.
 @property (nonatomic) CGFloat outerCorner;
 @property (nonatomic) BOOL outerCornerOnRight;
 @end
@@ -99,7 +103,7 @@ void DPMatchPage(NSView *row, id page) {
 - (void)run:(id)sender { if (self.handler) self.handler(); }
 
 - (NSSize)intrinsicContentSize {
-    return self.pill ? NSMakeSize(30 + NSWidth(self.pillLabel.frame) + 9, 28) : NSMakeSize(28, 28);
+    return self.pill ? NSMakeSize((self.pillLabel ? NSMaxX(self.pillLabel.frame) : 30) + 9 + self.trailing, 28) : NSMakeSize(28, 28);
 }
 
 - (NSView *)hitTest:(NSPoint)point { return [super hitTest:point] ? self : nil; }
@@ -211,18 +215,21 @@ static NSButton *DPMakeOpenInDiaButton(void (^action)(void)) {
     return button;
 }
 
+static void DPOpenWindowInProfile(NSWindow *window, NSUInteger index) {
+    if (!window) return;
+    DPBringBackPutAway(window);
+    DPOpenInProfile(DPLittleDiaURL(window), index, ^(BOOL opened) {
+        if (!opened) return NSBeep();
+        DPPromoteLittleDiaWindow(window);
+        [window performClose:nil];
+    });
+}
+
 static void DPShowProfiles(NSButton *button) {
     NSWindow *window = button.window;
     NSMenu *menu = [NSMenu new];
     [DPLittleDiaProfiles() enumerateObjectsUsingBlock:^(NSString *name, NSUInteger i, BOOL *stop) {
-        NSMenuItem *item = DPMenuItem(name, ^{
-            DPBringBackPutAway(window);
-            DPOpenInProfile(DPLittleDiaURL(window), i, ^(BOOL opened) {
-                if (!opened) return NSBeep();
-                DPPromoteLittleDiaWindow(window);
-                [window performClose:nil];
-            });
-        });
+        NSMenuItem *item = DPMenuItem(name, ^{ DPOpenWindowInProfile(window, i); });
         item.image = DPLittleDiaProfileImage(name);
         if (@available(macOS 27, *)) DPSetValueForKey(item, @"preferredImageVisibility", @1);  // 1: .visible
         [menu addItem:item];
@@ -237,6 +244,24 @@ static NSButton *DPMakeProfilesButton(void) {
     button.handler = ^{ DPShowProfiles(weakButton); };
     button.hidden = DPLittleDiaProfiles().count < 2;
     [button updateTint];
+    return button;
+}
+
+// A profile's emoji, or the dot Dia gives it in its menus. The symbol stays when Dia has neither to hand.
+static NSButton *DPMakeProfileButton(NSString *name, NSUInteger index, NSView *title) {
+    __weak NSView *weakTitle = title;
+    NSButton *button = DPMakeBarButton(@"circle.fill", [@"Open in " stringByAppendingString:name], nil, ^{ DPOpenWindowInProfile(weakTitle.window, index); });
+    button.layer.cornerRadius = 5;
+    NSString *emoji = DPLittleDiaProfileEmoji(index);
+    NSImage *dot = emoji ? nil : DPLittleDiaProfileImage(name);
+    if (dot) button.image = dot;
+    if (!emoji) return button;
+    NSMutableParagraphStyle *centered = [NSMutableParagraphStyle new];
+    centered.alignment = NSTextAlignmentCenter;
+    button.attributedTitle = [[NSAttributedString alloc] initWithString:emoji attributes:@{
+        NSFontAttributeName : [NSFont systemFontOfSize:13], NSForegroundColorAttributeName : NSColor.labelColor, NSParagraphStyleAttributeName : centered,
+    }];
+    button.imagePosition = NSNoImage;
     return button;
 }
 
@@ -256,18 +281,51 @@ static void DPUpdateButtons(DPLittleBar *bar) {
     bar.leading[3].enabled = page != nil;
 }
 
+// With profile buttons, the pill loses its arrow and keeps room after its label for them.
+static BOOL DPSetOpenLabel(DPLittleBar *bar, NSString *label) {
+    DPBarButton *open = (DPBarButton *)bar.open;
+    NSUInteger buttons = bar.profileButtons.count;
+    CGFloat trailing = buttons ? buttons * (DPProfileButton + DPGap) - DPGap : 0;
+    if ([label isEqual:open.pillLabel.stringValue] && open.trailing == trailing) return NO;
+    open.pillLabel.stringValue = label;
+    open.pillLabel.frame = NSMakeRect(buttons ? 10 : 30, 6, MIN(DPTextWidth(open.pillLabel), DPOpenLabelMax), 16);
+    open.pillIcon.hidden = buttons > 0;
+    open.trailing = trailing;
+    [open invalidateIntrinsicContentSize];
+    return YES;
+}
+
 static BOOL DPNameOpenButton(DPLittleBar *bar) {
+    if (bar.profileButtons.count) return DPSetOpenLabel(bar, @"Open in:");
     NSString *profile = DPLittleDiaProfileName(bar.title.window);
     if (!profile.length || [profile isEqual:bar.profile]) return NO;
     bar.profile = profile;
-    DPBarButton *open = (DPBarButton *)bar.open;
-    NSString *label = DPOpenInLabel(profile, DPLittleDiaProfiles().count);
-    if ([label isEqual:open.pillLabel.stringValue]) return NO;
-    open.pillLabel.stringValue = label;
-    open.pillLabel.frame = NSMakeRect(30, 6, MIN(DPTextWidth(open.pillLabel), DPOpenLabelMax), 16);
-    open.toolTip = [NSString stringWithFormat:@"Open this page in a tab in %@ (⌘O)", profile];
-    [open invalidateIntrinsicContentSize];
+    bar.open.toolTip = [NSString stringWithFormat:@"Open this page in a tab in %@ (⌘O)", profile];
+    return DPSetOpenLabel(bar, DPOpenInLabel(profile, DPLittleDiaProfiles().count));
+}
+
+// Profile Buttons swaps the chevron and its menu for a button per profile. Off, and with none showing, it reads nothing.
+static BOOL DPSyncProfileButtons(DPLittleBar *bar) {
+    if (!DPLittleDiaProfileButtons.on && !bar.profileButtons.count) return NO;
+    NSArray<NSString *> *names = DPLittleDiaProfiles();
+    NSMutableString *shown = DPLittleDiaProfileButtons.on && names.count > 1 ? [NSMutableString new] : nil;
+    [names enumerateObjectsUsingBlock:^(NSString *name, NSUInteger i, BOOL *stop) { [shown appendFormat:@"%@\n%@\n", name, DPLittleDiaProfileEmoji(i) ?: @""]; }];
+    BOOL noChevron = shown || names.count < 2, changed = bar.profiles.hidden != noChevron;
+    bar.profiles.hidden = noChevron;
+    if (shown == bar.shownProfiles || [shown isEqual:bar.shownProfiles]) return changed;
+    bar.shownProfiles = shown;
+    for (NSView *button in bar.profileButtons) [button removeFromSuperview];
+    NSMutableArray<NSButton *> *buttons = [NSMutableArray new];
+    if (shown) [names enumerateObjectsUsingBlock:^(NSString *name, NSUInteger i, BOOL *stop) { [buttons addObject:DPMakeProfileButton(name, i, bar.title)]; }];
+    bar.profileButtons = buttons;
+    bar.profile = nil;
+    if (!shown) DPSetOpenLabel(bar, @"Open in Dia");
     return YES;
+}
+
+static BOOL DPSyncOpen(DPLittleBar *bar) {
+    BOOL changed = DPSyncProfileButtons(bar);
+    return DPNameOpenButton(bar) || changed;
 }
 
 static void DPRemoveBar(NSView *title) {
@@ -275,7 +333,7 @@ static void DPRemoveBar(NSView *title) {
     if (!bar) return;
     DPSet(title, &DPBarKey, nil);
     [bar.timer invalidate];
-    for (NSView *view in [bar.leading arrayByAddingObjectsFromArray:@[ bar.open, bar.profiles ]]) [view removeFromSuperview];
+    for (NSView *view in [[bar.leading arrayByAddingObjectsFromArray:@[ bar.open, bar.profiles ]] arrayByAddingObjectsFromArray:bar.profileButtons]) [view removeFromSuperview];
     [bar.address removeFromSuperview];
     [bar.divider removeFromSuperview];
     title.alphaValue = 1;
@@ -307,7 +365,7 @@ static DPLittleBar *DPMakeBar(NSView *title) {
         else NSBeep();
     });
     bar.profiles = DPMakeProfilesButton();
-    DPNameOpenButton(bar);
+    DPSyncOpen(bar);
     bar.address = DPMakeAddressView(title);
     bar.divider = DPMakeDivider();
     __weak DPLittleBar *weakBar = bar;
@@ -317,7 +375,7 @@ static DPLittleBar *DPMakeBar(NSView *title) {
         if (!DPLittleDia.on) return DPRemoveBar(live.title);
         if (!live.title.window) return;
         DPUpdateButtons(live);
-        if (DPNameOpenButton(live)) DPRelayoutLittleDiaBars();
+        if (DPSyncOpen(live)) DPRelayoutLittleDiaBars();
         DPRefreshAddressView(live.address);
         DPMatchPage(live.title.superview, DPLittleDiaPage(live.title.window));
     }];
@@ -348,6 +406,11 @@ static void DPPlaceBar(DPLittleBar *bar) {
     CGFloat chevron = bar.profiles.hidden ? 0 : DPGap + DPChevron;
     bar.open.frame = NSMakeRect(NSWidth(row.bounds) - gap - chevron - open.width, top, open.width, open.height);
     bar.profiles.frame = NSMakeRect(NSMaxX(bar.open.frame) + DPGap, top, DPChevron, open.height);
+    [bar.profileButtons enumerateObjectsUsingBlock:^(NSButton *button, NSUInteger i, BOOL *stop) {
+        if (button.superview != row) [row addSubview:button positioned:NSWindowAbove relativeTo:bar.open];
+        CGFloat x = NSMaxX(bar.open.frame) - DPProfileEnd - (bar.profileButtons.count - i) * (DPProfileButton + DPGap) + DPGap;
+        button.frame = NSMakeRect(x, round(mid - DPProfileButtonHeight / 2), DPProfileButton, DPProfileButtonHeight);
+    }];
     CGFloat corner = [row.window respondsToSelector:@selector(_cornerRadius)] ? ((CGFloat (*)(id, SEL))objc_msgSend)(row.window, @selector(_cornerRadius)) : 16;
     DPBarButton *openButton = (DPBarButton *)bar.open;
     if (!bar.profiles.hidden && openButton.outerCorner > 0) {
@@ -438,6 +501,8 @@ void DPRelayoutLittleDiaBars(void) {
     for (NSView *bar in DPFindViews(DPDiaPopupBar)) {
         NSView *title = DPFindView(bar, ^BOOL(NSView *view) { return [view isKindOfClass:titleClass]; });
         if (!title) continue;
+        DPLittleBar *made = DPGet(title, &DPBarKey);
+        if (made) DPSyncOpen(made);
         NSValue *origin = DPGet(title, &DPDiaOriginKey), *size = DPGet(title, &DPDiaSizeKey);
         [title setFrameOrigin:origin ? origin.pointValue : title.frame.origin];
         [title setFrameSize:size ? size.sizeValue : title.frame.size];
