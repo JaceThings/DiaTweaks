@@ -75,7 +75,7 @@ build/objsan-tweaks/%.o: tweaks/%.m
 -include $(DYLIB_OBJS:.o=.d) $(wildcard build/*.d build/objsan/*.d build/objsan/*/*.d build/objsan/*/*/*.d build/obj-tweaks/*/*.d build/objsan-tweaks/*/*.d)
 
 build/DiaPatches.dylib: $(DYLIB_OBJS) build/DiaPatchesSwift.o $(HEADERS_BIN) $(wildcard $(PASSKEYS)/*) | build
-	clang $(CFLAGS) -Isrc/dylib -dynamiclib $(EXTENSION) -Wl,-sectcreate,__TEXT,__dp_headers,$(HEADERS_BIN) -framework AppKit -framework QuartzCore -framework Metal -framework AVFoundation -framework VideoToolbox -framework CoreMedia -framework CoreVideo -framework UniformTypeIdentifiers \
+	clang $(CFLAGS) -Isrc/dylib -dynamiclib $(EXTENSION) -Wl,-sectcreate,__TEXT,__dp_headers,$(HEADERS_BIN) -framework AppKit -framework Carbon -framework QuartzCore -framework Metal -framework AVFoundation -framework VideoToolbox -framework CoreMedia -framework CoreVideo -framework UniformTypeIdentifiers \
 		-L$(SWIFT_LIB) -Wl,-rpath,/usr/lib/swift $(FOUNDATION_MODELS) -o $@ $(filter %.o,$^)
 
 # With DIAPATCH_MANIFEST set, the dylib writes the patch list and exits as it loads, so diapatch never runs.
@@ -141,7 +141,7 @@ build/little-dia-profile: tests/little-dia-profile.m src/dylib/Patches/LittleDia
 	clang $(CFLAGS) -Isrc/dylib -framework AppKit -o $@ $<
 
 build/little-dia-launcher: tests/little-dia-launcher.m tests/runloop.h src/dylib/Patches/LittleDia/Launcher.m src/dylib/Patches/LittleDia/NewWindow.m src/dylib/Patches/LittleDia/LittleDia.h $(wildcard src/dylib/StdPatch/*.h) | build
-	clang $(CFLAGS) -Isrc/dylib -framework AppKit -framework QuartzCore -o $@ tests/little-dia-launcher.m
+	clang $(CFLAGS) -Isrc/dylib -framework AppKit -framework Carbon -framework QuartzCore -o $@ tests/little-dia-launcher.m
 
 build/tracking: tests/tracking.m tests/runloop.h src/dylib/Commands/GroupTabs/Tracking.m $(O_MESSAGES) $(O_HOOK) $(O_VIEWS) $(wildcard src/dylib/StdPatch/*.h) | build
 	clang $(CFLAGS) -Isrc/dylib -framework AppKit -o $@ tests/tracking.m $(O_HOOK) $(O_VIEWS) $(O_MESSAGES)
