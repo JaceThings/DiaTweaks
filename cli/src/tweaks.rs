@@ -7,7 +7,7 @@ use crate::{
     env::Env,
     lock,
     manifest::{Manifest, Patch},
-    prefs::Prefs,
+    prefs::{as_bool, Prefs},
     signals::Cancelled,
     ui::{self, Ui},
 };
@@ -60,8 +60,17 @@ pub fn set(env: &Env, ui: &Ui, names: &[String], on: Option<bool>) -> Result<()>
         }
         wanted[index] = want;
     }
+    for &index in &targets {
+        if let Some(locker) = manifest
+            .locked_by(index, &wanted)
+            .filter(|_| current[index] && !wanted[index])
+        {
+            bail!("{}", locked(&manifest, index, locker));
+        }
+    }
     add_requirements(ui, &manifest, &current, &mut wanted)?;
-    let changes = save(env, ui, &manifest, &current, &wanted)?;
+    let records = manifest.bind(&mut wanted, recorded(&Prefs::new(&env.domain)));
+    let changes = save(env, ui, &manifest, &current, &wanted, &records)?;
     if changes.is_empty() {
         ui.done("Nothing to change.");
         return Ok(());
@@ -78,6 +87,20 @@ pub fn set(env: &Env, ui: &Ui, names: &[String], on: Option<bool>) -> Result<()>
     }
     finish_changes(env, ui, &manifest, &changes, &wanted, false);
     Ok(())
+}
+
+fn locked(manifest: &Manifest, index: usize, locker: usize) -> String {
+    format!(
+        "{} is needed by {}, so it stays on while {} is on.",
+        manifest.title(index),
+        manifest.title(locker),
+        manifest.title(locker)
+    )
+}
+
+/// Reads the flags `Manifest::bind` keeps, as the dylib's DPSaveTurnsOn reads them.
+pub fn recorded(prefs: &Prefs) -> impl Fn(&str) -> Option<bool> + '_ {
+    move |key| prefs.raw(key).map(|value| as_bool(&value).unwrap_or(false))
 }
 
 fn did_you_mean(name: &str, patch: &Patch) -> String {
@@ -197,7 +220,17 @@ pub fn menu(env: &Env, ui: &Ui) -> Result<()> {
     for index in selected {
         wanted[index] = true;
     }
+    for index in 0..wanted.len() {
+        if let Some(locker) = manifest
+            .locked_by(index, &wanted)
+            .filter(|_| current[index] && !wanted[index])
+        {
+            ui.warn(locked(&manifest, index, locker));
+            wanted[index] = true;
+        }
+    }
     add_requirements(ui, &manifest, &current, &mut wanted)?;
+    let records = manifest.bind(&mut wanted, recorded(&Prefs::new(&env.domain)));
 
     let summary: Vec<String> = (0..wanted.len())
         .filter(|&index| wanted[index] != current[index])
@@ -221,7 +254,7 @@ pub fn menu(env: &Env, ui: &Ui) -> Result<()> {
     if !ui.choose("Save these changes?", true)? {
         return Err(Cancelled::nothing_changed().into());
     }
-    let changes = save(env, ui, &manifest, &current, &wanted)?;
+    let changes = save(env, ui, &manifest, &current, &wanted, &records)?;
     finish_changes(env, ui, &manifest, &changes, &wanted, true);
     Ok(())
 }
@@ -230,6 +263,12 @@ fn hint(manifest: &Manifest, current: &[bool], index: usize) -> String {
     let mut hint = manifest.patches[index].detail.clone();
     if let Some(required) = manifest.requirement(index) {
         let _ = write!(hint, " Needs {}.", manifest.title(required));
+    }
+    if let Some(locker) = manifest
+        .locked_by(index, current)
+        .filter(|_| current[index])
+    {
+        let _ = write!(hint, " Needed by {}.", manifest.title(locker));
     }
     if let Some(cover) = manifest.covered_by(index, current) {
         let _ = write!(hint, " {} hides this too.", manifest.title(cover));
@@ -317,6 +356,7 @@ fn save(
     manifest: &Manifest,
     current: &[bool],
     wanted: &[bool],
+    records: &[(String, Option<bool>)],
 ) -> Result<Vec<usize>> {
     let changes: Vec<usize> = (0..wanted.len())
         .filter(|&index| current[index] != wanted[index])
@@ -328,6 +368,12 @@ fn save(
     let prefs = Prefs::new(&env.domain);
     for &index in &changes {
         prefs.set(&manifest.patches[index].key, wanted[index]);
+    }
+    for (key, value) in records {
+        match value {
+            Some(on) => prefs.set(key, *on),
+            None => prefs.clear(key),
+        }
     }
     prefs.save()?;
     if changed_key(manifest, &changes, "appIcon").is_some() {

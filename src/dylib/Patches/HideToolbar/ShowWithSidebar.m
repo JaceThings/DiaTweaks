@@ -8,6 +8,7 @@ DP_PATCH(DPShowToolbarWithSidebar) {
     .symbol = @"sidebar.left",
     .tint = @"systemIndigoColor",
     .requires = @"hideToolbar",
+    .disabledBy = @"toolbarInSidebar",
     .section = @"Showing the Toolbar",
     .apply = DPApplyRelayoutPanes,
     .verify = DPVerifyKeptInPlace,

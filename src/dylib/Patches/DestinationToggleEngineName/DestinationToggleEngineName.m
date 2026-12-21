@@ -18,11 +18,21 @@ static void DPBrowser_setWindow(id self, SEL _cmd, NSWindow *window) {
 
 static id DPAsk(id object, SEL sel) { return [object respondsToSelector:sel] ? ((id (*)(id, SEL))objc_msgSend)(object, sel) : nil; }
 
-NSString *DPEngineNameForWindow(NSWindow *window) {
+static id DPEngineForWindow(NSWindow *window) {
     id browser = nil;
     for (NSWindow *w = window; w && !browser; w = w.parentWindow) browser = [DPBrowsers objectForKey:w];
-    NSString *name = DPAsk(DPAsk(DPAsk(DPAsk(browser, @selector(context)), @selector(preferences)), @selector(getDefaultSearchEngine)), @selector(name));
+    return DPAsk(DPAsk(DPAsk(browser, @selector(context)), @selector(preferences)), @selector(getDefaultSearchEngine));
+}
+
+NSString *DPEngineNameForWindow(NSWindow *window) {
+    NSString *name = DPAsk(DPEngineForWindow(window), @selector(name));
     return [name isKindOfClass:NSString.class] ? name : nil;
+}
+
+// The engine's search URL template, {searchTerms} and all; Command Bar's ⌘L card tells a search page by it.
+NSString *DPEngineURLForWindow(NSWindow *window) {
+    NSString *url = DPAsk(DPEngineForWindow(window), @selector(url));
+    return [url isKindOfClass:NSString.class] ? url : nil;
 }
 
 NSString *DPEngineDisplayName(NSString *name) {

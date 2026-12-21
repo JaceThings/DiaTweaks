@@ -96,9 +96,43 @@ static void DPFadeCorner(DPToolbarHover *hover, CGFloat alpha) {
     for (NSView *header in corner.subviews) header.needsLayout = YES;
 }
 
+BOOL (*DPToolbarHostedHook)(NSWindow *window);
+void (*DPToolbarSidebarSyncHook)(void);
+
+// Toolbar in Sidebar is the toolbar while the sidebar is docked open, so Dia's own stays hidden and its reveals do nothing.
+BOOL DPToolbarHostedInSidebar(NSWindow *window) { return DPToolbarHostedHook && DPToolbarHostedHook(window); }
+
+// The sidebar row stands in for the window's pages, not a Peek card's, so the card's toolbar and its reveals still work.
+BOOL DPPaneHostedInSidebar(NSView *pane) { return DPToolbarHostedInSidebar(pane.window) && !DPPaneInPeek(pane); }
+
+BOOL (*DPToolbarStandInHook)(NSWindow *window);
+void (*DPToolbarPaneHook)(NSWindow *window);
+
+// Pages side by side. Two that overlap are one tab giving way to the next, not a split.
+BOOL DPWindowSplit(NSWindow *window) {
+    NSRect seen[8];
+    NSUInteger count = 0;
+    for (NSView *pane in window ? DPPanes : nil) {
+        if (pane.window != window || pane.hiddenOrHasHiddenAncestor || DPPaneInPeek(pane) || !DPSubview(pane, DPDiaToolbar)) continue;
+        NSRect rect = NSInsetRect([pane convertRect:pane.bounds toView:nil], 1, 1);
+        if (NSWidth(rect) <= 0 || NSHeight(rect) <= 0) continue;
+        for (NSUInteger i = 0; i < count; i++) if (!NSIntersectsRect(seen[i], rect)) return YES;
+        if (count < 8) seen[count++] = rect;
+    }
+    return NO;
+}
+
+// The sidebar's one row can't stand for a Peek card or for several pages at once, and nothing hints at a hidden toolbar there.
+static BOOL DPKeptBesideSidebarRow(NSView *pane) {
+    if (!DPToolbarStandInHook) return NO;
+    return (DPPaneInPeek(pane) ? !DPHidePeekURLBar.on : DPWindowSplit(pane.window)) && DPToolbarStandInHook(pane.window);
+}
+
 BOOL DPKeptInPlace(NSView *pane) {
-    return (DPShowToolbarWithSidebar.on && DPSidebarDocked(pane)) || (DPShowToolbarOnNewTab.on && DPShowsNewTab(pane)) ||
-           (DPShowToolbarWithTopTabs.on && DPTabsAtTop(pane.window));
+    if (DPShowToolbarWithTopTabs.on && DPTabsAtTop(pane.window)) return YES;
+    if (DPKeptBesideSidebarRow(pane)) return YES;
+    if (DPToolbarHostedInSidebar(pane.window)) return NO;
+    return (DPShowToolbarWithSidebar.on && DPSidebarDocked(pane)) || (DPShowToolbarOnNewTab.on && DPShowsNewTab(pane));
 }
 
 NSString *DPVerifyKeptInPlace(DPPatch *patch) {
@@ -265,8 +299,12 @@ void DPApplyToolbar(NSView *pane) {
     }
 }
 
+static BOOL DPHeaderStaysInFullScreen(NSWindow *window) { return (window.styleMask & NSWindowStyleMaskFullScreen) != 0; }
+
+// Toolbar in Sidebar is the toolbar, so the header row stays where Dia puts it, in a window and in full screen.
 CGFloat DPHiddenToolbarHeaderAmount(NSWindow *window) {
-    if ((!DPHideToolbar.on && DPHideToolbar.progress <= 0) || !window || (window.styleMask & NSWindowStyleMaskFullScreen))
+    if ((!DPHideToolbar.on && DPHideToolbar.progress <= 0) || !window || DPHeaderStaysInFullScreen(window) ||
+        DPToolbarHostedInSidebar(window))
         return 0;
     NSView *best = nil;
     CGFloat bestX = CGFLOAT_MAX;
@@ -326,6 +364,8 @@ static void DPToolbarButtonsRow_setFrame(NSView *self, SEL _cmd, NSRect frame) {
                 if (self.superview) DPSet(self.superview, &DPToolbarHeaderRowKey, self);
                 frame = cornered;
             }
+        } else {
+            frame = DPSidebarRowHeldFrame(self, frame);  // The lift the header's layout gave a row without the lights.
         }
     }
     DPCallOriginal(DPToolbarButtonsRow_setFrame, self, frame);
@@ -381,7 +421,7 @@ static void DPToolbarHeader_layout(NSView *self, SEL _cmd) {
     BOOL visibleLights = lights && !lights.hiddenOrHasHiddenAncestor;
     if (visibleLights) {
         fullTarget = DPCorneredButtonsRow(row, lights, dia);
-    } else if (self.window && !(self.window.styleMask & NSWindowStyleMaskFullScreen) && !DPTabsAtTop(self.window)) {
+    } else if (self.window && !DPHeaderStaysInFullScreen(self.window) && !DPTabsAtTop(self.window)) {
         NSView *close = [self.window standardWindowButton:NSWindowCloseButton];
         CGFloat closeHeight = close ? NSHeight(close.frame) : 14;
         NSView *frameView = self.window.contentView.superview ?: self.window.contentView;
@@ -429,6 +469,7 @@ void DPRelayoutPanes(void) {
     DPRelayoutToolbarHeaders(nil);
     if (!DPHideToolbar.on && DPHideToolbar.progress <= 0)
         for (NSView *corner in DPFindAllViews(DPDiaSidebarCorner)) DPRestoreCorner(corner);
+    if (DPToolbarSidebarSyncHook) DPToolbarSidebarSyncHook();
 }
 
 void DPApplyRelayoutPanes(DPPatch *patch) { DPRelayoutPanes(); }

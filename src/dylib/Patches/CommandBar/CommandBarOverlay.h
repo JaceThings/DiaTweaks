@@ -56,6 +56,41 @@ static inline NSView *DPVisiblePeek(NSWindow *window) {
 }
 
 NSTextView *DPBarText(DPCommandBarOverlay *overlay);
+// The address bar as a card over Toolbar in Sidebar's address field (AnchoredBar.m), for a click on that field only: the field
+// calls DPAskForCard just before sending ⌘L's command, and the next bar to open in that window within DPCardAskWindow seconds
+// becomes the card. ⌘L and every other way in open Dia's own bar, untouched. The field's window rect comes from
+// DPCardFieldRect, which Toolbar in Sidebar's .install sets to DPSidebarFieldWindowRect (tests set their own); nil: no card.
+void DPAskForCard(NSWindow *window);
+extern const NSTimeInterval DPCardAskWindow;
+extern NSRect (*DPCardFieldRect)(NSWindow *window);
+// The sidebar's standard corner radius (Dia's pinned tiles), which the card's corners take; Toolbar in Sidebar's .install sets it.
+// nil or no window: DPCardFallbackRadius.
+extern CGFloat (*DPCardRadius)(NSWindow *window);
+extern const CGFloat DPCardFallbackRadius;
+CGFloat DPCardRadiusFor(NSWindow *window);
+// The active tab's whole URL and favicon, and the default search engine's URL template, likewise; nil: Dia's text and icon.
+extern NSString *(*DPCardURL)(NSWindow *window);
+extern NSImage *(*DPCardFavicon)(NSWindow *window);
+extern NSString *(*DPCardSearchTemplate)(NSWindow *window);
+typedef NS_ENUM(NSInteger, DPCardIconKind) { DPCardIconDia, DPCardIconFavicon, DPCardIconGlobe };
+BOOL DPAnchoredBar(DPCommandBarOverlay *overlay);
+// The card's widest, for a long address: past min(this, the window less 32 pt) its one line of text is clipped, as Arc's is.
+extern const CGFloat DPCardMaxWidth;
+NSRect DPCardRect(NSRect field, NSRect bounds, CGFloat height, CGFloat fit);
+BOOL DPCardFrame(DPCommandBarOverlay *overlay, NSSize size, NSRect *frame);
+CGFloat DPCardWidthFor(NSView *panel, NSTextView *text, NSString *string);
+NSString *DPCardAddress(NSString *url);
+BOOL DPCardIsSearch(NSString *url, NSString *engine);
+DPCardIconKind DPCardIconFor(NSString *url, BOOL hasFavicon, NSString *engine);
+void DPCardShowAddress(DPCommandBarOverlay *overlay);
+void DPCardTextChanged(DPCommandBarOverlay *overlay);
+void DPCardForget(DPCommandBarOverlay *overlay);
+void DPStyleCard(NSView *panel, BOOL card);
+// The sidebar field's text font, which the card's text takes the size of (Toolbar in Sidebar's .install sets it; nil: Dia's size).
+extern NSFont *(*DPCardTextFont)(NSWindow *window);
+// The card's text at that size and Dia's vertical paddings scaled to it (card), or Dia's back (!card). Returns how much taller the
+// panel Dia just sized is with it, as DPStyleAsNewTab does.
+CGFloat DPCardStyleText(NSView *panel, BOOL card);
 void DPFocusBar(DPCommandBarOverlay *overlay);
 void DPShowShade(DPCommandBarOverlay *overlay);
 id DPDismiss(DPCommandBarOverlay *overlay, BOOL closing);

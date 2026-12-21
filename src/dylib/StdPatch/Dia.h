@@ -1,5 +1,9 @@
 #define DPDiaToolbar            "_TtC13NavigationBar17NavigationBarView"
 #define DPDiaToolbarController  "_TtC13NavigationBar27NavigationBarViewController"
+// The controller's lazily made back, forward and reload/stop controls (InteractiveIconControl<…>); nil until the bar first lays out.
+#define DPDiaToolbarBackIvar    "$__lazy_storage_$_backButton"
+#define DPDiaToolbarForwardIvar "$__lazy_storage_$_forwardButton"
+#define DPDiaToolbarReloadIvar  "$__lazy_storage_$_reloadOrStopLoadingButton"
 #define DPDiaCapsuleButton      "_TtC13NavigationBar26NavigationBarCapsuleButton"
 #define DPDiaWebsitePermissionPopover "_TtC13NavigationBar31WebsitePermissionRequestPopover"
 #define DPDiaBookmarksBar       "_TtC11BookmarkBar15BookmarkBarView"
@@ -10,10 +14,13 @@
 #define DPDiaReloadIcon         "_TtC13NavigationBar14ReloadIconView"
 #define DPDiaHoverTracker       "_TtC5ARCUI16ViewHoverTracker"
 #define DPDiaHoverableButton    "_TtC5ARCUI15HoverableButton"
+#define DPDiaHoverableControl   "_TtC5ARCUI16HoverableControl"
 #define DPDiaSidebarHeader      "_TtC10TabSidebar17SidebarHeaderView"
+#define DPDiaSidebarToggleIvar  "$__lazy_storage_$_sidebarToggleButton"  // The header's sidebar toggle, nil until made.
 #define DPDiaSidebarCorner      "_TtC10TabSidebar17SidebarCornerView"
 #define DPDiaTrafficLights      "_TtC5ARCUI21WindowStandardButtons"
 #define DPDiaSidebarFooter      "_TtC10TabSidebar26SidebarContainerFooterView"
+#define DPDiaFooterOverflow     "_TtC10TabSidebar24FooterOverflowButtonView"
 #define DPDiaSidebarController  "_TtC10TabSidebar30SidebarContainerViewController"
 #define DPDiaTabStripController "_TtC8TabStrip31TabStripContainerViewController"
 #define DPDiaTabStrip           "_TtCC8TabStrip31TabStripContainerViewControllerP33_466228EC43BE4F33691D8E9BB7BFDE208RootView"
@@ -26,10 +33,16 @@
 #define DPDiaLibraryButton      "_TtC10DiaLibrary17LibraryButtonView"
 #define DPDiaLibraryCell        "_TtC10TabSidebar15LibraryCellView"
 #define DPDiaPinnedExtension    "_TtC16PinnedExtensions19PinnedExtensionView"
+#define DPDiaPinnedExtensionsView "_TtC16PinnedExtensions20PinnedExtensionsView"
+#define DPDiaExtensionPopupWindow "_TtC4ADK230PlatformBrowserExtensionWindow"
 #define DPDiaPinnedTab          "_TtC5TabUI15TabDockItemView"
 #define DPDiaPinnedPeekTile     "_TtC5TabUI23TabDockItemPeekTileView"
 #define DPDiaPinnedTabCard      "_TtC12TabPreviewUIP33_0170D9E3E5C7E28EB9CF80A3A0FFD69325TabHoverMenuPopoverWindow"
 #define DPDiaTabPopoverVC       "_TtC5TabUI24TabPopoverViewController"
+// The hover card's background (vibrancy in light, a solid fill in dark), and its window's root view controller's card chrome
+// (ARCUI.PopoverBackgroundView: 12 pt corners, hairlines and shadow, 22 pt inside the window). Both are real from Objective-C.
+#define DPDiaTabPopoverMaterial "_TtC5TabUIP33_DF90C98687C0C764C4DA74424665B38232TabPopoverMaterialBackgroundView"
+#define DPDiaHoverCardChromeIvar "$__lazy_storage_$_containerView"
 #define DPDiaPinnedTabOutline   "_TtC5TabUIP33_CFF5B89D7BC9743BBA6108D119E2E37020SelectionOutlineView"
 #define DPDiaContentPane        "_TtC11ContentPane15ContentPaneView"
 #define DPDiaContentContainer   "_TtC6Window20ContentContainerView"
@@ -55,6 +68,9 @@
 #define DPDiaAppDelegate       "_TtC15BoostBrowserMac11AppDelegate"
 #define DPDiaBrowserDelegate    "_TtC3ADK15ChromiumBrowser"
 #define DPDiaWebContents        "ArcWebContents"
+// The web contents' UI delegates, which Chromium tells about a page's security state (-webContents:didChangeVisibleSecurityState:).
+#define DPDiaWebContentsUIDelegate "_TtC4ADK220WebContentController"
+#define DPDiaTablessUIDelegate  "_TtC3ADK28TablessWebContentsUIDelegate"
 #define DPDiaPageContentExtraction "ArcBrowserContextPageContentExtraction"
 #define DPDiaAttachmentCell   "_TtC11Attachments18AttachmentCellView"
 #define DPDiaAssistantSidebar   "_TtC6Window30AssistantSidebarViewController"
@@ -84,6 +100,7 @@
 #define DPDiaCommandBar         "_TtC15BoostCommandBar8RootView"
 #define DPDiaCommandBarInput    "_TtC15BoostCommandBar18InputContainerView"
 #define DPDiaCommandBarText     "_TtC15BoostCommandBar17TextContainerView"
+#define DPDiaCommandBarIcon     "_TtC15BoostCommandBar17IconContainerView"
 #define DPDiaCommandBarSuggestions "_TtC15BoostCommandBar15SuggestionsView"
 #define DPDiaSuggestionCell     "_TtC15BoostCommandBar23SuggestionTableViewCell"
 #define DPDiaSuggestionTitle    "_TtC15BoostCommandBar19SuggestionTitleView"
@@ -123,8 +140,14 @@
 #define DPDiaTabListSeparator   "_TtC7TabList20TabListSeparatorView"
 #define DPDiaTabListCollection  "_TtCC7TabList11TabListView14CollectionView"
 #define DPDiaFeatheredLabel     "_TtC5ARCUI24FeatheredTruncatingLabel"
+#define DPDiaTabListHeader      "_TtC7TabList24TabListSectionHeaderView"  // "Pinned", "Today": its titleLabel is the section look.
 #define DPDiaTransitioningLabel "_TtC5ARCUI27FeatheredTransitioningLabel"
 #define DPDiaTabListLayout      "_TtC7TabList27TabListCollectionViewLayout"
+#define DPDiaSpacePagingScroll  "_TtC7TabListP33_9A67AB465A78F9E1122D59704CA866E621SpacePagingScrollView"
+#define DPDiaPagingViewport     "_TtC10TabSidebarP33_4A67FA3C8324F2ECAC6E1F157A3ED50018PagingViewportView"
+#define DPDiaProfileIndicatorWrapper "_TtC10TabSidebarP33_A5F3A8A897E2A4EF3CD6E432ADFF7F2727ProfileIndicatorWrapperView"
+#define DPDiaProfileIndicatorButton "_TtC10TabSidebar29SidebarProfileIndicatorButton"
+#define DPDiaProfileIndicatorTitle "_TtC16ProfileIndicator25ProfileIndicatorTitleView"
 #define DPDiaDialogPanel        "_TtC6Dialog15DialogPanelView"
 #define DPDiaDialogButton       "_TtC6Dialog12DialogButton"
 #define DPDiaDialogPanelVC      "_TtC6Dialog25DialogPanelViewController"
@@ -133,3 +156,34 @@
 
 // Dia's ArcWebContentsNavigationDisposition, numbered differently from Chromium's.
 enum { DPIgnoreAction = 0, DPCurrentTab = 1, DPForegroundTab = 2, DPBackgroundTab = 3, DPNewWindow = 5, DPPopup = 6, DPSplitView = 9, DPPeekDisposition = 11 };
+
+// Dia's Swift stored properties, read or written in place. Swift gives its ivars an empty type encoding, so a slot is used only when
+// the encoding is that (or an Objective-C one at least `size` long, as tests declare) and the ivar has `size` bytes before the next
+// one. Anything else (a renamed or retyped property) gives NULL, never a slot that would spill into its neighbour.
+#include <malloc/malloc.h>
+static inline void *DPDiaIvarTyped(id object, const char *name, size_t size, const char **type) {
+    for (Class cls = object && name ? object_getClass(object) : Nil; cls; cls = class_getSuperclass(cls)) {
+        unsigned count = 0;
+        Ivar *ivars = class_copyIvarList(cls, &count), found = NULL;
+        for (unsigned i = 0; i < count && !found; i++) if (!strcmp(ivar_getName(ivars[i]) ?: "", name)) found = ivars[i];
+        ptrdiff_t offset = found ? ivar_getOffset(found) : 0, end = (ptrdiff_t)class_getInstanceSize(cls);
+        for (unsigned i = 0; found && i < count; i++)
+            if (ivar_getOffset(ivars[i]) > offset && ivar_getOffset(ivars[i]) < end) end = ivar_getOffset(ivars[i]);
+        free(ivars);
+        if (!found) continue;
+        const char *encoding = ivar_getTypeEncoding(found) ?: "";
+        NSUInteger declared = SIZE_MAX;
+        @try { if (*encoding) NSGetSizeAndAlignment(encoding, &declared, NULL); } @catch (NSException *e) { declared = 0; }
+        if (type) *type = encoding;
+        return end - offset >= (ptrdiff_t)size && declared >= size ? (uint8_t *)(__bridge void *)object + offset : NULL;
+    }
+    return NULL;
+}
+static inline void *DPDiaIvar(id object, const char *name, size_t size) { return DPDiaIvarTyped(object, name, size, NULL); }
+// An object Dia keeps in a stored property: pointer-sized, an object encoding (or Swift's empty one) and a heap object; else nil.
+static inline id DPDiaObject(id object, const char *name) {
+    const char *type = NULL;
+    void **slot = DPDiaIvarTyped(object, name, sizeof(void *), &type);
+    if (!slot || ((uintptr_t)slot % sizeof(void *)) || (*type && *type != '@') || !*slot) return nil;
+    return malloc_zone_from_ptr(*slot) ? (__bridge id)*slot : nil;
+}

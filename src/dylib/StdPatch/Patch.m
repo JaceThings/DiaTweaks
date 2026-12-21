@@ -129,8 +129,111 @@ static void DPEnsureReady(DPPatch *patch) {
     });
 }
 
+// DP_TURNS_ON ties a tweak to ones in other folders, which a patch folder can't do alone. It lives here because the
+// saved switches do: Settings, `diatweaks`, an import and launch all meet in this file, so one rule covers them all.
+// Local tweaks can't use it: the CLI never learns their links, so it couldn't keep the two in step.
+// The links come from DP_TURNS_ON's section in this image, read once, so they're there for the manifest before any install.
+static NSString *DPTurnsOnList(DPPatch *patch) {
+    static NSDictionary<NSString *, NSString *> *table;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        unsigned long size = 0;
+        const DPTurnsOnEntry *entries = (const DPTurnsOnEntry *)getsectiondata(&__dso_handle, "__DATA", "__dpturnson", &size);
+        NSMutableDictionary<NSString *, NSString *> *found = [NSMutableDictionary new];
+        for (unsigned long i = 0; entries && i < size / sizeof *entries; i++)
+            if (entries[i].key && entries[i].turnsOn) found[entries[i].key] = entries[i].turnsOn;
+        table = found;
+    });
+    return patch && !DPIsLocalPatch(patch) ? table[patch->key] : nil;
+}
+
+static NSArray<NSString *> *DPTurnsOnKeys(DPPatch *patch) {
+    NSString *list = DPTurnsOnList(patch);
+    if (!list) return @[];
+    NSMutableArray<NSString *> *keys = [NSMutableArray new];
+    for (NSString *part in [list componentsSeparatedByString:@","]) {
+        NSString *key = [part stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
+        if (key.length && ![key isEqualToString:patch->key] && DPPatchNamed(key)) [keys addObject:key];
+    }
+    return keys;
+}
+
+NSString *DPTurnedOnKey(DPPatch *patch, DPPatch *target) {
+    NSString *key = target->key;
+    return [NSString stringWithFormat:@"%@Enabled%@%@", patch->key, [key substringToIndex:1].uppercaseString, [key substringFromIndex:1]];
+}
+
+// The saved switch whether or not this Dia can run the tweak, as `diatweaks` reads it, so the two never disagree.
+static BOOL DPWantsOn(DPPatch *patch) {
+    id value = [DPSettingsDefaults() objectForKey:patch->key];
+    return value ? [value boolValue] : patch->defaultOn;
+}
+
+DPPatch *DPLockedBy(DPPatch *patch) {
+    if (!patch) return NULL;
+    for (NSUInteger i = 0; i < DPPatchCount; i++) {
+        DPPatch *locker = DPPatches[i];
+        if (locker != patch && [DPTurnsOnKeys(locker) containsObject:patch->key] && DPWantsOn(locker)) return locker;
+    }
+    return NULL;
+}
+
+// Brings the saved switches in line with every `.turnsOn`, and returns the tweaks it changed. Rules, matched by the CLI:
+// a tweak that's on turns on what it needs and records that it did; once it's off, the record goes, and so does
+// what it turned on, unless another tweak still needs it: then the record stays until that one goes off too.
+// What was already on before stays on.
+static NSArray<NSValue *> *DPSaveTurnsOn(void) {
+    NSUserDefaults *defaults = DPSettingsDefaults();
+    NSMutableArray<NSValue *> *changed = [NSMutableArray new];
+    for (int pass = 0, again = 1; again && pass < 8; pass++) {
+        again = 0;
+        for (NSUInteger i = 0; i < DPPatchCount; i++) {
+            DPPatch *patch = DPPatches[i];
+            if (!DPTurnsOnList(patch)) continue;
+            BOOL on = DPWantsOn(patch);
+            for (NSString *key in DPTurnsOnKeys(patch)) {
+                DPPatch *target = DPPatchNamed(key);
+                NSString *record = DPTurnedOnKey(patch, target);
+                BOOL flip = NO;
+                if (on && !DPWantsOn(target)) {
+                    [defaults setBool:YES forKey:target->key];
+                    [defaults setBool:YES forKey:record];
+                    flip = YES;
+                } else if (!on && [defaults objectForKey:record]) {
+                    BOOL turnedOn = [defaults boolForKey:record];
+                    // Another tweak still needs it: keep the record, so the last one to go off turns it off.
+                    if (turnedOn && DPWantsOn(target) && DPLockedBy(target)) continue;
+                    [defaults removeObjectForKey:record];
+                    if (turnedOn && DPWantsOn(target)) {
+                        [defaults setBool:NO forKey:target->key];
+                        flip = YES;
+                    }
+                }
+                if (!flip) continue;
+                again = 1;
+                NSValue *value = [NSValue valueWithPointer:target];
+                if (![changed containsObject:value]) [changed addObject:value];
+            }
+        }
+    }
+    return changed;
+}
+
+void DPKeepTurnedOn(DPPatch *target) {
+    for (NSUInteger i = 0; target && i < DPPatchCount; i++)
+        if (!DPWantsOn(DPPatches[i]) && [DPTurnsOnKeys(DPPatches[i]) containsObject:target->key])
+            [DPSettingsDefaults() removeObjectForKey:DPTurnedOnKey(DPPatches[i], target)];
+}
+
 void DPSetPatch(DPPatch *patch, BOOL on, BOOL save) {
-    if (save) [DPSettingsDefaults() setBool:on forKey:patch->key];
+    if (save) {
+        if (!on && DPLockedBy(patch)) on = YES;
+        [DPSettingsDefaults() setBool:on forKey:patch->key];
+        for (NSValue *value in DPSaveTurnsOn()) {
+            DPPatch *bound = value.pointerValue;
+            if (bound != patch) DPSetPatch(bound, DPEffectiveOn(bound), NO);
+        }
+    }
     if (DPPaused) on = NO;
     if (patch->on == on) return;
     patch->on = on;
@@ -281,6 +384,7 @@ void DPLoadPatches(void) {
             }
         }
     }
+    DPSaveTurnsOn();
     for (NSUInteger i = 0; i < DPPatchCount; i++) {
         DPPatch *patch = DPPatches[i];
         for (DPPatch *required = DPRequired(patch); required; required = DPRequired(required)) {
@@ -301,6 +405,7 @@ void DPLoadPatches(void) {
 void DPApplySavedSettings(void) {
     CFPreferencesAppSynchronize((__bridge CFStringRef)DPSettingsDomain());
     DPPaused = DPPauseSaved();
+    DPSaveTurnsOn();
     for (NSUInteger i = 0; i < DPPatchCount; i++) {
         DPPatch *patch = DPPatches[i];
         BOOL wasOn = patch->on;
@@ -400,6 +505,7 @@ BOOL DPWriteManifest(NSString *path) {
             @"requires": required ? required->key : NSNull.null,
             @"disabledBy": disabler ? disabler->key : NSNull.null,
             @"coveredBy": cover ? cover->key : NSNull.null,
+            @"turnsOn": DPTurnsOnKeys(patch).count ? [DPTurnsOnKeys(patch) componentsJoinedByString:@","] : NSNull.null,
             @"relaunch": @(patch->relaunch),
             @"section": patch->section ?: NSNull.null,
             @"group": patch->group ?: NSNull.null,

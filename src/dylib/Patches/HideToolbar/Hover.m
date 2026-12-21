@@ -230,7 +230,8 @@ static NSTimer *DPEase(CGFloat from, CGFloat to, void (^step)(CGFloat value, BOO
     // AppKit posts this whenever firstResponder changes, so ⌘L into a hidden bar reveals it without polling.
     if (DPHideToolbar.on && !self.inPlace) [self observeWindow:self.pane.window];
     else [self stopObservingWindow];
-    BOOL watching = DPHideToolbar.on && DPRevealToolbarOnHover.on && !self.inPlace && !bar.hiddenOrHasHiddenAncestor;
+    BOOL watching = DPHideToolbar.on && DPRevealToolbarOnHover.on && !self.inPlace && !bar.hiddenOrHasHiddenAncestor &&
+                    !DPPaneHostedInSidebar(self.pane);
     NSRect rect = NSZeroRect;
     if (watching) {
         rect = DPLaidOutFrame(bar);
