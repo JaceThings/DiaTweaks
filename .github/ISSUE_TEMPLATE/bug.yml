@@ -46,6 +46,7 @@ body:
         - Translucent Sidebar
         - Compact Sidebar Header
         - Open Sidebar Instantly
+        - Don’t Show Sidebar with Menu Bar
         - Show Repo on Pull Requests
         - Hide Group Background
         - Hide Recent Tabs Button
