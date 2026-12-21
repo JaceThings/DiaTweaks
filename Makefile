@@ -125,7 +125,7 @@ build/runtime-guards: tests/runtime-guards.m src/dylib/StdPatch/Patch.m src/dyli
 
 TIDY := $(call OBJSAN,src/dylib/Patches/TidyTabs/Tabs.m) $(S_BARTABS) $(S_MESSAGES)
 
-build/tidy-tabs: tests/tidy-tabs.m $(TIDY) $(wildcard src/dylib/Patches/TidyTabs/*.[hm] src/dylib/Patches/NewTabNextToCurrent/*.m src/dylib/Patches/CommandBar/*.h src/dylib/StdPatch/*.[hm]) | build
+build/tidy-tabs: tests/tidy-tabs.m tests/runloop.h $(TIDY) $(wildcard src/dylib/Patches/TidyTabs/*.[hm] src/dylib/Patches/NewTabNextToCurrent/*.m src/dylib/Patches/CommandBar/*.h src/dylib/StdPatch/*.[hm]) | build
 	clang $(CFLAGS) $(SANITIZE) -Isrc/dylib -framework AppKit -framework QuartzCore -o $@ tests/tidy-tabs.m $(TIDY)
 
 build/drag-offset: tests/drag-offset.m src/dylib/Patches/CompactTabRows/CompactTabRows.m $(O_HOOK) $(O_VIEWS) $(wildcard src/dylib/StdPatch/*.h) | build
