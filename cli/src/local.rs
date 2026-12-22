@@ -403,20 +403,26 @@ fn find(env: &Env, name: &str) -> Result<PathBuf> {
         .rsplit_once('.')
         .filter(|(_, extension)| EXTENSIONS.contains(extension))
         .map_or(name, |(stem, _)| stem);
+    let mut same_stem = None;
     for entry in
         fs::read_dir(&folder).with_context(|| format!("Couldn't read {}", folder.display()))?
     {
         let entry = entry?;
         let file = entry.file_name();
-        if file == name
-            || Path::new(&file)
+        if file == name {
+            return Ok(entry.path());
+        }
+        if same_stem.is_none()
+            && Path::new(&file)
                 .file_stem()
                 .is_some_and(|stem| stem == wanted)
         {
-            return Ok(entry.path());
+            same_stem = Some(entry.path());
         }
     }
-    bail!("There's no local tweak called \"{name}\". Run `diatweaks local` to see them.")
+    same_stem.ok_or_else(|| {
+        anyhow!("There's no local tweak called \"{name}\". Run `diatweaks local` to see them.")
+    })
 }
 
 fn first_free(folder: &Path, stem: &str, extension: Option<&str>) -> PathBuf {
