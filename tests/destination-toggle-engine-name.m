@@ -273,6 +273,18 @@ int main(void) {
         check("Google item renamed again", [googleItem.title isEqualToString:@"Kagi"]);
         DPEngineOf(browser).name = @"Ecosia";
 
+        // A kept NSMenu is not a view, so the sweep can't reach it: turning the tweak off must still restore it on its next open.
+        DPDestinationToggleEngineName.on = YES;
+        DPEngineOf(browser).name = @"Kagi";
+        DPApplyMenu(menu, toggle);
+        check("menu still shows Kagi while the tweak is on", [googleItem.title isEqualToString:@"Kagi"]);
+        DPDestinationToggleEngineName.on = NO;
+        DPApplyEngineNameToWindows();
+        DPApplyMenu(menu, toggle);
+        check("turning the tweak off restores a kept menu", [googleItem.title isEqualToString:@"Google"]);
+        DPDestinationToggleEngineName.on = YES;
+        DPEngineOf(browser).name = @"Ecosia";
+
         NSMenuItem *outsideChat, *outsideGoogle;
         NSMenu *outside = DPMenu(&outsideChat, &outsideGoogle);
         NSView *pageView = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 100, 100)];

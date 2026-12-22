@@ -238,7 +238,7 @@ static BOOL DPMenuAnyOverride(NSMenu *menu) {
 // Dia may present the dropdown as an NSMenu from a shared helper, so relabel it before it starts tracking.
 BOOL DPApplyMenu(NSMenu *menu, NSView *view) {
     if (!menu || !view) return NO;
-    if (!DPDestinationToggleEngineName.on && !DPApplied) return NO;
+    if (!DPDestinationToggleEngineName.on && !DPApplied && !DPMenuAnyOverride(menu)) return NO;
     if (!DPInsideAddressField(view)) return NO;
     if (!DPMenuHasTitle(menu, DPChat) || !(DPMenuHasTitle(menu, DPGoogle) || DPMenuAnyOverride(menu))) return NO;
     NSString *name = DPDestinationToggleEngineName.on ? DPEngineDisplayName(DPEngineNameForWindow(view.window)) : nil;
