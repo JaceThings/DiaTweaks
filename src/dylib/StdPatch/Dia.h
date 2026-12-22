@@ -107,6 +107,8 @@
 #define DPDiaTabSurfaceButton   "_TtC10TabSurface16TabSurfaceButton"
 #define DPDiaCapabilityButton   "_TtC23AssistantCapabilitiesUI36AssistantCapabilitiesToolbarItemView"
 #define DPDiaPersonalizeButton  "_TtC22AssistantPersonalityUI17PersonalizeButton"
+#define DPDiaPaneControls       "_TtC12PaneControls19TabPaneControlsView"
+#define DPDiaAddButton          "_TtC17WorkspaceSharedUI19WorkspacePlusButton"
 #define DPDiaTrialButton        "_TtC13NavigationBar24AdvancedChatUpsellButton"
 #define DPDiaDefaultBrowserBanner "_TtC14DefaultBrowser24DefaultBrowserUpsellView"
 #define DPDiaNewTabLogo         "_TtC15Personalization13DiaIconButton"
