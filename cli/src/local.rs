@@ -1,5 +1,6 @@
 use std::{
-    fs, io,
+    fs,
+    io::{self, Write},
     os::unix::fs::PermissionsExt,
     path::{Path, PathBuf},
     process::{Command, Stdio},
@@ -281,6 +282,61 @@ pub fn remove(env: &Env, ui: &Ui, name: &str) -> Result<()> {
         "Moved {} to the Trash.",
         path.file_name().unwrap_or_default().to_string_lossy()
     ));
+    let Some(id) = path.file_stem().and_then(|stem| stem.to_str()) else {
+        return Ok(());
+    };
+    let shared = fs::read_dir(env.local()).is_ok_and(|entries| {
+        entries.filter_map(Result::ok).any(|entry| {
+            let name = entry.file_name();
+            let name = name.to_string_lossy();
+            !name.starts_with('.')
+                && Path::new(name.as_ref())
+                    .file_stem()
+                    .and_then(|stem| stem.to_str())
+                    == Some(id)
+        })
+    });
+    if !shared {
+        if let Err(err) = forget(env, id) {
+            ui.warn(format_args!(
+                "{id} stays listed until Dia opens again: {err:#}"
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn forget(env: &Env, id: &str) -> Result<()> {
+    let path = env.local_state();
+    let data = match fs::read(&path) {
+        Ok(data) => data,
+        Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(err) => return Err(err).with_context(|| format!("Couldn't read {}", path.display())),
+    };
+    let Ok(mut state) = serde_json::from_slice::<serde_json::Value>(&data) else {
+        return Ok(());
+    };
+    let Some(items) = state
+        .get_mut("items")
+        .and_then(|items| items.as_array_mut())
+    else {
+        return Ok(());
+    };
+    let before = items.len();
+    items.retain(|item| item.get("id").and_then(|value| value.as_str()) != Some(id));
+    if items.len() == before {
+        return Ok(());
+    }
+    let json = serde_json::to_string_pretty(&state)?;
+    let folder = path
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    let mut file = tempfile::NamedTempFile::new_in(folder)?;
+    file.write_all(json.as_bytes())?;
+    file.as_file()
+        .set_permissions(fs::Permissions::from_mode(0o644))?;
+    file.persist(&path).map_err(|failed| failed.error)?;
     Ok(())
 }
 

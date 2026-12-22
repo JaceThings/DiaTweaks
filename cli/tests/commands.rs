@@ -513,3 +513,88 @@ fn replace_import_resets_saved_switches_that_match_their_default() {
     assert!(again.status.success(), "{}", err(&again));
     assert!(out(&again).contains("nothing to change"), "{}", out(&again));
 }
+
+#[test]
+fn local_remove_drops_the_tweak_from_the_lists_right_away() {
+    let sandbox = Sandbox::new("localforget");
+    let local = sandbox.path().join("local");
+    fs::create_dir_all(&local).unwrap();
+    fs::write(local.join("Foo.m"), "").unwrap();
+    fs::write(local.join("Bar.m"), "").unwrap();
+    fs::write(
+        sandbox.path().join("local-state.json"),
+        r#"{"version": 1, "dylibUUID": "uuid-1", "toolchain": {"clang": "/usr/bin/clang"}, "items": [
+            {"id": "Foo", "kind": "source", "status": "loaded", "patches": [
+                {"key": "myFoo", "title": "My Foo", "detail": "F", "defaultOn": false, "requires": null, "disabledBy": null}
+            ]},
+            {"id": "Bar", "kind": "source", "status": "loaded", "patches": [
+                {"key": "myBar", "title": "My Bar", "detail": "B", "defaultOn": false, "requires": null, "disabledBy": null}
+            ]}
+        ]}"#,
+    )
+    .unwrap();
+
+    let removed = sandbox.run(&["local", "remove", "Foo"]);
+    assert!(removed.status.success(), "{}", err(&removed));
+
+    let local_list = sandbox.run(&["local", "list"]);
+    assert!(local_list.status.success(), "{}", err(&local_list));
+    let listed = out(&local_list);
+    assert!(
+        !listed.contains("Foo") && !listed.contains("myFoo"),
+        "{listed}"
+    );
+    assert!(
+        listed.contains("Bar") && listed.contains("myBar"),
+        "{listed}"
+    );
+
+    let list = sandbox.run(&["list"]);
+    assert!(list.status.success(), "{}", err(&list));
+    assert!(!out(&list).contains("myFoo"), "{}", out(&list));
+    assert!(out(&list).contains("myBar"), "{}", out(&list));
+
+    let state: serde_json::Value =
+        serde_json::from_slice(&fs::read(sandbox.path().join("local-state.json")).unwrap())
+            .unwrap();
+    assert_eq!(state["dylibUUID"], "uuid-1");
+    assert_eq!(
+        state["toolchain"],
+        serde_json::json!({"clang": "/usr/bin/clang"})
+    );
+    let ids: Vec<&str> = state["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|item| item["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(ids, vec!["Bar"]);
+}
+
+#[test]
+fn local_remove_keeps_the_item_while_another_file_shares_its_name() {
+    let sandbox = Sandbox::new("localshared");
+    let local = sandbox.path().join("local");
+    fs::create_dir_all(&local).unwrap();
+    fs::write(local.join("Foo.m"), "").unwrap();
+    fs::write(local.join("Foo.dylib"), "").unwrap();
+    fs::write(
+        sandbox.path().join("local-state.json"),
+        r#"{"version": 1, "dylibUUID": "uuid-1", "items": [
+            {"id": "Foo", "kind": "source", "status": "loaded", "patches": [
+                {"key": "myFoo", "title": "My Foo", "detail": "F", "defaultOn": false, "requires": null, "disabledBy": null}
+            ]}
+        ]}"#,
+    )
+    .unwrap();
+
+    let removed = sandbox.run(&["local", "remove", "Foo.m"]);
+    assert!(removed.status.success(), "{}", err(&removed));
+    assert!(!local.join("Foo.m").exists());
+    assert!(local.join("Foo.dylib").exists());
+    let state: serde_json::Value =
+        serde_json::from_slice(&fs::read(sandbox.path().join("local-state.json")).unwrap())
+            .unwrap();
+    assert_eq!(state["items"].as_array().unwrap().len(), 1);
+    assert_eq!(state["items"][0]["id"], "Foo");
+}
