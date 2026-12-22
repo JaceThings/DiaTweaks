@@ -560,8 +560,11 @@ static void TestDia161Headers(void) {
     [cornerHeader layout];
     CGFloat lift = 26 - TopOf(f.bar, window);
     Check(fabs(lift - DPWindowPadding) < 0.01, @"1.61: the toolbar went up by its padding");
-    Check(NSEqualRects(cornerRow.frame, cornerStock) && NSEqualRects(sidebarRow.frame, sidebarStock),
-          @"open sidebar keeps both header rows at their original positions");
+    Check(fabs(TopOf(cornerRow, window) - TopOf(f.bar, window)) < 0.01,
+          ([NSString stringWithFormat:@"1.61 sidebar open: the corner row follows the toolbar up (row %.1f, toolbar %.1f)", TopOf(cornerRow, window), TopOf(f.bar, window)]));
+    Check(NSMinX(cornerRow.frame) == NSMinX(cornerStock) - lift && NSMinX(sidebarRow.frame) == NSMinX(sidebarStock) - lift,
+          ([NSString stringWithFormat:@"1.61 sidebar open: both rows move left as far as they went up (corner x %.1f, sidebar x %.1f)", NSMinX(cornerRow.frame), NSMinX(sidebarRow.frame)]));
+    Check(fabs(TopOf(sidebarRow, window) - TopOf(f.bar, window)) < 0.01, @"1.61 sidebar open: the sidebar's own row follows too");
     Check(!DPCornersRound(clip.layer, NO) && DPCornersRound(clip.layer, YES), @"1.61 sidebar open: the pane's corners by the sidebar go square, the window side stays round");
     NSView *right = AddPane(f, NSMakeRect(337, 0, 343, 600));
     f.container.frame = open;
@@ -576,16 +579,21 @@ static void TestDia161Headers(void) {
     Check(fabs(TopOf(cornerRow, window) - TopOf(f.bar, window)) < 0.01,
           ([NSString stringWithFormat:@"1.61 sidebar closed: the corner row follows the toolbar up (row %.1f, toolbar %.1f)", TopOf(cornerRow, window), TopOf(f.bar, window)]));
     Check(NSMinX(cornerRow.frame) == NSMinX(cornerStock) - lift, ([NSString stringWithFormat:@"1.61 sidebar closed: the corner row moves left by lift too (x %.1f)", NSMinX(cornerRow.frame)]));
+    Check(fabs(NSMinX([cornerRow convertRect:cornerRow.bounds toView:nil]) - NSMinX([sidebarRow convertRect:sidebarRow.bounds toView:nil])) < 0.5,
+          @"1.61: with Edge-to-Edge on, the row's x in the window is equal with sidebar open vs closed");
     Check(!DPCornersRound(clip.layer, NO), @"1.61 sidebar closed: the pane's left corners stay square");
 
     SetFullScreen(window, YES);
     [cornerHeader layout];
     Check(fabs(TopOf(cornerRow, window) - TopOf(f.bar, window)) < 0.01,
           @"1.61 full screen: the visible corner row stays level with the toolbar");
+    f.container.frame = open;
+    [cornerHeader layout];
+    Check(NSEqualRects(cornerRow.frame, cornerStock), @"1.61 full screen: the open sidebar's row keeps Dia's place");
     SetFullScreen(window, NO);
     f.container.frame = open;
     [cornerHeader layout];
-    Check(NSEqualRects(cornerRow.frame, cornerStock), @"reopening the sidebar restores the corner row");
+    Check(NSMinX(cornerRow.frame) == NSMinX(cornerStock) - lift, @"1.61 sidebar reopened: the corner row moves left again");
     f.container.frame = closed;
     DPHideTrafficLights.on = YES;
     [cornerHeader layout];

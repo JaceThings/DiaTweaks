@@ -329,11 +329,13 @@ CGFloat DPRowLift(NSRect row, NSRect toolbar, CGFloat moved) {
     return lift >= 0.5 && lift <= moved + 0.5 ? lift : 0;
 }
 
-// Only the closed sidebar shares a row with the toolbar. Leave the docked header to Dia.
+// Dia centres each header's row (window buttons, sidebar toggle, profile label) on the toolbar beside it, so when the toolbar
+// goes up with the web content the row follows it, and goes left as far, keeping one inset from the window's corner with the
+// sidebar open or closed. In full screen only the closed sidebar's row follows.
 static void DPHeader_layout(NSView *self, SEL _cmd) {
-    BOOL corner = DPEdgeToEdgeActive() && DPIsCornerHeader(self);
-    if (corner) [DPHeaders addObject:self];
-    if (!corner || !DPSidebarClosed(self)) {
+    BOOL edge = DPEdgeToEdgeActive(), closed = edge && DPIsCornerHeader(self) && DPSidebarClosed(self);
+    if (edge) [DPHeaders addObject:self];
+    if (!edge || (!closed && (self.window.styleMask & NSWindowStyleMaskFullScreen))) {
         if (DPGet(self, &DPHeaderRetriesKey)) DPSet(self, &DPHeaderRetriesKey, nil);
         if (!DPGet(self, &DPHeaderLiftedKey)) return DPCallOriginal(DPHeader_layout, self);
         DPSet(self, &DPHeaderLiftedKey, nil);
@@ -352,7 +354,8 @@ static void DPHeader_layout(NSView *self, SEL _cmd) {
     NSView *bar = DPLiftedToolbar(self.window, &moved, &lifted);
     NSRect barInWindow = bar ? [bar convertRect:bar.bounds toView:nil] : NSZeroRect;
     NSRect rowInWindow = [self convertRect:dia toView:nil];
-    if (NSIntersectsRect(rowInWindow, barInWindow)) lift = DPRowLift(rowInWindow, barInWindow, moved);
+    // The open sidebar's row sits beside the toolbar, not over it.
+    if (bar && (!closed || NSIntersectsRect(rowInWindow, barInWindow))) lift = DPRowLift(rowInWindow, barInWindow, moved);
     NSRect target = dia;
     target.origin.y += self.isFlipped ? -lift : lift;
     // Hide Window Controls owns the row's x.
@@ -360,7 +363,7 @@ static void DPHeader_layout(NSView *self, SEL _cmd) {
     DPSet(self, &DPHeaderLiftedKey, lift > 0 ? @YES : nil);
     NSRect before = row.frame;
     DPAssignSidebarRowFrame(row, dia, target, !NSEqualRects(row.frame, target) && DPMayAdjust(row));
-    if (!NSEqualRects(before, row.frame)) DPRelayoutToolbars();
+    if (DPIsCornerHeader(self) && !NSEqualRects(before, row.frame)) DPRelayoutToolbars();
     NSUInteger retries = [DPGet(self, &DPHeaderRetriesKey) unsignedIntegerValue];
     BOOL settled = bar || !lifted;
     if (settled) {
