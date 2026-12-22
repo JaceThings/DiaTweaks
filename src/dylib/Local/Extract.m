@@ -228,7 +228,9 @@ void DPLocalExtractArchive(NSString *archive, NSString *folder, NSString **error
     int status = zip ? DPLocalExec(@[ @"/usr/bin/tar", @"-xvf", archive, @"-C", folder ], &output) : -1;
     NSArray<NSString *> *entries = [[output componentsSeparatedByString:@"\n"] filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"SELF BEGINSWITH 'x '"]];
     NSFileManager *files = NSFileManager.defaultManager;
-    if ([output containsString:@"leading '/'"] || [[entries componentsJoinedByString:@"\n"] containsString:@".."]) {
+    BOOL escapes = [output containsString:@"leading '/'"];
+    for (NSString *entry in entries) if (!DPLocalIsSafePath([entry substringFromIndex:2])) escapes = YES;
+    if (escapes) {
         [files removeItemAtPath:folder error:NULL];
         *error = @"That archive has a path that would escape the folder, so it wasn’t unpacked.";
         return;
