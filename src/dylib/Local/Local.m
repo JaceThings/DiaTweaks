@@ -99,9 +99,11 @@ int DPLocalExec(NSArray<NSString *> *argv, NSString **output) {
     task.standardOutput = task.standardError = pipe;
     task.standardInput = NSFileHandle.fileHandleWithNullDevice;
     *output = nil;
+    dispatch_semaphore_t exited = dispatch_semaphore_create(0);
+    task.terminationHandler = ^(NSTask *_) { dispatch_semaphore_signal(exited); };
     if (![task launchAndReturnError:NULL]) return -1;
     NSData *data = [pipe.fileHandleForReading readDataToEndOfFile];
-    [task waitUntilExit];
+    dispatch_semaphore_wait(exited, DISPATCH_TIME_FOREVER);
     *output = [[[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
     return task.terminationStatus;
 }
