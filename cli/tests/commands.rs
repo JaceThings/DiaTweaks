@@ -663,3 +663,71 @@ fn ctrl_c_cancels_a_command_waiting_for_the_lock() {
         );
     }
 }
+
+fn interrupted_update(name: &str, self_update: &str, exit: u8) -> (Option<i32>, String) {
+    let sandbox = Sandbox::new(name);
+    sandbox.dia(&sandbox.path().join("Dia.app"), "1.0", "1");
+    let marker = sandbox.path().join("marker");
+    sandbox.diapatch(&format!(
+        r#"case "$1" in
+self-update)
+  {self_update}
+  : > "$DIAPATCH_HOME/marker"
+  sleep 1
+  exit {exit}
+  ;;
+esac"#
+    ));
+    let stdout = sandbox.path().join("out");
+    let stderr = sandbox.path().join("err");
+    let mut child = sandbox
+        .command(&["update"])
+        .stdout(fs::File::create(&stdout).unwrap())
+        .stderr(fs::File::create(&stderr).unwrap())
+        .spawn()
+        .unwrap();
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !marker.exists() {
+        if Instant::now() >= deadline {
+            let _ = child.kill();
+            let _ = child.wait();
+            panic!("{name}: self-update never started");
+        }
+        thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(
+        unsafe { libc::kill(child.id() as libc::pid_t, libc::SIGINT) },
+        0
+    );
+    let status = child.wait().unwrap();
+    let output = format!(
+        "{}{}",
+        fs::read_to_string(&stdout).unwrap_or_default(),
+        fs::read_to_string(&stderr).unwrap_or_default()
+    );
+    (status.code(), output)
+}
+
+#[test]
+fn interrupted_update_says_when_the_new_diatweaks_was_already_downloaded() {
+    let (code, output) = interrupted_update(
+        "updateinterrupted",
+        r#"mkdir -p "$DIAPATCH_HOME/staged/DiaTweaks"
+  : > "$DIAPATCH_HOME/staged/DiaTweaks/release.plist""#,
+        0,
+    );
+    assert_eq!(code, Some(130), "{output}");
+    assert!(
+        output.contains(
+            "Stopped after the new DiaTweaks was downloaded. Run `diatweaks update` to install it."
+        ),
+        "{output}"
+    );
+}
+
+#[test]
+fn interrupted_update_stages_nothing_says_nothing_changed() {
+    let (code, output) = interrupted_update("updateinterruptednone", ":", 1);
+    assert_eq!(code, Some(130), "{output}");
+    assert!(output.contains("Cancelled. Nothing changed."), "{output}");
+}
