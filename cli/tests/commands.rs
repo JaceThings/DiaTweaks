@@ -1,8 +1,10 @@
 use std::{
     fs,
-    os::unix::fs::PermissionsExt,
+    os::{fd::AsRawFd, unix::fs::PermissionsExt},
     path::{Path, PathBuf},
     process::{Command, Output},
+    thread,
+    time::{Duration, Instant},
 };
 
 const PATCHES: &str = r#"{"version": 1, "patches": [
@@ -597,4 +599,67 @@ fn local_remove_keeps_the_item_while_another_file_shares_its_name() {
             .unwrap();
     assert_eq!(state["items"].as_array().unwrap().len(), 1);
     assert_eq!(state["items"][0]["id"], "Foo");
+}
+
+#[test]
+fn ctrl_c_cancels_a_command_waiting_for_the_lock() {
+    let sandbox = Sandbox::new("lockcancel");
+    for attempt in 0..5 {
+        let lock = fs::OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(sandbox.path().join(".diatweaks.lock"))
+            .unwrap();
+        assert_eq!(
+            unsafe { libc::flock(lock.as_raw_fd(), libc::LOCK_EX) },
+            0,
+            "attempt {attempt}"
+        );
+        let stdout = sandbox.path().join(format!("attempt{attempt}.out"));
+        let stderr = sandbox.path().join(format!("attempt{attempt}.err"));
+        let mut child = sandbox
+            .command(&["on", "hideToolbar"])
+            .stdout(fs::File::create(&stdout).unwrap())
+            .stderr(fs::File::create(&stderr).unwrap())
+            .spawn()
+            .unwrap();
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !fs::read_to_string(&stdout)
+            .unwrap_or_default()
+            .contains("Waiting for another DiaTweaks command")
+        {
+            if Instant::now() >= deadline {
+                let _ = child.kill();
+                let _ = child.wait();
+                panic!("attempt {attempt}: the command never waited for the lock");
+            }
+            thread::sleep(Duration::from_millis(10));
+        }
+        assert_eq!(
+            unsafe { libc::kill(child.id() as libc::pid_t, libc::SIGINT) },
+            0
+        );
+        assert_eq!(unsafe { libc::flock(lock.as_raw_fd(), libc::LOCK_UN) }, 0);
+        drop(lock);
+        let status = child.wait().unwrap();
+        let output = format!(
+            "{}{}",
+            fs::read_to_string(&stdout).unwrap_or_default(),
+            fs::read_to_string(&stderr).unwrap_or_default()
+        );
+        assert_eq!(status.code(), Some(130), "attempt {attempt}: {output}");
+        assert!(
+            output.contains("Cancelled. Nothing changed."),
+            "attempt {attempt}: {output}"
+        );
+        let read = Command::new("/usr/bin/defaults")
+            .args(["read", &sandbox.domain, "hideToolbar"])
+            .output()
+            .unwrap();
+        assert!(
+            !read.status.success(),
+            "attempt {attempt}: hideToolbar is on"
+        );
+    }
 }
