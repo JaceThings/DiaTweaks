@@ -419,3 +419,23 @@ esac"#,
     assert!(err(&output).contains("Dia 2.0 (2) wasn't installed: its download hadn't finished"));
     assert!(err(&output).contains("Run `diatweaks update-dia` to download it again."));
 }
+
+#[test]
+fn pause_counts_local_tweaks() {
+    let sandbox = Sandbox::new("pauselocal");
+    fs::write(
+        sandbox.path().join("local-state.json"),
+        r#"{"version":1,"items":[{"id":"MyTweak","kind":"source","status":"loaded","patches":[{"key":"myTweak","title":"My Tweak","detail":"M","defaultOn":false,"requires":null,"disabledBy":null}]}]}"#,
+    )
+    .unwrap();
+    let on = sandbox.run(&["on", "hideToolbar", "myTweak"]);
+    assert!(on.status.success(), "{}", err(&on));
+
+    let paused = sandbox.run(&["pause"]);
+    assert!(paused.status.success(), "{}", err(&paused));
+    assert!(
+        out(&paused).starts_with("Paused 2 tweaks. Their settings are kept."),
+        "{}",
+        out(&paused)
+    );
+}
