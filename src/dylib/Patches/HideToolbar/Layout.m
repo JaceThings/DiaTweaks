@@ -86,7 +86,7 @@ static void DPFadeCorner(DPToolbarHover *hover, CGFloat alpha) {
     NSView *corner = DPToolbarCorner(hover.pane.window);
     if (!corner) return;
     BOOL docked = DPWindowSidebarDocked(corner.window);
-    if (docked || DPTabsAtTop(corner.window)) return DPRestoreCorner(corner);
+    if (docked || (corner.window.styleMask & NSWindowStyleMaskFullScreen) || DPTabsAtTop(corner.window)) return DPRestoreCorner(corner);
     if (!DPCornerFollowsToolbar(corner, hover.bar)) return;
     if (alpha >= 1) return DPRestoreCorner(corner);
     NSNumber *dia = DPGet(corner, &DPCornerAlphaKey);

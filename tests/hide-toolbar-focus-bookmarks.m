@@ -87,9 +87,11 @@ NSString *DPChoice(DPPatch *patch) { return @"dia"; }
 @end
 
 @interface DPVisibleWindow : NSWindow
+@property BOOL fakeFullScreen;
 @end
 @implementation DPVisibleWindow
 - (BOOL)isVisible { return YES; }
+- (NSWindowStyleMask)styleMask { return super.styleMask | (self.fakeFullScreen ? NSWindowStyleMaskFullScreen : 0); }
 @end
 
 #import "Patches/HideToolbar/HideToolbar.m"
@@ -332,7 +334,7 @@ int main(void) {
         CHECK(NSEqualRects(cornerRow.frame, NSMakeRect(18, 7, 104, 34)), "corner row restores exact stock frame when Hide Toolbar turns off");
         CHECK(NSEqualRects(sbRow.frame, NSMakeRect(18, 9, 166, 34)), "sidebar row restores exact stock frame when Hide Toolbar turns off");
 
-        NSWindow *nwin = [[DPVisibleWindow alloc] initWithContentRect:NSMakeRect(200, 200, 900, 600)
+        DPVisibleWindow *nwin = [[DPVisibleWindow alloc] initWithContentRect:NSMakeRect(200, 200, 900, 600)
                                                      styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskFullSizeContentView
                                                        backing:NSBackingStoreBuffered defer:NO];
         _TtC10TabSidebar17SidebarCornerView *corner = [[_TtC10TabSidebar17SidebarCornerView alloc] initWithFrame:NSMakeRect(0, 550, 128, 50)];
@@ -416,6 +418,26 @@ int main(void) {
         c = DPCloseButtonInWindow(nLights);
         CHECK(fabs(NSMinX(c) - DPTopTabsButtonInset) < 0.5 && fabs(NSMinY(c) - DPTopTabsButtonInset) < 0.5,
               "1.61: the corner's buttons do not move when the sidebar opens or closes");
+
+        nwin.fakeFullScreen = YES;
+        [ncp layout];
+        CHECK(corner.alphaValue == 1 && [corner hitTest:overCorner] != nil, "1.61: entering full screen gives the corner back");
+        nwin.fakeFullScreen = NO;
+        [ncp layout];
+        CHECK(corner.alphaValue == 0 && [corner hitTest:overCorner] == nil, "1.61: leaving full screen hides the corner again");
+
+        _TtC11ContentPane15ContentPaneView *rcp = [[_TtC11ContentPane15ContentPaneView alloc] initWithFrame:NSMakeRect(450, 0, 438, 588)];
+        _TtC13NavigationBar17NavigationBarView *rbar = [[_TtC13NavigationBar17NavigationBarView alloc] initWithFrame:NSMakeRect(0, 0, 438, 42)];
+        NSView *rpage = [[NSView alloc] initWithFrame:NSMakeRect(0, 42, 438, 546)];
+        [rcp addSubview:rbar];
+        [rcp addSubview:rpage];
+        [ncont addSubview:rcp];
+        [ncp layout];
+        [rcp layout];
+        CHECK(corner.alphaValue == 0 && [corner hitTest:overCorner] == nil,
+              "1.61: a split pane right of the corner doesn't un-fade it");
+        [rcp removeFromSuperview];
+        [ncp layout];
 
         DPHideToolbar.on = NO;
         DPHideToolbar.progress = 0;
