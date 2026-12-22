@@ -484,3 +484,32 @@ fn pause_says_baked_tweaks_need_a_relaunch() {
     );
     assert!(!output.contains("Hide Toolbar"), "{output}");
 }
+
+#[test]
+fn replace_import_resets_saved_switches_that_match_their_default() {
+    let sandbox = Sandbox::new("replaceclears");
+    let write = Command::new("/usr/bin/defaults")
+        .args(["write", &sandbox.domain, "hideToolbar", "-bool", "false"])
+        .output()
+        .unwrap();
+    assert!(write.status.success(), "{}", err(&write));
+    let file = sandbox.path().join("empty.json");
+    fs::write(&file, r#"{"version": 1}"#).unwrap();
+
+    let imported = sandbox.run(&["import", "--replace", file.to_str().unwrap()]);
+    assert!(imported.status.success(), "{}", err(&imported));
+    assert!(
+        out(&imported).contains("Reset to defaults (1): hideToolbar"),
+        "{}",
+        out(&imported)
+    );
+    let read = Command::new("/usr/bin/defaults")
+        .args(["read", &sandbox.domain, "hideToolbar"])
+        .output()
+        .unwrap();
+    assert!(!read.status.success(), "hideToolbar is still saved");
+
+    let again = sandbox.run(&["import", "--replace", file.to_str().unwrap()]);
+    assert!(again.status.success(), "{}", err(&again));
+    assert!(out(&again).contains("nothing to change"), "{}", out(&again));
+}
