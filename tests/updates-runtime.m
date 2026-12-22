@@ -210,6 +210,11 @@ int main(void) {
         NSString *logAfterHandoff = [NSString stringWithContentsOfFile:logFile encoding:NSUTF8StringEncoding error:nil];
         expect([logAfterHandoff containsString:@"uninstall --wait"] && ![logAfterHandoff containsString:@"apply --wait"],
                @"DPInstallOnQuit and duplicate handoff do not spawn racing apply after DPHandOffAndQuit uninstall");
+        pumpUntil(^BOOL { return !DPHandedOff; }, 3);
+        expect(!DPHandedOff, @"a helper that ends while Dia is still running clears the handoff");
+        DPHandOffAndQuit(@[@"apply"]);
+        expect(DPTerminateCount == 2, @"a cancelled quit can be tried again");
+        pumpUntil(^BOOL { return !DPHandedOff; }, 3);
 
         // Building suView started a check; if it is still running, the next check: joins it and gets the old stub's answer.
         pumpUntil(^BOOL { return !updates.checking; }, 5);

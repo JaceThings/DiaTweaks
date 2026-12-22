@@ -27,8 +27,9 @@ static NSTask *DPCLITask(NSArray<NSString *> *args) {
     return task;
 }
 
-static BOOL DPLaunchCLI(NSArray<NSString *> *args) {
+static BOOL DPLaunchCLI(NSArray<NSString *> *args, void (^ended)(void)) {
     NSTask *task = DPCLITask(args);
+    if (ended) task.terminationHandler = ^(NSTask *_) { dispatch_async(dispatch_get_main_queue(), ended); };
     task.standardOutput = task.standardError = NSFileHandle.fileHandleWithNullDevice;
     return [task launchAndReturnError:nil];
 }
@@ -95,7 +96,8 @@ void DPRunCLI(NSArray<NSString *> *args, void (^completion)(NSString *output)) {
 
 void DPHandOffAndQuit(NSArray<NSString *> *args) {
     if (DPHandedOff) return;
-    if (!DPLaunchCLI([args arrayByAddingObjectsFromArray:@[@"--wait", @(getpid()).stringValue, @"--relaunch"]])) return;
+    // The helper outlives a Dia that quits, so if it ends first, Dia cancelled the quit and may try again.
+    if (!DPLaunchCLI([args arrayByAddingObjectsFromArray:@[@"--wait", @(getpid()).stringValue, @"--relaunch"]], ^{ DPHandedOff = NO; })) return;
     DPHandedOff = YES;
     [NSApp terminate:nil];
 }
@@ -379,7 +381,7 @@ static void DPInstallOnQuit(void) {
     NSMutableArray *args = [NSMutableArray arrayWithObjects:@"apply", @"--wait", @(getpid()).stringValue, nil];
     if (dia) [args addObject:@"--dia"];
     if (tweaks) [args addObject:@"--tweaks"];
-    DPLaunchCLI(args);
+    DPLaunchCLI(args, nil);
 }
 
 @protocol DPSparkleUpdater <NSObject>
