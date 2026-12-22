@@ -874,6 +874,16 @@ static BOOL PanesAre(SplitFixture s, CGFloat left, CGFloat right, CGFloat platte
     return s.left.layer.cornerRadius == left && s.right.layer.cornerRadius == right && s.page.platter.layer.cornerRadius == platter;
 }
 
+static void CornersAre(NSView *clip, BOOL topLeft, BOOL topRight, BOOL bottomRight, BOOL bottomLeft, NSString *name) {
+    typedef struct { CGSize a, b, c, d; } Radii;
+    Radii r = {0};
+    [[clip.layer valueForKey:@"cornerRadii"] getValue:&r size:sizeof r];
+    BOOL flipped = clip.layer.contentsAreFlipped;
+    CGFloat tl = flipped ? r.d.width : r.a.width, tr = flipped ? r.c.width : r.b.width, br = flipped ? r.b.width : r.c.width, bl = flipped ? r.a.width : r.d.width;
+    Check((tl < 0.5) == topLeft && (tr < 0.5) == topRight && (br < 0.5) == bottomRight && (bl < 0.5) == bottomLeft,
+          [NSString stringWithFormat:@"%@ (%.1f, %.1f, %.1f, %.1f)", name, tl, tr, br, bl]);
+}
+
 // #744: both panes of a Dia 1.62 split round with the window and square only where they meet its edge.
 static void TestDia162Split(void) {
     for (NSView *c in DPFindViews(DPDiaContentContainer)) [c removeFromSuperview];
@@ -950,6 +960,36 @@ static void TestDia162Split(void) {
     Check(DPSquareSidebarCorners.verify(&DPSquareSidebarCorners) == nil, @"1.62 split in full screen: square corners verify");
 
     SetFullScreen(window, NO);
+    DPSquareInnerCorners.on = YES;
+    DPSquareInnerCorners.progress = 1;
+    rightFrame.frame = NSMakeRect(342, 0, 338, NSHeight(f.page.bounds));
+    s.right.frame = rightFrame.bounds;
+    Reapply();
+    // Seen from the screen: the split starts at 220 pt, so only the right pane reaches window corners.
+    CornersAre(s.left, 1, 1, 1, 1, @"1.62 split + square inner corners: the left pane touches no window corner, so it is square");
+    CornersAre(s.right, 1, 0, 0, 1, @"1.62 split + square inner corners: the right pane is round only in the window's corners");
+    Check(DPSquareInnerCorners.verify(&DPSquareInnerCorners) == nil && DPEdgeToEdge.verify(&DPEdgeToEdge) == nil
+          && DPSquareSidebarCorners.verify(&DPSquareSidebarCorners) == nil, @"1.62 split + square inner corners: verifies pass");
+    [leftFrame layout];
+    [rightFrame updateLayer];
+    CornersAre(s.right, 1, 0, 0, 1, @"1.62 split + square inner corners: the pane's own layout keeps them");
+    f.page.frame = NSMakeRect(0, 50, 675, 545);
+    rightFrame.frame = NSMakeRect(342, 0, 338, 550);
+    s.right.frame = rightFrame.bounds;
+    Reapply();
+    CornersAre(s.right, 1, 1, 0, 1, @"1.62 split below its header + square inner corners: only the bottom corner is the window's");
+    f.page.frame = NSMakeRect(0, 5, 675, 595);
+    rightFrame.frame = NSMakeRect(342, 0, 338, NSHeight(f.page.bounds));
+    s.right.frame = rightFrame.bounds;
+    SetFullScreen(window, YES);
+    Reapply();
+    CornersAre(s.right, 1, 1, 1, 1, @"1.62 split in full screen + square inner corners: the window has no round corners, so nothing is round");
+    SetFullScreen(window, NO);
+    DPSquareInnerCorners.on = NO;
+    DPSquareInnerCorners.progress = 0;
+    Reapply();
+    Check(DPCornersRound(s.left.layer, YES) && DPCornersRound(s.right.layer, NO), @"1.62 split + square inner corners off: the divider is round again");
+
     SetPatches(NO, NO);
     Reapply();
     Check(NSEqualRects(f.page.frame, NSMakeRect(0, 5, 675, 595)), @"1.62 split off: Dia's padded page frame returns");
