@@ -48,7 +48,7 @@ static void DPTidyGroup(id browser, id delegate, NSArray<NSDictionary *> *tabs, 
         NSSet *idSet = [NSSet setWithArray:ids];
         NSMutableDictionary *urls = [NSMutableDictionary dictionary];
         for (NSDictionary *tab in tabs) if ([idSet containsObject:tab[@"session"]]) urls[tab[@"session"]] = tab[@"url"];
-        NSDictionary *places = DPTabPlaces(urls);
+        NSDictionary *places = DPTabPlaces(browser, urls);
         DPTidyRunOps(delegate, browser, ops, 0, run, ^(NSUInteger made) {
             if (run == DPTidyRun) DPTidySetBusy(NO);
             NSArray *ids = [[ops subarrayWithRange:NSMakeRange(0, made)] valueForKeyPath:@"@unionOfArrays.ids"];

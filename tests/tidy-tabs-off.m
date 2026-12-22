@@ -43,7 +43,7 @@ long long DPSessionOf(id contents) { return [(DPFakeContents *)contents sessionI
 NSString *DPDomainKey(NSString *urlString) { return urlString.length ? @"example.com" : nil; }
 NSDictionary<NSString *, NSString *> *DPTidyLooseTabs(NSWindow *window) { return worldLoose; }
 NSString *DPTidyAddress(NSString *url, NSString *host) { return url; }
-NSDictionary *DPTabPlaces(NSDictionary<NSNumber *, NSString *> *urls) { return @{}; }
+NSDictionary *DPTabPlaces(id browser, NSDictionary<NSNumber *, NSString *> *urls) { return @{}; }
 
 void DPRunOps(id delegate, id browser, NSArray<NSDictionary *> *ops, NSUInteger index, void (^done)(void)) {
     for (NSUInteger i = index; i < ops.count; i++) [madeOps addObject:ops[i][@"ids"]];
