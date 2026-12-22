@@ -766,6 +766,10 @@ int main(int argc, const char *argv[]) {
         writeFile([zipSource stringByAppendingPathComponent:@"Sneaky.m"], @"#import \"StdPatch/StdPatch.h\"\n");
         expect(symlink("/etc/passwd", [zipSource stringByAppendingPathComponent:@"link"].fileSystemRepresentation) == 0, @"the symlink fixture is made");
         expect(run(@[ @"/usr/bin/ditto", @"-c", @"-k", zipSource, [gLocal stringByAppendingPathComponent:@"Sneaky.zip"] ]) == 0, @"the symlink zip is made");
+        NSString *dotsZipSource = [gHome stringByAppendingPathComponent:@"dotszipsrc"];
+        writeFile([dotsZipSource stringByAppendingPathComponent:@"Dots/wait..what.m"], keyedSource(@"DotsTweak", @"dotsTweak"));
+        expect(run(@[ @"/usr/bin/ditto", @"-c", @"-k", dotsZipSource, [gLocal stringByAppendingPathComponent:@"Dots.zip"] ]) == 0,
+               @"the two-dot zip is made");
         DPLocalReset();
         DPLoadPatches();
         expectEqual(stateItem(@"Broken")[@"status"], @"failed", @"a syntax error fails the build");
@@ -780,6 +784,7 @@ int main(int argc, const char *argv[]) {
         expect(!fileExistsUnder(gHome, @"Evil.m"), @"nothing is written outside the build folder");
         expectEqual(stateItem(@"Sneaky")[@"status"], @"failed", @"a .zip with a symlink is refused");
         expect([stateItem(@"Sneaky")[@"error"] containsString:@"symbolic link"], @"it says the archive has a symlink");
+        expectEqual(stateItem(@"Dots")[@"status"], @"loaded", @"a .zip with two dots in a file name loads");
         expect(DPPatchNamed(@"hideToolbar") != NULL, @"the official tweak keeps its key");
         expectEqual(DPPatchNamed(@"hideToolbar")->title, @"Hide Toolbar", @"a duplicate key doesn't replace the official tweak");
         expect([stateItem(@"Duplicate")[@"error"] containsString:@"hideToolbar"], @"the duplicate key is reported");
