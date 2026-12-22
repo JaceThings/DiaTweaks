@@ -1,4 +1,5 @@
 #import "Settings.h"
+#import "Patches/EdgeToEdge/EdgeToEdge.h"
 
 void DPForEachOption(DPPatch *patch, void (^body)(DPPatch *option)) {
     for (NSUInteger i = 0; i < DPPatchCount; i++) {
@@ -16,7 +17,10 @@ NSArray<NSValue *> *DPFolderMembers(NSString *key) {
     return members;
 }
 
-BOOL DPShownOn(DPPatch *patch) { return patch && (DPPaused ? DPSavedOn(patch) : patch->on); }
+BOOL DPShownOn(DPPatch *patch) {
+    if (!patch || !(DPPaused ? DPSavedOn(patch) : patch->on)) return NO;
+    return ![patch->key isEqualToString:DPSquareSidebarCornersKey] || DPSavedPageFrameWidth() == 0;
+}
 
 static NSString *const DPShowsExperimentalKey = @"showExperimentalTweaks";
 
@@ -165,9 +169,29 @@ void DPSetTweaksPaused(BOOL paused, NSWindow *window) {
     return size;
 }
 
-- (void)flip {
-    DPSetPatch(self.patch, self.state == NSControlStateValueOn, YES);
+- (void)applyState:(BOOL)on {
+    DPSetPatch(self.patch, on, YES);
     [NSNotificationCenter.defaultCenter postNotificationName:DPPatchesDidChangeNotification object:nil];
+}
+
+- (void)flip {
+    BOOL on = self.state == NSControlStateValueOn;
+    if (!on || ![self.patch->key isEqualToString:DPSquareSidebarCornersKey] || DPSavedPageFrameWidth() == 0) {
+        [self applyState:on];
+        return;
+    }
+
+    [self sync];
+    NSAlert *alert = [NSAlert new];
+    alert.messageText = @"Turn on square corners?";
+    alert.informativeText = @"This removes the page frame.";
+    [alert addButtonWithTitle:@"Turn On"];
+    [alert addButtonWithTitle:@"Cancel"];
+    DPPresentAlert(alert, self.window, ^(NSModalResponse response) {
+        if (response != NSAlertFirstButtonReturn) return;
+        [DPSettingsDefaults() setDouble:0 forKey:DPPageFrameWidthKey];
+        [self applyState:YES];
+    });
 }
 
 - (NSView *)withHiddenIcon {

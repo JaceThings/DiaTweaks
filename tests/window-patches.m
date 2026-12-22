@@ -44,6 +44,9 @@ static NSString *gMaterialChoice = @"material.7";
 
 static void DPStubEdgeRelayout(void) { gEdgeRelayoutCalls++; }
 DPPatch DPEdgeToEdge = { .on = NO, .relayout = DPStubEdgeRelayout };
+CGFloat DPEdgeToEdgeAmount(NSView *view) { return 0; }
+CGFloat DPPageFrameWidth(void) { return -1; }
+BOOL DPWindowFullScreen(NSWindow *window) { return (window.styleMask & NSWindowStyleMaskFullScreen) != 0; }
 DPPatch DPTranslucentSidebar = { .on = NO };
 DPPatch DPCompactWithChat = { .on = NO };
 DPPatch DPHideCommandBarChat = { .on = NO };
