@@ -112,6 +112,7 @@
 #define DPDiaNewTabLogo         "_TtC15Personalization13DiaIconButton"
 #define DPDiaNewTabLogoParticles "_TtC7PowerUp16LogoParticleView"
 #define DPDiaNewTabLogoView     "NewTabPage.LogoView"
+#define DPDiaNewTabShortcuts    "_TtC18TabAdditionGallery33TabAdditionGalleryCreationRowView"
 #define DPDiaSkillsSuggestions  "_TtC17SkillsSuggestions21SkillsSuggestionsView"
 #define DPDiaNewTabButton       "_TtC7TabList14NewTabCellView"
 #define DPDiaBrowserContext     "ArcBrowserContext"
