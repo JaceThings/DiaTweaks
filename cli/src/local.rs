@@ -112,6 +112,12 @@ pub fn add(env: &Env, ui: &Ui, path: &Path) -> Result<()> {
     let folder = env.local();
     env.check_yours(&folder)?;
     fs::create_dir_all(&folder).with_context(|| format!("Couldn't create {}", folder.display()))?;
+    if fs::canonicalize(&folder)?.starts_with(fs::canonicalize(path)?) {
+        bail!(
+            "{} holds your local tweaks folder, so it can't be added to it.",
+            path.display()
+        );
+    }
     let stem = path.file_stem().context("That path has no name.")?;
     let extension = path.extension().map(|value| value.to_string_lossy());
     let destination = first_free(&folder, &stem.to_string_lossy(), extension.as_deref());
