@@ -111,7 +111,7 @@ static void DPGroupBrowser(id browser, NSSet<NSNumber *> *only) {
         NSSet *idSet = [NSSet setWithArray:ids];
         NSMutableDictionary *urls = [NSMutableDictionary new];
         for (NSDictionary *tab in tabs) if ([idSet containsObject:tab[@"session"]]) urls[tab[@"session"]] = tab[@"url"];
-        NSDictionary *places = DPTabPlaces(urls);
+        NSDictionary *places = DPTabPlaces(browser, urls);
         DPRunOps(delegate, browser, ops, 0, ^{ DPOfferUndo(delegate, browser, ids, places); });
     });
 }
