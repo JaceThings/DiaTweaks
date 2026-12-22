@@ -552,6 +552,44 @@ static void testRegistersAfterSwap(NSString *dir) {
     unsetenv("DIATWEAKS_DOMAIN");
 }
 
+static void testRemembersOnlyUnpatchableBuilds(NSString *dir) {
+    gHome = [dir stringByAppendingPathComponent:@"unpatchable-home"];
+    gCache = [dir stringByAppendingPathComponent:@"unpatchable-cache"];
+    gApp = [dir stringByAppendingPathComponent:@"Unpatchable/Dia.app"];
+    gStaged = inHome(@"staged/Dia.app");
+    gReady = inHome(@"staged/ready");
+    NSString *source = [dir stringByAppendingPathComponent:@"Downloaded/Dia.app"], *program = [dir stringByAppendingPathComponent:@"program.c"];
+    NSString *executable = [dir stringByAppendingPathComponent:@"program"], *garbage = [dir stringByAppendingPathComponent:@"garbage"];
+    [@"int main(void) { return 0; }\n" writeToFile:program atomically:YES encoding:NSUTF8StringEncoding error:NULL];
+    [@"not a Mach-O" writeToFile:garbage atomically:YES encoding:NSUTF8StringEncoding error:NULL];
+    BOOL ready = run(@[ @"/usr/bin/clang", @"-Wl,-headerpad,0x4000", @"-o", executable, program ], NULL) == 0 && makeDir(gHome)
+        && makeFakeDia(source, executable);
+    expect(ready, @"a stand-in download is made");
+    if (!ready) return;
+
+    gUnpatchable = NO;
+    expect(!build(source) && !gUnpatchable, @"a missing DiaPatches.dylib doesn't mark the build unpatchable");
+    [@"dylib" writeToFile:inHome(@DYLIB) atomically:YES encoding:NSUTF8StringEncoding error:NULL];
+    setenv("DIAPATCH_IDENTITY", "no such signing identity", 1);
+    expect(!build(source) && !gUnpatchable, @"a signing failure doesn't mark the build unpatchable");
+    unsetenv("DIAPATCH_IDENTITY");
+    expect(!verifyOfficial(source) && !gUnpatchable, @"a signature that can't be verified may verify on a retry");
+
+    removeTree(source);
+    expect(makeFakeDia(source, garbage), @"a download with a broken executable is made");
+    expect(!build(source) && gUnpatchable, @"a binary that can't be patched marks the build unpatchable");
+    gUnpatchable = NO;
+}
+
+static void testQuitCancelled(void) {
+    NSTask *dia = [NSTask launchedTaskWithExecutableURL:[NSURL fileURLWithPath:@"/bin/sleep"] arguments:@[ @"30" ] error:NULL terminationHandler:nil];
+    expect(quitCancelled(dia.processIdentifier), @"a Dia that is still running after the wait counts as a cancelled quit");
+    [dia terminate];
+    [dia waitUntilExit];
+    expect(!quitCancelled(dia.processIdentifier), @"a Dia that quit doesn't");
+    expect(!quitCancelled(0), @"nor does a run that waited for no Dia");
+}
+
 static void testRootGuard(void) {
     unsetenv("DIAPATCH_ALLOW_ROOT");
     expect(refusesRoot(@"install", 0) && refusesRoot(@"apply", 0) && refusesRoot(@"local", 0), @"root can't change Dia or local tweaks");
@@ -790,6 +828,8 @@ int main(void) {
         testShield();
         testRememberedDia(dir);
         testRegistersAfterSwap(dir);
+        testRemembersOnlyUnpatchableBuilds(dir);
+        testQuitCancelled();
         testQuarantine(dir);
         testPurgeRemovesCachesAndPreservesUserLocalTweaks(dir);
         removeTree(dir);
