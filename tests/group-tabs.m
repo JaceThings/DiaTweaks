@@ -243,6 +243,11 @@ static NSEvent *key(NSString *characters, NSEventModifierFlags flags) {
                           characters:characters charactersIgnoringModifiers:characters isARepeat:NO keyCode:0];
 }
 
+static NSEvent *keyInWindow(NSWindow *window, NSString *characters, NSEventModifierFlags flags) {
+    return [NSEvent keyEventWithType:NSEventTypeKeyDown location:NSZeroPoint modifierFlags:flags timestamp:0 windowNumber:window.windowNumber context:nil
+                          characters:characters charactersIgnoringModifiers:characters isARepeat:NO keyCode:0];
+}
+
 static long long scannedID(NSString *text) {
     NSScanner *scanner = [NSScanner scannerWithString:text];
     long long number = 0;
@@ -423,6 +428,43 @@ int main(void) {
         settle(^BOOL{ return undoer.calls.count > 0; });
         expectEqual(undoer.calls, (@[ @[ @"remove", (@[ @4, @5 ]) ] ]), @"and takes the tabs back out of their groups");
         expect(!DPCanUndoGrouping() && !DPUndoMonitor, @"after which nothing is left to undo or watch");
+
+        NSWindow *firstWindow = [[NSWindow alloc] initWithContentRect:NSMakeRect(-10000, -10000, 100, 100) styleMask:NSWindowStyleMaskTitled
+                                                             backing:NSBackingStoreBuffered defer:NO];
+        NSWindow *secondWindow = [[NSWindow alloc] initWithContentRect:NSMakeRect(-10100, -10000, 100, 100) styleMask:NSWindowStyleMaskTitled
+                                                              backing:NSBackingStoreBuffered defer:NO];
+        firstWindow.releasedWhenClosed = NO;
+        secondWindow.releasedWhenClosed = NO;
+        DPFakeDelegate *windowed = [DPFakeDelegate new];
+        __block int turns = 0;
+        void (^fewTurns)(void) = ^{ turns = 0; settle(^BOOL{ return ++turns > 5; }); };
+
+        gWindow = firstWindow;
+        DPOfferUndo(windowed, browser, @[ @7 ], nil);
+        NSEvent *elsewhere = keyInWindow(secondWindow, @"z", NSEventModifierFlagCommand);
+        expect(elsewhere.window == secondWindow, @"the other window's Command-Z comes from that window");
+        expect(DPUndoKey(elsewhere) == elsewhere, @"Command-Z in another window leaves the grouping undo alone");
+        fewTurns();
+        expect(!windowed.calls.count && !DPCanUndoGrouping(), @"and the grouping made in the first window stays grouped");
+
+        gWindow = firstWindow;
+        DPOfferUndo(windowed, browser, @[ @7 ], nil);
+        NSEvent *here = keyInWindow(firstWindow, @"z", NSEventModifierFlagCommand);
+        expect(here.window == firstWindow, @"Command-Z in the first window comes from that window");
+        expect(DPUndoKey(here) == nil, @"Command-Z in the window the grouping was made in still undoes it");
+        settle(^BOOL{ return windowed.calls.count > 0; });
+        expectEqual(windowed.calls, (@[ @[ @"remove", (@[ @7 ]) ] ]), @"and takes that window's tabs back out of their groups");
+        [windowed.calls removeAllObjects];
+
+        gWindow = firstWindow;
+        DPOfferRegroup(windowed, browser, @[ @{@"op": @"add", @"group": @"g", @"ids": @[ @8 ]} ]);
+        NSEvent *elsewhereRegroup = keyInWindow(secondWindow, @"z", NSEventModifierFlagCommand);
+        expect(elsewhereRegroup.window == secondWindow, @"the other window's Command-Z comes from that window");
+        expect(DPUndoKey(elsewhereRegroup) == elsewhereRegroup, @"Command-Z in another window leaves the regrouping undo alone");
+        fewTurns();
+        expect(!windowed.calls.count && !DPCanUndoGrouping(), @"and the tabs regrouped in the first window stay regrouped");
+        gWindow = nil;
+
         DPOfferUndo(undoer, browser, @[ @6 ], nil);
         DPGroupTabs.on = NO;
         DPApplyGroupTabs(&DPGroupTabs);
