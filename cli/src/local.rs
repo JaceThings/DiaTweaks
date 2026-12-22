@@ -122,7 +122,14 @@ pub fn add(env: &Env, ui: &Ui, path: &Path) -> Result<()> {
     let stem = path.file_stem().context("That path has no name.")?;
     let extension = path.extension().map(|value| value.to_string_lossy());
     let destination = first_free(&folder, &stem.to_string_lossy(), extension.as_deref());
-    copy(path, &destination)?;
+    if let Err(err) = copy(path, &destination) {
+        if destination.is_dir() {
+            let _ = fs::remove_dir_all(&destination);
+        } else {
+            let _ = fs::remove_file(&destination);
+        }
+        return Err(err);
+    }
     let added = destination
         .file_name()
         .unwrap_or_default()
@@ -505,8 +512,19 @@ fn first_free(folder: &Path, stem: &str, extension: Option<&str>) -> PathBuf {
 fn copy(from: &Path, to: &Path) -> Result<()> {
     if from.is_dir() {
         fs::create_dir_all(to)?;
+        let from_canonical = fs::canonicalize(from)?;
         for entry in fs::read_dir(from)? {
             let entry = entry?;
+            if entry.file_type()?.is_symlink() {
+                if let Ok(target) = fs::canonicalize(entry.path()) {
+                    if from_canonical.starts_with(&target) {
+                        bail!(
+                            "{} links back to a folder it's in, so it can't be copied.",
+                            entry.path().display()
+                        );
+                    }
+                }
+            }
             copy(&entry.path(), &to.join(entry.file_name()))?;
         }
         Ok(())

@@ -731,3 +731,41 @@ fn interrupted_update_stages_nothing_says_nothing_changed() {
     assert_eq!(code, Some(130), "{output}");
     assert!(output.contains("Cancelled. Nothing changed."), "{output}");
 }
+
+#[test]
+fn local_add_refuses_a_folder_that_links_back_to_itself() {
+    let sandbox = Sandbox::new("addloop");
+    sandbox.diapatch("exit 0");
+    let source = sandbox.path().join("MyTweak");
+    fs::create_dir_all(&source).unwrap();
+    fs::write(source.join("MyTweak.m"), "// tweak\n").unwrap();
+    std::os::unix::fs::symlink(".", source.join("Loop")).unwrap();
+
+    let output = sandbox.run(&["add", source.to_str().unwrap()]);
+    assert_eq!(output.status.code(), Some(1), "{}", out(&output));
+    assert!(err(&output).contains("links back"), "{}", err(&output));
+    let local = sandbox.path().join("local");
+    assert_eq!(fs::read_dir(&local).unwrap().count(), 0);
+}
+
+#[test]
+fn local_add_copies_what_a_symlink_to_a_header_points_at() {
+    let sandbox = Sandbox::new("addlink");
+    sandbox.diapatch("exit 0");
+    let shared = sandbox.path().join("Shared");
+    fs::create_dir_all(&shared).unwrap();
+    fs::write(shared.join("Header.h"), "// header\n").unwrap();
+    let source = sandbox.path().join("MyTweak");
+    fs::create_dir_all(&source).unwrap();
+    fs::write(source.join("MyTweak.m"), "// tweak\n").unwrap();
+    std::os::unix::fs::symlink("../Shared/Header.h", source.join("Header.h")).unwrap();
+
+    let output = sandbox.run(&["add", source.to_str().unwrap()]);
+    assert!(output.status.success(), "{}", err(&output));
+    let copied = sandbox.path().join("local/MyTweak/Header.h");
+    assert!(!fs::symlink_metadata(&copied)
+        .unwrap()
+        .file_type()
+        .is_symlink());
+    assert_eq!(fs::read_to_string(&copied).unwrap(), "// header\n");
+}
