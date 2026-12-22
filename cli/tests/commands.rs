@@ -439,3 +439,48 @@ fn pause_counts_local_tweaks() {
         out(&paused)
     );
 }
+
+struct RunningDia(std::process::Child);
+
+impl Drop for RunningDia {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+#[test]
+fn pause_says_baked_tweaks_need_a_relaunch() {
+    let sandbox = Sandbox::new("pausebaked");
+    fs::write(
+        sandbox.path().join("patches.json"),
+        r#"{"version": 1, "patches": [
+    {"key": "hideToolbar", "title": "Hide Toolbar", "detail": "H", "defaultOn": false, "requires": null, "disabledBy": null},
+    {"key": "briefLanguage", "title": "Morning Brief Language", "detail": "B", "defaultOn": false, "requires": null, "disabledBy": null}
+]}"#,
+    )
+    .unwrap();
+    let app = sandbox.path().join("Dia.app");
+    sandbox.dia(&app, "1.0", "1");
+    let skill = app.join(
+        "Contents/Resources/agent-server-resources/dist/prompts/skills/morning-brief/SKILL.md",
+    );
+    fs::create_dir_all(skill.parent().unwrap()).unwrap();
+    fs::write(&skill, "# Morning Brief\n\n## Output language: Dutch\n").unwrap();
+
+    let on = sandbox.run(&["on", "briefLanguage", "hideToolbar"]);
+    assert!(on.status.success(), "{}", err(&on));
+
+    let dia = app.join("Contents/MacOS/Dia");
+    fs::copy("/bin/sleep", &dia).unwrap();
+    fs::set_permissions(&dia, fs::Permissions::from_mode(0o755)).unwrap();
+    let _running = RunningDia(Command::new(&dia).arg("60").spawn().unwrap());
+    let paused = sandbox.run(&["pause"]);
+    assert!(paused.status.success(), "{}", err(&paused));
+    let output = format!("{}{}", out(&paused), err(&paused));
+    assert!(
+        output.contains("Relaunch Dia to finish: Morning Brief Language.\n"),
+        "{output}"
+    );
+    assert!(!output.contains("Hide Toolbar"), "{output}");
+}
