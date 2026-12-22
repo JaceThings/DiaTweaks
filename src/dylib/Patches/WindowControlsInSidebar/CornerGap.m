@@ -64,7 +64,7 @@ static CGFloat DPGapFor(NSWindow *window) {
     }
     // Edge to Edge moves the row left with the toolbar's lift (Hide Window Controls owns its x); Back follows it.
     CGFloat moved = DPEdgeToEdgeActive() && !DPHideTrafficLights.on ? NSMinX(DPSidebarRowDiaFrame(row)) - NSMinX(row.frame) : 0;
-    return MAX(0, full - kept) + MAX(0, moved);
+    return MAX(0, full - kept) + moved;
 }
 
 static NSView *DPTitleIn(NSView *bar) {
@@ -98,14 +98,14 @@ static void DPLayoutLeadingGroup(NSView *bar) {
     for (NSView *sub in content.subviews) {
         if (sub == title) continue;
         NSRect dia = DPNavDiaFrame(sub);
-        if (gap > 0 && !sub.hidden && NSWidth(dia) > 0 && NSMaxX(dia) <= NSMinX(titleDia) + 0.5) {
+        if (gap != 0 && !sub.hidden && NSWidth(dia) > 0 && NSMaxX(dia) <= NSMinX(titleDia) + 0.5) {
             [group addObject:sub];
             gap = MIN(gap, NSMinX(dia));
         } else {
             DPRestore(sub);
         }
     }
-    if (gap <= 0 || !group.count) {
+    if (gap == 0 || !group.count || NSWidth(titleDia) + gap <= 0) {
         for (NSView *sub in group) DPRestore(sub);
         return DPRestore(title);
     }
@@ -156,12 +156,14 @@ NSString *DPVerifyCornerGap(void) {
         if (!content) continue;
         CGFloat gap = DPGapFor(bar.window);
         NSRect titleDia = DPNavDiaFrame(title);
+        if (NSWidth(titleDia) + gap <= 0) gap = 0;
         for (NSView *sub in content.subviews) {
             NSRect dia = DPNavDiaFrame(sub);
             BOOL leading = !sub.hidden && NSWidth(dia) > 0 && NSMaxX(dia) <= NSMinX(titleDia) + 0.5;
-            CGFloat shift = gap <= 0 ? 0 : sub == title ? gap : leading ? MIN(gap, NSMinX(dia)) : 0;
-            if (fabs(NSMinX(sub.frame) - (NSMinX(dia) - shift)) > 0.5)
-                return gap > 0 ? @"the toolbar keeps the window controls' space" : @"toolbar buttons moved";
+            CGFloat shift = sub == title ? gap : leading && gap != 0 ? MIN(gap, NSMinX(dia)) : 0;
+            if (fabs(NSMinX(sub.frame) - (NSMinX(dia) - shift)) <= 0.5) continue;
+            if (gap < 0) return @"the toolbar overlaps the window controls";
+            return gap > 0 ? @"the toolbar keeps the window controls' space" : @"toolbar buttons moved";
         }
     }
     return nil;

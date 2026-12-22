@@ -57,7 +57,7 @@ static NSEdgeInsets DPGaps(NSView *superview, NSRect frame) {
 }
 
 // Dia 1.61 pads the page by 6 pt; 1.62 keeps the container full size and pads the page view by 5 pt.
-static BOOL DPIsPadding(CGFloat gap) { return fabs(gap - DPWindowPadding) < 0.5 || fabs(gap - (DPWindowPadding - 1)) < 0.5; }
+static BOOL DPIsPadding(CGFloat gap) { return gap > 0 && gap <= DPMaxPageFrameWidth; }
 
 BOOL DPWindowFullScreen(NSWindow *window) {
     return window && (window.styleMask & NSWindowStyleMaskFullScreen);
@@ -68,21 +68,55 @@ CGFloat DPEdgeToEdgeAmount(NSView *view) {
     return DPEdgeToEdge.progress * (1 - DPFullScreenOnly.progress);
 }
 
+CGFloat DPNativePageFrameWidth(NSView *container, NSRect frame) {
+    NSView *parent = container.superview;
+    if (!parent) return DPWindowPadding;
+    NSEdgeInsets gaps = DPGaps(parent, frame);
+    if (DPIsPadding(gaps.right)) return gaps.right;
+    if (DPIsPadding(gaps.bottom)) return gaps.bottom;
+    return DPWindowPadding;
+}
+
+static CGFloat DPFrameScale(NSView *view) {
+    return DPSidebarHiddenOnly.progress <= 0 || DPBesideSidebar(view) ? 1 : 1 - DPSidebarHiddenOnly.progress;
+}
+
+CGFloat DPFramelessAmount(NSView *container) {
+    if (DPIsKind(container, DPDiaContentContainer)) container = DPPageViewIn(container) ?: container;
+    CGFloat amount = DPEdgeToEdgeAmount(container);
+    if (amount <= 0) return 0;
+    NSValue *requested = DPRequestedFrame(container);
+    if (!requested) return 0;
+    NSRect frame = requested.rectValue;
+    CGFloat stock = DPNativePageFrameWidth(container, frame);
+    CGFloat width = DPPageFrameWidth();
+    CGFloat target = (width < 0 ? stock : width) * DPFrameScale(container);
+    return stock + (target - stock) * amount < 0.5 ? amount : 0;
+}
+
+static CGFloat DPFrameOutset(CGFloat gap, CGFloat width, CGFloat scale, CGFloat amount) {
+    return DPIsPadding(gap) ? (gap - (width < 0 ? gap : width) * scale) * amount : 0;
+}
+
 static NSRect DPEdgeToEdgeFrame(NSView *view, NSRect frame, CGFloat amount) {
     NSView *superview = view.superview;
-    if (amount == 0 || !superview || DPChatCard(view)) return frame;
+    if (!superview || amount == 0) return frame;
+    CGFloat width = DPPageFrameWidth();
+    CGFloat scale = DPFrameScale(view);
+    if ((width < 0 && scale == 1) || DPChatCard(view)) return frame;
     NSEdgeInsets gaps = DPGaps(superview, frame);
-    if (DPIsPadding(gaps.left)) frame.origin.x -= amount * gaps.left, frame.size.width += amount * gaps.left;
-    if (DPIsPadding(gaps.right)) frame.size.width += amount * gaps.right;
-    if (DPIsPadding(gaps.top)) {
-        frame.size.height += amount * gaps.top;
-        if (superview.isFlipped) frame.origin.y -= amount * gaps.top;
-    }
-    if (DPIsPadding(gaps.bottom)) {
-        frame.size.height += amount * gaps.bottom;
-        if (!superview.isFlipped) frame.origin.y -= amount * gaps.bottom;
-    }
-    return frame;
+    CGFloat left = DPFrameOutset(gaps.left, width, scale, amount), right = DPFrameOutset(gaps.right, width, scale, amount);
+    CGFloat top = DPFrameOutset(gaps.top, width, scale, amount), bottom = DPFrameOutset(gaps.bottom, width, scale, amount);
+    CGFloat newWidth = NSWidth(frame) + left + right, newHeight = NSHeight(frame) + top + bottom;
+    if (newWidth <= 0 || newHeight <= 0) return frame;
+    return NSMakeRect(NSMinX(frame) - left, NSMinY(frame) - (superview.isFlipped ? top : bottom), newWidth, newHeight);
+}
+
+static CGFloat DPClosedFraction(NSView *view, NSRect dia, NSRect adjusted) {
+    if (NSEqualRects(dia, adjusted)) return 0;
+    CGFloat inset = DPNativePageFrameWidth(view, dia);
+    NSEdgeInsets gaps = DPGaps(view.superview, adjusted);
+    return inset > 0 ? MAX(0, MIN(1, 1 - MAX(gaps.right, gaps.bottom) / inset)) : 0;
 }
 
 static NSView *DPCornerOwner(NSView *container) {
@@ -195,7 +229,7 @@ void DPSyncCornerRadius(NSView *container) {
     CGFloat amount = active ? DPEdgeToEdgeAmount(container) : 0;
     NSRect dia = requested.rectValue;
     NSRect adjusted = amount > 0 ? DPEdgeToEdgeFrame(container, dia, amount) : dia;
-    DPSetCornerRadius(container, NSEqualRects(adjusted, dia) ? 0 : amount, NO);
+    DPSetCornerRadius(container, DPClosedFraction(container, dia, adjusted), NO);
 }
 
 void DPAnimateLayer(NSView *container, CALayer *layer, NSString *key, id value) {
@@ -219,13 +253,13 @@ static CGFloat DPTopLift(NSView *container, NSRect requested, NSRect frame) {
 
 static void DPRelayoutHeaders(NSWindow *window) {
     for (NSView *header in DPHeaders.allObjects)
-        if (header.window == window) header.needsLayout = YES;
+        if (!window || header.window == window) header.needsLayout = YES;
 }
 
 // The sidebar headers line their row up with the toolbar beside them, so lay them out again when that toolbar moves.
 static void DPNoteLift(NSView *container, CGFloat lift) {
     if (fabs([DPGet(container, &DPLiftKey) doubleValue] - lift) < 0.01) return;
-    DPSet(container, &DPLiftKey, lift > 0 ? @(lift) : nil);
+    DPSet(container, &DPLiftKey, lift != 0 ? @(lift) : nil);
     DPRelayoutHeaders(container.window);
 }
 
@@ -247,10 +281,11 @@ static NSRect DPPrepareFrame(NSView *self, NSRect frame, BOOL *recordingOut) {
         DPSet(self, &DPRequestedFrameKey, @(frame));
         [DPContainers addObject:self];
     }
-    CGFloat amount = active && DPMayAdjust(self) ? DPEdgeToEdgeAmount(self) : 0;
+    CGFloat amount = active ? DPEdgeToEdgeAmount(self) : 0;
     NSRect adjusted = amount > 0 ? DPEdgeToEdgeFrame(self, frame, amount) : frame;
+    if (!NSEqualRects(adjusted, frame) && !DPMayAdjust(self)) adjusted = frame;
     if (recording) {
-        DPSetCornerRadius(self, NSEqualRects(adjusted, frame) ? 0 : amount, YES);
+        DPSetCornerRadius(self, DPClosedFraction(self, frame, adjusted), YES);
         DPNoteLift(self, DPTopLift(self, frame, adjusted));
     }
     *recordingOut = recording;
@@ -308,7 +343,8 @@ static NSView *DPLiftedToolbar(NSWindow *window, CGFloat *lift, BOOL *lifted) {
     CGFloat bestX = CGFLOAT_MAX;
     for (NSView *container in DPContainers.allObjects) {
         CGFloat moved = [DPGet(container, &DPLiftKey) doubleValue];
-        if (container.window != window || moved < 0.5 || container.hiddenOrHasHiddenAncestor) continue;
+        if (container.window != window || container.hiddenOrHasHiddenAncestor) continue;
+        if (fabs(moved) < 0.5 && (DPPageFrameWidth() < 0 || DPEdgeToEdgeAmount(container) <= 0)) continue;
         *lifted = YES;
         CGFloat x = NSMinX([container convertRect:container.bounds toView:nil]);
         if (x >= bestX) continue;
@@ -330,7 +366,8 @@ CGFloat DPRowLift(NSRect row, NSRect toolbar, CGFloat moved) {
 // it, so when the toolbar goes up with the web content, the row follows it: to the toolbar's centre, never past its lift.
 // It also goes left by that much, so the buttons keep one inset from the window's corner with the sidebar open or closed; CornerGap moves Back along with the closed sidebar's corner.
 static void DPHeader_layout(NSView *self, SEL _cmd) {
-    BOOL active = DPEdgeToEdgeActive() && !(self.window.styleMask & NSWindowStyleMaskFullScreen);
+    BOOL custom = DPPageFrameWidth() >= 0;
+    BOOL active = DPEdgeToEdgeActive() && (custom || !(self.window.styleMask & NSWindowStyleMaskFullScreen));
     if (!active) {
         if (DPGet(self, &DPHeaderRetriesKey)) DPSet(self, &DPHeaderRetriesKey, nil);
         if (!DPGet(self, &DPHeaderLiftedKey)) return DPCallOriginal(DPHeader_layout, self);
@@ -355,17 +392,22 @@ static void DPHeader_layout(NSView *self, SEL _cmd) {
     BOOL lifted = NO;
     NSView *bar = DPLiftedToolbar(self.window, &moved, &lifted);
     NSRect barInWindow = bar ? [bar convertRect:bar.bounds toView:nil] : NSZeroRect;
-    if (bar) lift = DPRowLift([self convertRect:dia toView:nil], barInWindow, moved);
+    if (bar) {
+        NSRect rowInWindow = [self convertRect:dia toView:nil];
+        // A wider page frame can also move the toolbar down.
+        if (DPPageFrameWidth() <= 0 || NSIntersectsRect(rowInWindow, barInWindow))
+            lift = custom ? NSMidY(barInWindow) - NSMidY(rowInWindow) : DPRowLift(rowInWindow, barInWindow, moved);
+    }
     NSRect target = dia;
     target.origin.y += self.isFlipped ? -lift : lift;
     // Hide Window Controls owns the row's x.
-    if (!DPHideTrafficLights.on) target.origin.x -= MIN(lift, MAX(0, NSMinX(dia)));
-    DPSet(self, &DPHeaderLiftedKey, lift > 0 ? @YES : nil);
+    if (!DPHideTrafficLights.on) target.origin.x = MAX(0, NSMinX(dia) - lift);
+    DPSet(self, &DPHeaderLiftedKey, lift != 0 ? @YES : nil);
     NSRect before = row.frame;
     DPAssignSidebarRowFrame(row, dia, target, !NSEqualRects(row.frame, target) && DPMayAdjust(row));
     if (DPIsCornerHeader(self) && !NSEqualRects(before, row.frame)) DPRelayoutToolbars();
     NSUInteger retries = [DPGet(self, &DPHeaderRetriesKey) unsignedIntegerValue];
-    BOOL settled = lift > 0 || !lifted;
+    BOOL settled = (custom ? bar != nil : lift > 0) || !lifted;
     if (settled) {
         if (retries) DPSet(self, &DPHeaderRetriesKey, nil);
     } else if (self.window && retries < 8) {
@@ -373,6 +415,18 @@ static void DPHeader_layout(NSView *self, SEL _cmd) {
         __weak NSView *header = self;
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC / 4), dispatch_get_main_queue(), ^{ header.needsLayout = YES; });
     }
+}
+
+void DPRelayoutWindow(NSWindow *window) {
+    // Setting a frame re-enters the hook, which adds to DPContainers, so walk a snapshot.
+    for (NSView *container in DPContainers.allObjects) {
+        if (window && container.window != window) continue;
+        NSValue *requested = DPRequestedFrame(container);
+        container.frame = requested ? requested.rectValue : container.frame;
+        container.needsLayout = container.needsDisplay = YES;
+        DPRestyleContainer(container);
+    }
+    DPRelayoutHeaders(window);
 }
 
 void DPRelayoutContainers(void) {
@@ -387,15 +441,9 @@ void DPRelayoutContainers(void) {
             [DPContainers addObject:container];
         }
     }
-    // Setting a frame re-enters the hook, which adds to DPContainers, so walk a snapshot.
-    for (NSView *container in DPContainers.allObjects) {
-        NSValue *requested = DPRequestedFrame(container);
-        container.frame = requested ? requested.rectValue : container.frame;
-        container.needsLayout = container.needsDisplay = YES;
-        DPRestyleContainer(container);
-    }
     for (NSView *header in DPFindViews(DPDiaSidebarHeader)) [DPHeaders addObject:header];
-    for (NSView *header in DPHeaders.allObjects) header.needsLayout = YES;
+    DPRelayoutWindow(nil);
+    for (NSView *background in DPFindViews(DPDiaWindowBackground)) background.needsLayout = YES;
     // Dia places toolbar buttons in window coordinates but lays the toolbar out again only when it resizes.
     for (NSView *bar in DPFindViews(DPDiaToolbar)) bar.needsLayout = YES;
 }
@@ -413,16 +461,16 @@ static NSString *DPVerifyEdgeToEdge(DPPatch *patch) {
         // A Dia 1.62 split clips each pane on its own, so the page's two outer edges can be different layers.
         CALayer *left = nil, *right = nil;
         DPEdgeClips(container, &left, &right);
-        BOOL square = (patch->on && DPFullScreen(container)) || (DPWindowCorners.on && right && right.cornerRadius < 0.5);
+        BOOL square = (patch->on && DPFramelessAmount(subject) > 0 && DPFullScreen(container))
+            || (DPWindowCorners.on && right && right.cornerRadius < 0.5);
         if (left && right && (DPCornersRound(right, YES) == square || (!DPSidebarPage(container) && DPCornersRound(left, NO) == square)))
             return square ? @"corners stay round in full screen" : @"corners are square out of full screen";
         if (!patch->on || DPEdgeToEdgeAmount(subject) == 0 || DPChatCard(subject)) {
             if (!NSEqualRects(subject.frame, requested.rectValue)) return @"web content isn't where Dia put it";
             continue;
         }
-        NSEdgeInsets gaps = DPGaps(subject.superview, subject.frame);
-        if (fabs(gaps.right) > 0.5 || fabs(gaps.bottom) > 0.5) return @"web content doesn't reach the window's edge";
-        if (DPIsPadding(gaps.top) || DPIsPadding(gaps.left)) return @"padding left around web content";
+        NSRect expected = DPEdgeToEdgeFrame(subject, requested.rectValue, DPEdgeToEdgeAmount(subject));
+        if (!NSEqualRects(subject.frame, expected)) return @"web content does not match the selected frame width";
     }
     return nil;
 }
@@ -444,7 +492,7 @@ NSString *DPVerifyWindowPageCorners(NSWindow *window) {
         if (!left) continue;
         CGFloat amount = (DPEdgeToEdge.on || DPEdgeToEdge.progress > 0) ? DPEdgeToEdgeAmount(subject) : 0;
         NSRect dia = requested.rectValue, adjusted = amount > 0 ? DPEdgeToEdgeFrame(subject, dia, amount) : dia;
-        CGFloat closed = NSEqualRects(adjusted, dia) ? 0 : amount;
+        CGFloat closed = DPClosedFraction(subject, dia, adjusted);
         CGFloat windowBase = DPOwnerCornerRadius(subject) + DPWindowPadding;
         CALayer *clips[] = { left, right != left ? right : nil };
         for (size_t i = 0; i < 2; i++) {
@@ -461,6 +509,7 @@ NSString *DPVerifyWindowPageCorners(NSWindow *window) {
 }
 
 static void DPInstallEdgeToEdge(void) {
+    DPInstallPageFrameWidth();
     DPContainers = [NSHashTable weakObjectsHashTable];
     DPHeaders = [NSHashTable weakObjectsHashTable];
     DPDropClass = objc_getClass(DPDiaDropContainer);
@@ -486,4 +535,6 @@ DP_PATCH(DPEdgeToEdge) {
     .install = DPInstallEdgeToEdge,
     .relayout = DPRelayoutContainers,
     .verify = DPVerifyEdgeToEdge,
+    .settings = DPSettingList({DPSettingNumber, DPPageFrameWidthKey, .defaultNumber = -1, .min = -1, .max = DPMaxPageFrameWidth}),
+    .rows = DPPageFrameRows,
 };

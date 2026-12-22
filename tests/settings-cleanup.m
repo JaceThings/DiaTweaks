@@ -4,6 +4,7 @@
 #import "StdPatch/StdPatch.h"
 #import "SafeMode/SafeMode.h"
 #import "Settings/Settings.h"
+#import "Patches/EdgeToEdge/EdgeToEdge.h"
 
 // DiaPatches' constructor skips helper processes, so the test runs as one and loads the real patch
 // table itself: no hooks into Dia, and no reading the operator's settings.
@@ -20,6 +21,7 @@ static NSString *DPTestDomain(void) { return [NSString stringWithFormat:@"com.di
 
 static int failures;
 static NSString *gAlertTitle, *gAlertText;
+static NSModalResponse gAlertResponse = NSAlertSecondButtonReturn;
 
 static void expect(BOOL ok, NSString *what) {
     if (ok) return;
@@ -192,7 +194,7 @@ int main(void) {
 
         [DPSettingsDefaults() setBool:YES forKey:@"showExperimentalTweaks"];
         DPLoadPatches();
-        expect(DPPatchCount == 104, @"the dylib lists 104 tweaks");
+        expect(DPPatchCount == 105, @"the dylib lists 105 tweaks");
         // Dia's classes aren't here, so every tweak would look unavailable; this test is about the layout.
         for (NSUInteger i = 0; i < DPPatchCount; i++) DPPatches[i]->unavailable = NO;
 
@@ -457,7 +459,7 @@ int main(void) {
         class_replaceMethod(NSAlert.class, @selector(runModal), imp_implementationWithBlock(^NSModalResponse(NSAlert *alert) {
             gAlertTitle = alert.messageText;
             gAlertText = alert.informativeText;
-            return NSAlertSecondButtonReturn;
+            return gAlertResponse;
         }), "q@:");
         class_replaceMethod(NSFileManager.class, @selector(trashItemAtURL:resultingItemURL:error:),
                             imp_implementationWithBlock(^BOOL(NSFileManager *files, NSURL *url, NSURL *__autoreleasing *result, NSError *__autoreleasing *error) {
@@ -582,6 +584,25 @@ int main(void) {
         NSView *windowOptions = DPGroupTitled(windowPage, @"Options");
         expect(windowOptions && DPLabelShowing(windowOptions, @"Catalog Window Option"), @"the option sits under Options");
         expectEqual(@([DPHeadersIn(windowPage) containsObject:@"Local"]), @NO, @"the page has no Local card for it");
+
+        DPPatch *squareCorners = DPPatchNamed(DPSquareSidebarCornersKey);
+        NSUserDefaults *settings = DPSettingsDefaults();
+        DPPatchSwitch *squareSwitch = [[DPPatchSwitch alloc] initWithPatch:squareCorners];
+        [settings setDouble:4 forKey:DPPageFrameWidthKey];
+        squareSwitch.state = NSControlStateValueOn;
+        [squareSwitch sendAction:squareSwitch.action to:squareSwitch.target];
+        expectEqual(gAlertTitle, @"Turn on square corners?", @"square corners ask before removing the frame");
+        expect(!squareCorners->on && squareSwitch.state == NSControlStateValueOff && DPSavedPageFrameWidth() == 4,
+               @"cancelling keeps the frame and the switch off");
+        gAlertResponse = NSAlertFirstButtonReturn;
+        squareSwitch.state = NSControlStateValueOn;
+        [squareSwitch sendAction:squareSwitch.action to:squareSwitch.target];
+        expect(squareCorners->on && DPSavedPageFrameWidth() == 0, @"confirming removes the frame and enables square corners");
+        [settings removeObjectForKey:DPPageFrameWidthKey];
+        [settings removeObjectForKey:DPSquareSidebarCornersKey];
+        DPSetOn(DPSquareSidebarCornersKey, NO);
+        gAlertResponse = NSAlertSecondButtonReturn;
+        gAlertTitle = gAlertText = nil;
 
         [NSFileManager.defaultManager removeItemAtPath:home error:NULL];
         [[[NSUserDefaults alloc] initWithSuiteName:@"com.diapatches"] removePersistentDomainForName:DPTestDomain()];

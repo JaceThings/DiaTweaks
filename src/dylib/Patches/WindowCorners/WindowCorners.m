@@ -215,9 +215,25 @@ static void DPLayer_setShadowPath(CALayer *self, SEL _cmd, CGPathRef path) {
 
 // Rounder corners expose Dia's tiled background seams as the sidebar slides.
 static void DPBackgroundTile_setFrame(NSView *self, SEL _cmd, NSRect frame) {
-    if (!DPWindowCorners.on) return DPCallOriginal(DPBackgroundTile_setFrame, self, frame);
     NSView *background = self.superview;
-    DPCallOriginal(DPBackgroundTile_setFrame, self, DPIsKind(background, DPDiaWindowBackground) ? background.bounds : frame);
+    if (DPIsKind(background, DPDiaWindowBackground)) {
+        if (DPWindowCorners.on) frame = background.bounds;
+        // Dia 1.62 paints only a narrow strip behind the top and bottom of the page.
+        else if (DPEdgeToEdgeAmount(self) > 0 && NSHeight(frame) > 0 && NSHeight(frame) < DPPageFrameWidth() + 2) {
+            CGFloat height = DPPageFrameWidth() + 2;
+            BOOL top = NSMaxY(frame) == NSMaxY(background.bounds);
+            if (top) {
+                frame.origin.y = NSMaxY(frame) - height;
+                // Keep the top strip stationary while Dia animates the sidebar.
+                if (!DPWindowFullScreen(self.window)) {
+                    frame.origin.x = NSMinX(background.bounds);
+                    frame.size.width = NSWidth(background.bounds);
+                }
+            }
+            if (top || NSMinY(frame) == NSMinY(background.bounds)) frame.size.height = height;
+        }
+    }
+    DPCallOriginal(DPBackgroundTile_setFrame, self, frame);
 }
 
 static void DPNavigationBar_layout(NSView *self, SEL _cmd) {
