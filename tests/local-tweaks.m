@@ -1204,6 +1204,10 @@ int main(int argc, const char *argv[]) {
         expectEqual(stateItem(@"QtnDylib")[@"status"], @"loaded", @"the healed prebuilt tweak loads");
         expect(DPPatchNamed(@"qtnSource") != NULL && DPPatchNamed(@"qtnZip") != NULL && DPPatchNamed(@"qtnDylib") != NULL,
                @"all three tweaks register in the patch table");
+        output = captured(^{ ok = DPLocalBuildMain(@[ @"diapatch", @"local", @"build", @"Nope" ]); });
+        expect(!ok && [output containsString:@"Nope"], @"building a local tweak that isn't there fails and names it");
+        output = captured(^{ ok = DPLocalBuildMain(@[ @"diapatch", @"local", @"build", @"QtnSource.m" ]); });
+        expect(ok && [output containsString:@"QtnSource"], @"building a local tweak by file name succeeds");
 
         NSString *otherDomain = [DPTestDomain() stringByAppendingString:@".other"];
         setenv("DIATWEAKS_DOMAIN", otherDomain.UTF8String, 1);
