@@ -2,16 +2,21 @@
 
 extern DPPatch DPProfileColorPicker;
 
+// Zeroed is the default look: a gradient, translucent over the window.
+typedef struct { BOOL solid, exact; } DPProfileColorStyle;
+
 NSColor *DPColorFromHex(NSString *hex, NSString **canonical);
 NSColor *DPColorFromSixDigitHex(NSString *hex, NSString **canonical);
 NSString *DPHexFromColor(NSColor *color);
 NSArray *DPProfileGradientColors(NSColor *base, BOOL dark, double intensity);
-NSArray *DPProfileGradientColorsForHex(NSString *hex, BOOL dark, double intensity);
+NSArray *DPProfileGradientColorsForHex(NSString *hex, BOOL dark, double intensity, DPProfileColorStyle style);
 
 NSString *DPNormalizedSpaceID(id value);
 NSString *DPSavedProfileHexForSpace(NSString *spaceID);
 NSString *DPProfileHexForSpace(NSString *spaceID);
 void DPSetProfileHexForSpace(NSString *spaceID, NSString *hex);
+DPProfileColorStyle DPProfileStyleForSpace(NSString *spaceID);
+void DPSetProfileStyleForSpace(NSString *spaceID, DPProfileColorStyle style);
 
 void DPInstallProfileColorTint(void);
 void DPRefreshProfileColors(void);

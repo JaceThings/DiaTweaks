@@ -1,6 +1,6 @@
 #import "ProfileColorPicker.h"
 
-static NSString *const DPProfileColorsKey = @"profileColors";
+static NSString *const DPProfileColorsKey = @"profileColors", *const DPProfileStylesKey = @"profileColorStyles";
 
 static int DPHexDigit(unichar c) {
     if (c >= '0' && c <= '9') return c - '0';
@@ -78,10 +78,11 @@ NSString *DPHexFromColor(NSColor *color) {
 typedef struct {
     uint64_t rBits, gBits, bBits, intensityBits;
     BOOL dark;
+    DPProfileColorStyle style;
     __strong NSArray *colors;
 } DPGradientCacheEntry;
 
-static NSArray *DPGradientColorsForRGB(CGFloat r, CGFloat g, CGFloat b, BOOL dark, double intensity) {
+static NSArray *DPGradientColorsForRGB(CGFloat r, CGFloat g, CGFloat b, BOOL dark, double intensity, DPProfileColorStyle style) {
     if (!isfinite(intensity)) intensity = 0.0;
     intensity = MIN(MAX(intensity, -1.0), 1.1);
     if (intensity == 0.0) intensity = 0.0;
@@ -99,7 +100,8 @@ static NSArray *DPGradientColorsForRGB(CGFloat r, CGFloat g, CGFloat b, BOOL dar
     for (size_t i = 0; i < DPCacheSize; i++) {
         DPGradientCacheEntry *entry = &cache[i];
         if (entry->colors && entry->dark == dark && entry->rBits == rBits && entry->gBits == gBits
-            && entry->bBits == bBits && entry->intensityBits == iBits) {
+            && entry->bBits == bBits && entry->intensityBits == iBits
+            && entry->style.solid == style.solid && entry->style.exact == style.exact) {
             NSArray *hit = entry->colors;
             os_unfair_lock_unlock(&lock);
             return hit;
@@ -109,17 +111,17 @@ static NSArray *DPGradientColorsForRGB(CGFloat r, CGFloat g, CGFloat b, BOOL dar
 
     NSColor *srgb = [NSColor colorWithSRGBRed:r green:g blue:b alpha:1.0];
     double mult = intensity >= 1.0 ? 2.2 : (intensity > 0.0 ? 1.0 + 0.6 * intensity : 1.0);
-    CGFloat alpha = MIN(1.0, (dark ? 0.58 : 0.62) * mult);
+    CGFloat alpha = style.exact ? 1.0 : MIN(1.0, (dark ? 0.58 : 0.62) * mult);
     static NSColor *white;
     static dispatch_once_t once;
     dispatch_once(&once, ^{ white = [NSColor colorWithSRGBRed:1.0 green:1.0 blue:1.0 alpha:1.0]; });
-    NSColor *topBase = [srgb blendedColorWithFraction:(dark ? 0.12 : 0.16) ofColor:white] ?: srgb;
+    NSColor *topBase = style.solid ? srgb : [srgb blendedColorWithFraction:(dark ? 0.12 : 0.16) ofColor:white] ?: srgb;
     NSColor *top = [topBase colorWithAlphaComponent:alpha];
     NSColor *bottom = [srgb colorWithAlphaComponent:alpha];
     NSArray *built = @[ (__bridge id)top.CGColor, (__bridge id)bottom.CGColor ];
 
     os_unfair_lock_lock(&lock);
-    cache[cursor] = (DPGradientCacheEntry){rBits, gBits, bBits, iBits, dark, built};
+    cache[cursor] = (DPGradientCacheEntry){rBits, gBits, bBits, iBits, dark, style, built};
     cursor = (cursor + 1) % DPCacheSize;
     os_unfair_lock_unlock(&lock);
     return built;
@@ -130,13 +132,13 @@ NSArray *DPProfileGradientColors(NSColor *base, BOOL dark, double intensity) {
     if (!srgb) return nil;
     CGFloat r = 0, g = 0, b = 0, a = 0;
     [srgb getRed:&r green:&g blue:&b alpha:&a];
-    return DPGradientColorsForRGB(r, g, b, dark, intensity);
+    return DPGradientColorsForRGB(r, g, b, dark, intensity, (DPProfileColorStyle){0});
 }
 
-NSArray *DPProfileGradientColorsForHex(NSString *hex, BOOL dark, double intensity) {
+NSArray *DPProfileGradientColorsForHex(NSString *hex, BOOL dark, double intensity, DPProfileColorStyle style) {
     int r = 0, g = 0, b = 0;
     if (!DPParseHexRGB(hex, YES, &r, &g, &b, NULL)) return nil;
-    return DPGradientColorsForRGB(r / 255.0, g / 255.0, b / 255.0, dark, intensity);
+    return DPGradientColorsForRGB(r / 255.0, g / 255.0, b / 255.0, dark, intensity, style);
 }
 
 static BOOL DPIsCleanSpaceString(NSString *s) {
@@ -189,14 +191,35 @@ NSString *DPProfileHexForSpace(NSString *spaceID) {
     return DPProfileColorPicker.on ? DPSavedProfileHexForSpace(spaceID) : nil;
 }
 
+static void DPSaveForSpace(NSString *defaultsKey, NSString *key, id value) {
+    NSDictionary *existing = [DPSettingsDefaults() dictionaryForKey:defaultsKey];
+    NSMutableDictionary *saved = existing ? [existing mutableCopy] : [NSMutableDictionary dictionary];
+    saved[key] = value;
+    if (saved.count) [DPSettingsDefaults() setObject:saved forKey:defaultsKey];
+    else [DPSettingsDefaults() removeObjectForKey:defaultsKey];
+}
+
+DPProfileColorStyle DPProfileStyleForSpace(NSString *spaceID) {
+    NSString *key = DPNormalizedSpaceID(spaceID);
+    NSDictionary *saved = key ? [DPSettingsDefaults() dictionaryForKey:DPProfileStylesKey][key] : nil;
+    if (![saved isKindOfClass:NSDictionary.class]) return (DPProfileColorStyle){0};
+    id solid = saved[@"solid"], exact = saved[@"exact"];
+    return (DPProfileColorStyle){
+        .solid = [solid isKindOfClass:NSNumber.class] && [solid boolValue],
+        .exact = [exact isKindOfClass:NSNumber.class] && [exact boolValue],
+    };
+}
+
+void DPSetProfileStyleForSpace(NSString *spaceID, DPProfileColorStyle style) {
+    NSString *key = DPNormalizedSpaceID(spaceID);
+    if (key) DPSaveForSpace(DPProfileStylesKey, key, style.solid || style.exact ? @{ @"solid" : @(style.solid), @"exact" : @(style.exact) } : nil);
+}
+
 void DPSetProfileHexForSpace(NSString *spaceID, NSString *hex) {
     NSString *key = DPNormalizedSpaceID(spaceID);
     if (!key) return;
     NSString *canonical = nil;
     if (hex.length && !DPParseHexRGB(hex, YES, NULL, NULL, NULL, &canonical)) return;
-    NSDictionary *existing = [DPSettingsDefaults() dictionaryForKey:DPProfileColorsKey];
-    NSMutableDictionary *colors = [existing isKindOfClass:NSDictionary.class] ? [existing mutableCopy] : [NSMutableDictionary dictionary];
-    colors[key] = canonical;
-    if (colors.count) [DPSettingsDefaults() setObject:colors forKey:DPProfileColorsKey];
-    else [DPSettingsDefaults() removeObjectForKey:DPProfileColorsKey];
+    DPSaveForSpace(DPProfileColorsKey, key, canonical);
+    if (!canonical) DPSaveForSpace(DPProfileStylesKey, key, nil);
 }
