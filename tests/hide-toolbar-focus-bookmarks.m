@@ -87,9 +87,11 @@ NSString *DPChoice(DPPatch *patch) { return @"dia"; }
 @end
 
 @interface DPVisibleWindow : NSWindow
+@property (nonatomic) BOOL fakeFullScreen;
 @end
 @implementation DPVisibleWindow
 - (BOOL)isVisible { return YES; }
+- (NSWindowStyleMask)styleMask { return super.styleMask | (self.fakeFullScreen ? NSWindowStyleMaskFullScreen : 0); }
 @end
 
 #import "Patches/HideToolbar/HideToolbar.m"
@@ -387,10 +389,25 @@ int main(void) {
             CHECK(fabs(corner.alphaValue - nbar.alphaValue) < 0.001 && fabs(nbar.alphaValue - step) < 0.001, "1.61: the corner fades in with the toolbar, frame by frame");
         }
         CHECK([corner hitTest:overCorner] != nil, "1.61: the revealed corner's toggle takes clicks");
+        [nHeader layout];
+        CHECK(NSEqualRects(nRow.frame, NSMakeRect(18, 9, 104, 34)), "1.61: the revealed corner's buttons align with the hovered toolbar");
         nh.revealed = NO;
         nh.progress = 0;
         DPApplyToolbarOpacity(nh);
+        [nHeader layout];
         CHECK(corner.alphaValue == 0 && [corner hitTest:overCorner] == nil, "1.61: the corner hides again with the toolbar");
+        ((DPVisibleWindow *)nwin).fakeFullScreen = YES;
+        DPApplyToolbarOpacity(nh);
+        CHECK(corner.alphaValue == 0 && [corner hitTest:overCorner] == nil, "1.61: fullscreen hides the sidebar corner when the toolbar is hidden");
+        nh.revealed = YES;
+        nh.progress = 1;
+        DPApplyToolbarOpacity(nh);
+        CHECK(corner.alphaValue == 1 && [corner hitTest:overCorner] != nil, "1.61: fullscreen shows the sidebar corner when the toolbar reveals");
+        nh.revealed = NO;
+        nh.progress = 0;
+        ((DPVisibleWindow *)nwin).fakeFullScreen = NO;
+        DPApplyToolbarOpacity(nh);
+        CHECK(corner.alphaValue == 0 && [corner hitTest:overCorner] == nil, "1.61: leaving fullscreen keeps the sidebar corner hidden");
 
         NSView *siteButton = [[NSView alloc] initWithFrame:NSMakeRect(300, 0, 30, 42)];
         [nbar addSubview:siteButton];
