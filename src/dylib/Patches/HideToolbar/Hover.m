@@ -1,6 +1,8 @@
 #import "HideToolbar.h"
 
 static const CGFloat DPToolbarHoverHeight = 8;
+static const CGFloat DPToolbarTightHoverHeight = 3;
+NSTimeInterval DPToolbarHoverDelay = 0.4;
 static char DPHoverKey;
 
 static NSTimer *DPEase(CGFloat from, CGFloat to, void (^step)(CGFloat value, BOOL done)) {
@@ -43,15 +45,22 @@ static NSTimer *DPEase(CGFloat from, CGFloat to, void (^step)(CGFloat value, BOO
 - (void)dealloc {
     [_animation invalidate];
     [_hideTimer invalidate];
+    [_revealTimer invalidate];
     [_inPlaceAnimation invalidate];
     if (_tracking) [_pane removeTrackingArea:_tracking];
     if (_paneTracking) [_pane removeTrackingArea:_paneTracking];
     [NSNotificationCenter.defaultCenter removeObserver:self];
 }
 
+- (void)cancelRevealTimer {
+    [self.revealTimer invalidate];
+    self.revealTimer = nil;
+}
+
 - (void)stopReveal {
     [self.animation invalidate];
     [self.hideTimer invalidate];
+    [self cancelRevealTimer];
     self.animation = self.hideTimer = nil;
     _revealed = NO;
     self.progress = 0;
@@ -77,7 +86,7 @@ static NSTimer *DPEase(CGFloat from, CGFloat to, void (^step)(CGFloat value, BOO
 }
 
 - (void)reset {
-    if (!self.revealed && self.progress == 0 && !self.animation && !self.hideTimer) return;
+    if (!self.revealed && self.progress == 0 && !self.animation && !self.hideTimer && !self.revealTimer) return;
     [self stopReveal];
     if (self.pane) DPApplyToolbar(self.pane);
 }
@@ -99,7 +108,7 @@ static NSTimer *DPEase(CGFloat from, CGFloat to, void (^step)(CGFloat value, BOO
     if (!window.isKeyWindow || !NSApp.isActive || self.pane.hiddenOrHasHiddenAncestor) return NO;
     NSPoint mouse = NSEvent.mouseLocation;
     NSRect pane = [window convertRectToScreen:[self.pane convertRect:self.pane.bounds toView:nil]];
-    CGFloat top = NSMaxY(window.frame), atTop = top - 12, aboveCurrent = NSMaxY(pane) - 1;
+    CGFloat top = NSMaxY(window.frame), atTop = top - (DPDelayToolbarHover.on ? 4 : 12), aboveCurrent = NSMaxY(pane) - 1;
     if (mouse.x < NSMinX(pane) || mouse.x > NSMaxX(pane) || mouse.y > top + 24 || mouse.y < MIN(atTop, aboveCurrent)) return NO;
     // With tabs at the top the tab bar sits above the page, so only the window's top edge counts as overshoot.
     return mouse.y >= (DPTabsAtTop(window) && !self.inPlace ? atTop : aboveCurrent);
@@ -159,7 +168,24 @@ static NSTimer *DPEase(CGFloat from, CGFloat to, void (^step)(CGFloat value, BOO
     [self armHideTimer];
 }
 
+- (void)armRevealTimer {
+    if (self.revealTimer || self.revealed) return;
+    __weak DPToolbarHover *weakSelf = self;
+    self.revealTimer = [NSTimer timerWithTimeInterval:DPToolbarHoverDelay repeats:NO block:^(NSTimer *timer) {
+        DPToolbarHover *me = weakSelf;
+        if (!me) return;
+        me.revealTimer = nil;
+        if (!DPHideToolbar.on || !DPRevealToolbarOnHover.on || me.inPlace || me.revealed) return;
+        BOOL inStrip = [me containsPointer], above = !inStrip && [me pointerAbovePage];
+        if (!inStrip && !above) return;
+        me.revealed = YES;
+        if (above) [me armHideTimer];
+    }];
+    [NSRunLoop.mainRunLoop addTimer:self.revealTimer forMode:NSRunLoopCommonModes];
+}
+
 - (void)setRevealed:(BOOL)revealed {
+    [self cancelRevealTimer];
     if (_revealed == revealed) return;
     _revealed = revealed;
     [self.animation invalidate];
@@ -191,10 +217,16 @@ static NSTimer *DPEase(CGFloat from, CGFloat to, void (^step)(CGFloat value, BOO
 }
 
 - (void)mouseEntered:(NSEvent *)event {
-    if (!DPHideToolbar.on || !DPRevealToolbarOnHover.on || ![self containsPointer]) return;
+    if (!DPHideToolbar.on || !DPRevealToolbarOnHover.on) return;
+    if (![self containsPointer]) {
+        if (![self pointerAbovePage]) [self cancelRevealTimer];
+        return;
+    }
     [self.hideTimer invalidate];
     self.hideTimer = nil;
-    self.revealed = YES;
+    if (self.revealed) return;
+    if (DPDelayToolbarHover.on) [self armRevealTimer];
+    else self.revealed = YES;
 }
 
 - (void)mouseExited:(NSEvent *)event {
@@ -202,8 +234,13 @@ static NSTimer *DPEase(CGFloat from, CGFloat to, void (^step)(CGFloat value, BOO
     if (!self.revealed) {
         // The pointer left the page upward, over the top of the window: reveal, then hide once it comes back.
         if (DPRevealToolbarOnHover.on && [self pointerAbovePage]) {
-            self.revealed = YES;
-            [self armHideTimer];
+            if (DPDelayToolbarHover.on) [self armRevealTimer];
+            else {
+                self.revealed = YES;
+                [self armHideTimer];
+            }
+        } else if (![self containsPointer]) {
+            [self cancelRevealTimer];
         }
         return;
     }
@@ -236,7 +273,7 @@ static NSTimer *DPEase(CGFloat from, CGFloat to, void (^step)(CGFloat value, BOO
         rect = DPLaidOutFrame(bar);
         if (bookmarks) rect = NSUnionRect(rect, DPLaidOutFrame(bookmarks));
         rect = NSIntersectionRect(rect, self.pane.bounds);
-        CGFloat height = MIN(DPToolbarHoverHeight, NSHeight(rect));
+        CGFloat height = MIN(DPDelayToolbarHover.on ? DPToolbarTightHoverHeight : DPToolbarHoverHeight, NSHeight(rect));
         if (self.revealed) {
             if (!self.pane.isFlipped) rect.origin.y -= DPToolbarHoverHeight;
             rect.size.height += DPToolbarHoverHeight;

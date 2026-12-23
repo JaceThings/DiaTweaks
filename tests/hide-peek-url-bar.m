@@ -3,7 +3,7 @@
 #import "Patches/PeekURLBar/PeekURLBar.h"
 
 NSNotificationName const DPPatchesDidChangeNotification = @"DPPatchesDidChange";
-DPPatch DPRevealToolbarOnHover, DPShowToolbarWithSidebar, DPShowToolbarOnNewTab, DPShowToolbarWithTopTabs = { .on = YES };
+DPPatch DPRevealToolbarOnHover, DPDelayToolbarHover, DPShowToolbarWithSidebar, DPShowToolbarOnNewTab, DPShowToolbarWithTopTabs = { .on = YES };
 BOOL DPBesideSidebar(NSView *container) { return YES; }
 BOOL DPLittleDiaIsOver(NSWindow *window) { return NO; }
 void DPRepaintTabs(NSWindow *window) {}

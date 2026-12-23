@@ -122,6 +122,7 @@ int main(void) {
         DPHideToolbar.on = NO;
         DPHideToolbar.progress = 0;
         DPRevealToolbarOnHover.on = NO;
+        DPDelayToolbarHover.on = NO;
         DPShowToolbarWithSidebar.on = NO;
         DPShowToolbarOnNewTab.on = NO;
         DPShowToolbarWithTopTabs.on = NO;
@@ -162,6 +163,78 @@ int main(void) {
         gMouse = NSMakePoint(500, 400);
         PumpUntil(^{ return (BOOL)!hover.revealed; });
         CHECK(!hover.revealed, "moving back down hides the toolbar");
+
+        CHECK(fabs(DPToolbarHoverDelay - 0.4) < 0.001, "default hover delay is 0.4s");
+        CHECK([DPDelayToolbarHover.requires isEqualToString:@"revealToolbarOnHover"], "delay option requires Show Toolbar on Hover");
+        NSTimeInterval savedDelay = DPToolbarHoverDelay;
+        DPToolbarHoverDelay = 0.08;
+        DPDelayToolbarHover.on = YES;
+        [pane layout];
+        CHECK(NSHeight(hover.tracking.rect) == 3, "delay option tightens the hover strip closer to the top edge");
+
+        gMouse = NSMakePoint(500, 796);  // 4pt from top: inside old 8pt strip, outside tightened 3pt strip
+        [hover mouseEntered:nil];
+        CHECK(!hover.revealed && hover.revealTimer == nil, "4pt below the top edge no longer triggers delayed hover");
+
+        gMouse = NSMakePoint(500, 799);  // 1pt from top: inside tightened 3pt top hover strip
+        [hover mouseEntered:nil];
+        CHECK(!hover.revealed && hover.revealTimer != nil, "delay option waits before revealing on strip enter");
+        gMouse = NSMakePoint(500, 400);  // pull back down before delay elapses
+        [hover mouseExited:nil];
+        CHECK(hover.revealTimer == nil && !hover.revealed, "leaving the strip cancels the pending hover reveal");
+        [NSRunLoop.mainRunLoop runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.12]];
+        CHECK(!hover.revealed, "toolbar stays hidden after cancelled hover");
+
+        gMouse = NSMakePoint(500, 799);
+        [hover mouseEntered:nil];
+        CHECK(!hover.revealed && hover.revealTimer != nil, "delay timer armed again on strip enter");
+        PumpUntil(^{ return (BOOL)hover.revealed; });
+        CHECK(hover.revealed && hover.revealTimer == nil, "holding in the strip reveals the toolbar after the delay");
+        gMouse = NSMakePoint(500, 400);
+        [hover mouseExited:nil];
+        PumpUntil(^{ return (BOOL)!hover.revealed; });
+        CHECK(!hover.revealed, "toolbar hides after leaving delayed reveal");
+
+        gMouse = NSMakePoint(500, 810);  // overshoot above window top
+        [hover mouseExited:nil];
+        CHECK(!hover.revealed && hover.revealTimer != nil, "delay option waits before revealing on upward overshoot");
+        gMouse = NSMakePoint(500, 400);  // re-enter page below strip before delay elapses
+        [hover mouseEntered:nil];
+        CHECK(hover.revealTimer == nil && !hover.revealed, "re-entering the page cancels pending overshoot reveal");
+
+        gMouse = NSMakePoint(500, 810);
+        [hover mouseExited:nil];
+        CHECK(!hover.revealed && hover.revealTimer != nil, "overshoot arms delay timer again");
+        PumpUntil(^{ return (BOOL)hover.revealed; });
+        CHECK(hover.revealed && hover.hideTimer != nil, "holding above the page reveals after delay and arms hide timer");
+        gMouse = NSMakePoint(500, 400);
+        PumpUntil(^{ return (BOOL)!hover.revealed; });
+        CHECK(!hover.revealed, "overshoot delayed reveal hides once pointer returns");
+
+        gMouse = NSMakePoint(500, 799);
+        [hover mouseEntered:nil];
+        CHECK(hover.revealTimer != nil, "delay timer armed before window resigns key");
+        [NSNotificationCenter.defaultCenter postNotificationName:NSWindowDidResignKeyNotification object:window];
+        CHECK(hover.revealTimer == nil && !hover.revealed, "window resigning key cancels pending hover reveal");
+
+        DPFocusView *delayField = [[DPFocusView alloc] initWithFrame:NSMakeRect(10, 10, 100, 20)];
+        [bar addSubview:delayField];
+        gMouse = NSMakePoint(500, 799);
+        [hover mouseEntered:nil];
+        CHECK(hover.revealTimer != nil && !hover.revealed, "delay timer armed before keyboard focus");
+        [window makeFirstResponder:delayField];
+        [NSNotificationCenter.defaultCenter postNotificationName:NSWindowDidUpdateNotification object:window];
+        CHECK(hover.revealed && hover.revealTimer == nil, "keyboard focus reveals immediately and cancels pending hover delay");
+        [window makeFirstResponder:page];
+        [NSNotificationCenter.defaultCenter postNotificationName:NSWindowDidUpdateNotification object:window];
+        gMouse = NSMakePoint(500, 400);
+        PumpUntil(^{ return (BOOL)!hover.revealed; });
+        [delayField removeFromSuperview];
+
+        DPDelayToolbarHover.on = NO;
+        DPToolbarHoverDelay = savedDelay;
+        [pane layout];
+        CHECK(NSHeight(hover.tracking.rect) == 8, "turning off delay restores the 8pt hover strip");
 
         DPRevealToolbarOnHover.on = NO;
         [pane layout];

@@ -12,7 +12,7 @@ static int failures;
 #define CHECK(cond, msg) do { if (!(cond)) { printf("FAIL: %s\n", msg); failures++; } } while (0)
 
 DPPatch DPLittleDia = { .on = YES }, DPHideToolbar = { .on = NO },
-        DPRevealToolbarOnHover = { .on = YES }, DPShowLoadingProgress = { .on = NO }, DPLittleDiaFollowRules = { .on = NO };
+        DPRevealToolbarOnHover = { .on = YES }, DPDelayToolbarHover = { .on = NO }, DPShowLoadingProgress = { .on = NO }, DPLittleDiaFollowRules = { .on = NO };
 BOOL DPLittleDiaReady(void) { return YES; }
 NSNotificationName const DPPatchesDidChangeNotification = @"DPPatchesDidChange";
 
