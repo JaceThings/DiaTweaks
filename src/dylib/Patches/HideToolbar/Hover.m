@@ -2,12 +2,19 @@
 #import "Patches/EdgeToEdge/EdgeToEdge.h"
 
 static const CGFloat DPToolbarHoverHeight = 8;
+static const CGFloat DPToolbarEdgeToEdgeHoverHeight = 6;
 static const CGFloat DPToolbarTightHoverHeight = 4;
 NSTimeInterval DPToolbarHoverDelay = 0.4;
 static char DPHoverKey;
 
-static BOOL DPShouldTightenHover(void) {
-    return DPDelayToolbarHover.on && !DPEdgeToEdge.on;
+static CGFloat DPToolbarActiveHoverHeight(void) {
+    if (!DPDelayToolbarHover.on) return DPToolbarHoverHeight;
+    return DPEdgeToEdge.on ? DPToolbarEdgeToEdgeHoverHeight : DPToolbarTightHoverHeight;
+}
+
+static CGFloat DPToolbarTopOvershoot(void) {
+    if (!DPDelayToolbarHover.on) return 12;
+    return DPEdgeToEdge.on ? 9 : 6;
 }
 
 static NSTimer *DPEase(CGFloat from, CGFloat to, void (^step)(CGFloat value, BOOL done)) {
@@ -113,7 +120,7 @@ static NSTimer *DPEase(CGFloat from, CGFloat to, void (^step)(CGFloat value, BOO
     if (!window.isKeyWindow || !NSApp.isActive || self.pane.hiddenOrHasHiddenAncestor) return NO;
     NSPoint mouse = NSEvent.mouseLocation;
     NSRect pane = [window convertRectToScreen:[self.pane convertRect:self.pane.bounds toView:nil]];
-    CGFloat top = NSMaxY(window.frame), atTop = top - (DPShouldTightenHover() ? 6 : 12), aboveCurrent = NSMaxY(pane) - 1;
+    CGFloat top = NSMaxY(window.frame), atTop = top - DPToolbarTopOvershoot(), aboveCurrent = NSMaxY(pane) - 1;
     if (mouse.x < NSMinX(pane) || mouse.x > NSMaxX(pane) || mouse.y > top + 24 || mouse.y < MIN(atTop, aboveCurrent)) return NO;
     // With tabs at the top the tab bar sits above the page, so only the window's top edge counts as overshoot.
     return mouse.y >= (DPTabsAtTop(window) && !self.inPlace ? atTop : aboveCurrent);
@@ -278,7 +285,7 @@ static NSTimer *DPEase(CGFloat from, CGFloat to, void (^step)(CGFloat value, BOO
         rect = DPLaidOutFrame(bar);
         if (bookmarks) rect = NSUnionRect(rect, DPLaidOutFrame(bookmarks));
         rect = NSIntersectionRect(rect, self.pane.bounds);
-        CGFloat height = MIN(DPShouldTightenHover() ? DPToolbarTightHoverHeight : DPToolbarHoverHeight, NSHeight(rect));
+        CGFloat height = MIN(DPToolbarActiveHoverHeight(), NSHeight(rect));
         if (self.revealed) {
             if (!self.pane.isFlipped) rect.origin.y -= DPToolbarHoverHeight;
             rect.size.height += DPToolbarHoverHeight;

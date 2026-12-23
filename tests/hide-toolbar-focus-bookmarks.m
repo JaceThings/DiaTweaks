@@ -175,10 +175,13 @@ int main(void) {
 
         DPEdgeToEdge.on = YES;
         [pane layout];
-        CHECK(NSHeight(hover.tracking.rect) == 8, "Edge-to-Edge ignores the reduced hover area and keeps the 8pt strip");
-        gMouse = NSMakePoint(500, 795);  // 5pt from top: inside 8pt strip when Edge-to-Edge is on
+        CHECK(NSHeight(hover.tracking.rect) == 6, "Edge-to-Edge with Reduce Accidental Hover uses a 6pt strip");
+        gMouse = NSMakePoint(500, 793);  // 7pt from top: inside 8pt strip, outside 6pt Edge-to-Edge strip
         [hover mouseEntered:nil];
-        CHECK(!hover.revealed && hover.revealTimer != nil, "Edge-to-Edge still uses the hover delay inside the 8pt strip");
+        CHECK(!hover.revealed && hover.revealTimer == nil, "7pt below the top edge does not trigger delayed hover with Edge-to-Edge on");
+        gMouse = NSMakePoint(500, 795);  // 5pt from top: inside 6pt strip when Edge-to-Edge is on
+        [hover mouseEntered:nil];
+        CHECK(!hover.revealed && hover.revealTimer != nil, "Edge-to-Edge still uses the hover delay inside the 6pt strip");
         gMouse = NSMakePoint(500, 400);
         [hover mouseExited:nil];
         CHECK(hover.revealTimer == nil && !hover.revealed, "leaving cancels delayed reveal with Edge-to-Edge on");
