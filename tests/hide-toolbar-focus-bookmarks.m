@@ -170,13 +170,13 @@ int main(void) {
         DPToolbarHoverDelay = 0.08;
         DPDelayToolbarHover.on = YES;
         [pane layout];
-        CHECK(NSHeight(hover.tracking.rect) == 3, "delay option tightens the hover strip closer to the top edge");
+        CHECK(NSHeight(hover.tracking.rect) == 6, "delay option tightens the hover strip closer to the top edge");
 
-        gMouse = NSMakePoint(500, 796);  // 4pt from top: inside old 8pt strip, outside tightened 3pt strip
+        gMouse = NSMakePoint(500, 793);  // 7pt from top: inside old 8pt strip, outside tightened 6pt strip
         [hover mouseEntered:nil];
-        CHECK(!hover.revealed && hover.revealTimer == nil, "4pt below the top edge no longer triggers delayed hover");
+        CHECK(!hover.revealed && hover.revealTimer == nil, "7pt below the top edge no longer triggers delayed hover");
 
-        gMouse = NSMakePoint(500, 799);  // 1pt from top: inside tightened 3pt top hover strip
+        gMouse = NSMakePoint(500, 797);  // 3pt from top: inside tightened 6pt top hover strip
         [hover mouseEntered:nil];
         CHECK(!hover.revealed && hover.revealTimer != nil, "delay option waits before revealing on strip enter");
         gMouse = NSMakePoint(500, 400);  // pull back down before delay elapses
