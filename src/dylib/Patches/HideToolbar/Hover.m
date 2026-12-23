@@ -1,9 +1,14 @@
 #import "HideToolbar.h"
+#import "Patches/EdgeToEdge/EdgeToEdge.h"
 
 static const CGFloat DPToolbarHoverHeight = 8;
-static const CGFloat DPToolbarTightHoverHeight = 6;
+static const CGFloat DPToolbarTightHoverHeight = 3;
 NSTimeInterval DPToolbarHoverDelay = 0.4;
 static char DPHoverKey;
+
+static BOOL DPShouldTightenHover(void) {
+    return DPDelayToolbarHover.on && !DPEdgeToEdge.on;
+}
 
 static NSTimer *DPEase(CGFloat from, CGFloat to, void (^step)(CGFloat value, BOOL done)) {
     CFTimeInterval start = CACurrentMediaTime();
@@ -108,7 +113,7 @@ static NSTimer *DPEase(CGFloat from, CGFloat to, void (^step)(CGFloat value, BOO
     if (!window.isKeyWindow || !NSApp.isActive || self.pane.hiddenOrHasHiddenAncestor) return NO;
     NSPoint mouse = NSEvent.mouseLocation;
     NSRect pane = [window convertRectToScreen:[self.pane convertRect:self.pane.bounds toView:nil]];
-    CGFloat top = NSMaxY(window.frame), atTop = top - (DPDelayToolbarHover.on ? 8 : 12), aboveCurrent = NSMaxY(pane) - 1;
+    CGFloat top = NSMaxY(window.frame), atTop = top - (DPShouldTightenHover() ? 4 : 12), aboveCurrent = NSMaxY(pane) - 1;
     if (mouse.x < NSMinX(pane) || mouse.x > NSMaxX(pane) || mouse.y > top + 24 || mouse.y < MIN(atTop, aboveCurrent)) return NO;
     // With tabs at the top the tab bar sits above the page, so only the window's top edge counts as overshoot.
     return mouse.y >= (DPTabsAtTop(window) && !self.inPlace ? atTop : aboveCurrent);
@@ -273,7 +278,7 @@ static NSTimer *DPEase(CGFloat from, CGFloat to, void (^step)(CGFloat value, BOO
         rect = DPLaidOutFrame(bar);
         if (bookmarks) rect = NSUnionRect(rect, DPLaidOutFrame(bookmarks));
         rect = NSIntersectionRect(rect, self.pane.bounds);
-        CGFloat height = MIN(DPDelayToolbarHover.on ? DPToolbarTightHoverHeight : DPToolbarHoverHeight, NSHeight(rect));
+        CGFloat height = MIN(DPShouldTightenHover() ? DPToolbarTightHoverHeight : DPToolbarHoverHeight, NSHeight(rect));
         if (self.revealed) {
             if (!self.pane.isFlipped) rect.origin.y -= DPToolbarHoverHeight;
             rect.size.height += DPToolbarHoverHeight;
