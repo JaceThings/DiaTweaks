@@ -162,6 +162,7 @@ static NSTimer *DPEase(CGFloat from, CGFloat to, void (^step)(CGFloat value, BOO
 - (void)setRevealed:(BOOL)revealed {
     if (_revealed == revealed) return;
     _revealed = revealed;
+    if (revealed) self.bar.needsLayout = YES;
     [self.animation invalidate];
     __weak DPToolbarHover *weakSelf = self;
     self.animation = DPEase(self.progress, revealed, ^(CGFloat value, BOOL done) {
