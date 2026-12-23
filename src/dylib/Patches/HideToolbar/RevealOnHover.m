@@ -28,7 +28,7 @@ DP_PATCH(DPDelayToolbarHover) {
     .key = @"delayToolbarHover",
     .order = 41,
     .title = @"Reduce Accidental Hover",
-    .detail = @"Add a short delay and require hovering closer to the top edge before showing the toolbar.",
+    .detail = @"Wait briefly before showing the toolbar, and require hovering closer to the top edge unless Edge-to-Edge Web Pages is on.",
     .symbol = @"timer",
     .tint = @"systemIndigoColor",
     .requires = @"revealToolbarOnHover",
