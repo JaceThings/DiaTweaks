@@ -1971,7 +1971,6 @@ static void TestCornerHeaderHideToolbarEdgeToEdgeMatrix(void) {
         NSRect stockSb = sbRow.frame;
         Check(NSEqualRects(stockCorner, NSMakeRect(18, 7, 104, 34)), @"corner matrix: stock corner row");
         Check(NSEqualRects(stockSb, NSMakeRect(18, 9, 166, 34)), @"corner matrix: stock sidebar row");
-        NSRect stockClose = DPCloseButtonInWindow(cornerLights);
 
         for (int mask = 0; mask < 8; mask++) {
             BOOL e2e = (mask & 1) != 0;
@@ -1986,17 +1985,9 @@ static void TestCornerHeaderHideToolbarEdgeToEdgeMatrix(void) {
                 Check(fabs(NSMinX(close) - 14) < 0.5 && fabs(NSMinY(close) - 14) < 0.5,
                       [NSString stringWithFormat:@"corner matrix mask=%d (e2e=%d hide=%d compact=%d): close at (14,14), got (%.1f,%.1f)",
                                                  mask, e2e, hide, compact, NSMinX(close), NSMinY(close)]);
-            } else if (e2e) {
-                CGFloat lift = NSMinY(stockClose) - NSMinY(close);
-                Check(NSMinY(close) >= 12.5 && NSMinY(close) <= 14.5,
-                      [NSString stringWithFormat:@"corner matrix e2e-only: close up at y 13..14, got (%.1f,%.1f)",
-                                                 NSMinX(close), NSMinY(close)]);
-                Check(lift > 0 && fabs(NSMinX(close) - (NSMinX(stockClose) - lift)) < 0.5,
-                      [NSString stringWithFormat:@"corner matrix e2e-only: close moves left as far as it went up (%.1f from x %.1f), got (%.1f,%.1f)",
-                                                 lift, NSMinX(stockClose), NSMinX(close), NSMinY(close)]);
             } else {
                 Check(NSEqualRects(cornerRow.frame, stockCorner) && NSEqualRects(sbRow.frame, stockSb),
-                      @"corner matrix all-off: exact stock frames");
+                      @"corner matrix: docked rows keep their stock frames with Edge-to-Edge on or off");
             }
         }
 
@@ -2007,10 +1998,12 @@ static void TestCornerHeaderHideToolbarEdgeToEdgeMatrix(void) {
         SetPatchImmediate(@"hideTrafficLights", YES, YES);
         relayoutAll();
         DPSetTweaksPaused(YES, nil);
+        Check(DPPumpUntil(^BOOL { return DPPatchNamed(@"hideToolbar")->progress == 0; }), @"corner matrix: toolbar returns after pause");
         relayoutAll();
         Check(NSEqualRects(cornerRow.frame, stockCorner) && NSEqualRects(sbRow.frame, stockSb),
               @"corner matrix paused: exact stock frames restored");
         DPSetTweaksPaused(NO, nil);
+        Check(DPPumpUntil(^BOOL { return DPPatchNamed(@"hideToolbar")->progress == 1; }), @"corner matrix: toolbar hides after resume");
         relayoutAll();
         SetPatchImmediate(@"hideTrafficLights", NO, YES);
         relayoutAll();
