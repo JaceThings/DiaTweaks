@@ -1,6 +1,6 @@
 #import "Patches/HideToolbar/HideToolbar.h"
 
-DPPatch DPRevealToolbarOnHover, DPShowToolbarWithSidebar, DPShowToolbarOnNewTab, DPShowToolbarWithTopTabs;
+DPPatch DPEdgeToEdge, DPRevealToolbarOnHover, DPDelayToolbarHover, DPShowToolbarWithSidebar, DPShowToolbarOnNewTab, DPShowToolbarWithTopTabs;
 BOOL DPBesideSidebar(NSView *view) { return NO; }
 DPPatch DPHidePeekURLBar;
 BOOL DPPaneInPeek(NSView *pane) { return NO; }

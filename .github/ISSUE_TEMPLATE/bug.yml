@@ -24,6 +24,7 @@ body:
         - Mouse Back and Forward Buttons
         - Hide Toolbar
         - Show Toolbar on Hover
+        - Reduce Accidental Hover
         - Toggle Toolbar Visibility
         - Show Toolbar on New Tabs
         - Show Toolbar with Sidebar

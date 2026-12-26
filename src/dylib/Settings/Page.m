@@ -62,6 +62,9 @@ static NSArray<NSView *> *DPRowsOf(DPPatch *patch) {
         if (option->experimental) {
             [self->_gated addObject:@[ optionRow, [NSValue valueWithPointer:option] ]];
             [gatedTitles addObject:title];
+        } else if (DPRequired(option) != patch) {
+            DPSet(optionRow, &DPChoicePatchKey, [NSValue valueWithPointer:DPRequired(option)]);
+            [self->_optionChoices addObject:optionRow];
         }
         add(title, optionRow);
         NSArray<NSView *> *optionRows = DPRowsOf(option);

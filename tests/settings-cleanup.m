@@ -192,7 +192,7 @@ int main(void) {
 
         [DPSettingsDefaults() setBool:YES forKey:@"showExperimentalTweaks"];
         DPLoadPatches();
-        expect(DPPatchCount == 104, @"the dylib lists 104 tweaks");
+        expect(DPPatchCount == 105, @"the dylib lists 105 tweaks");
         // Dia's classes aren't here, so every tweak would look unavailable; this test is about the layout.
         for (NSUInteger i = 0; i < DPPatchCount; i++) DPPatches[i]->unavailable = NO;
 
@@ -341,6 +341,19 @@ int main(void) {
         expect(YES, @"a page keeps syncing when an option row has lost its tweak");
 
         expectEqual(DPPatchNamed(@"toggleToolbarVisibility")->title, @"Toggle Toolbar Visibility", @"Toggle Toolbar Visibility is Title Case");
+
+        DPSetOn(@"hideToolbar", YES);
+        DPSetOn(@"revealToolbarOnHover", NO);
+        DPPageView *toolbarPage = [[DPPageView alloc] initWithPatch:DPPatchNamed(@"hideToolbar")];
+        NSView *showing = DPGroupTitled(toolbarPage, @"Showing the Toolbar");
+        expect(showing != nil, @"Hide Toolbar has a Showing the Toolbar card");
+        NSUInteger rowsWithoutHover = DPVisibleRowsIn(showing);
+        DPSetOn(@"revealToolbarOnHover", YES);
+        [toolbarPage sync];
+        expectEqual(@(DPVisibleRowsIn(showing)), @(rowsWithoutHover + 1), @"turning Show Toolbar on Hover on reveals Show with a Short Delay");
+        DPSetOn(@"revealToolbarOnHover", NO);
+        [toolbarPage sync];
+        expectEqual(@(DPVisibleRowsIn(showing)), @(rowsWithoutHover), @"turning Show Toolbar on Hover off hides Show with a Short Delay again");
 
         DPSetOn(@"localTweaks", YES);
         NSString *localFolder = [home stringByAppendingPathComponent:@"local"];
