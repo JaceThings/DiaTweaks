@@ -37,6 +37,9 @@
 #define DPDiaFlippedView        "_TtC5ARCUI11FlippedView"
 #define DPDiaWorkspacePlatter   "_TtC15TabPresentation20WorkspacePlatterView"
 #define DPDiaPaneFrame          "_TtCC15TabPresentation27TabPaneLayoutViewController13PaneFrameView"
+#define DPDiaTabPresentationController "_TtC15TabPresentation29TabPresentationViewController"
+#define DPDiaSplitHeaderController "_TtC10TabToolbar24TabToolbarViewController"
+#define DPDiaMinimizedPaneTray  "_TtC10TabToolbar24TabMinimizedPaneTrayView"
 #define DPDiaPeekHostView       "_TtC15TabPresentation21WorkspacePeekHostView"
 #define DPDiaPeekViewController "_TtC15TabPresentation27WorkspacePeekViewController"
 // Dia 1.60 dropped the Workspace prefix; DPPeekHostViewName and DPPeekViewControllerName pick whichever this Dia has.

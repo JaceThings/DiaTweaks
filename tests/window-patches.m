@@ -374,6 +374,8 @@ static _TtC6Window14PlatformWindow *DPMakeBrowserWindow(BOOL incognito, BOOL vis
 static int failures;
 #define CHECK(cond, msg) do { if (!(cond)) { printf("FAIL: %s\n", msg); failures++; } } while (0)
 
+static BOOL NeedsRoom(NSView *bar) { return YES; }
+
 int main(void) {
     @autoreleasepool {
         unsetenv("DIATWEAKS_DOMAIN");
@@ -1033,6 +1035,17 @@ int main(void) {
                   fabs(NSWidth(bar.titleView.frame) - diaTitleW) < 0.5,
               "turning both off puts the toggle and lights back and restores Dia's toolbar frames");
         CHECK(DPVerifyCornerGap() == nil, "CornerGap verifies after turning both off");
+
+        DPNeedsCornerRoom = NeedsRoom;
+        layBar();
+        CGFloat room = NSMaxX([toggle convertRect:toggle.bounds toView:bar.content]);
+        CHECK(room > 0 && fabs(NSMinX(bar.back.frame) - (bar.leading + room)) < 0.5 && fabs(NSWidth(bar.titleView.frame) - (diaTitleW - room)) < 0.5,
+              "a toolbar that needs room for the window controls starts after them and narrows its title");
+        CHECK(DPVerifyCornerGap() == nil, "CornerGap verifies while a toolbar makes room");
+        DPNeedsCornerRoom = NULL;
+        layBar();
+        CHECK(fabs(NSMinX(bar.back.frame) - bar.leading) < 0.5 && fabs(NSWidth(bar.titleView.frame) - diaTitleW) < 0.5,
+              "the toolbar goes back to Dia's frames once it needs no room");
 
         cornerStack.detachesHiddenViews = YES;
         DPWindowControlsInSidebar.on = YES;
