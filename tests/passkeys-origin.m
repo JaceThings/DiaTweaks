@@ -7,6 +7,7 @@ void DPForgetApp(NSString *path) { (void)path; }
 #import "diapatch/Passkeys.m"
 
 typedef NS_ENUM(int, FakeSiteMode) {
+    FakeSiteVerified,
     FakeSiteNormal,
     FakeSiteDuo,
     FakeSitePagePathOnly,
@@ -196,7 +197,7 @@ static FakeCDPState *runOpenOriginScenario(FakeSiteMode mode, NSString *origin, 
     NSCAssert(pipe(c2s) == 0 && pipe(s2c) == 0, @"pipes");
 
     FakeCDPState *state = [FakeCDPState new];
-    state.mode = mode;
+    state.mode = mode == FakeSiteVerified ? FakeSiteNormal : mode;
     state.serverReadFD = c2s[0];
     state.serverWriteFD = s2c[1];
 
@@ -206,13 +207,12 @@ static FakeCDPState *runOpenOriginScenario(FakeSiteMode mode, NSString *origin, 
     pthread_t th;
     NSCAssert(pthread_create(&th, NULL, fakeCDPThread, (__bridge void *)state) == 0, @"thread");
 
-    *outLanded = openOrigin(@"S1", origin, pagePath);
+    *outLanded = mode == FakeSiteVerified ? openOriginSynthetic(@"S1", @"T1", origin) : openOrigin(@"S1", @"T1", origin, pagePath);
 
     fclose(gToHelper);
     gToHelper = NULL;
     pthread_join(th, NULL);
-    fclose(gFromHelper);
-    gFromHelper = NULL;
+    closeHelperStreams();
     return state;
 }
 
@@ -247,7 +247,7 @@ static void testAllowSyntheticOriginPrefs(void) {
     NSString *p3 = [tmp stringByAppendingPathComponent:@"Profile 3"];
     [fm createDirectoryAtPath:p2 withIntermediateDirectories:YES attributes:nil error:nil];
     [fm createDirectoryAtPath:p3 withIntermediateDirectories:YES attributes:nil error:nil];
-    NSData *existing = [NSJSONSerialization dataWithJSONObject:@{ @"profile" : @{ @"name" : @"School" }, @"webauthn" : @{ @"touchid" : @"secret" } } options:0 error:nil];
+    NSData *existing = [NSJSONSerialization dataWithJSONObject:@{ @"profile" : @{ @"name" : @"School" }, @"webauthn" : @{ @"touchid" : @"secret", @"create_in_icloud_keychain" : @NO } } options:0 error:nil];
     [existing writeToFile:[p2 stringByAppendingPathComponent:@"Preferences"] atomically:YES];
     [@"not-json" writeToFile:[p3 stringByAppendingPathComponent:@"Preferences"] atomically:YES encoding:NSUTF8StringEncoding error:nil];
 
@@ -256,16 +256,112 @@ static void testAllowSyntheticOriginPrefs(void) {
     NSCAssert([p2Prefs[@"profile"][@"name"] isEqual:@"School"], @"Profile 2 existing keys preserved");
     NSCAssert([p2Prefs[@"webauthn"][@"touchid"] isEqual:@"secret"], @"Profile 2 existing webauthn keys preserved");
     NSCAssert([p2Prefs[@"webauthn"][@"allow_with_broken_certs"] isEqual:@YES], @"Profile 2 allow_with_broken_certs set");
+    NSCAssert([p2Prefs[@"webauthn"][@"create_in_icloud_keychain"] isEqual:@NO], @"existing credential preference preserved");
     NSString *p3Raw = [NSString stringWithContentsOfFile:[p3 stringByAppendingPathComponent:@"Preferences"] encoding:NSUTF8StringEncoding error:nil];
     NSCAssert([p3Raw isEqualToString:@"not-json"], @"Corrupt Preferences file left intact");
 
     [fm removeItemAtPath:tmp error:nil];
 }
 
+static void testAccountStoreCopiesOnlyWhenSizeOrDateChanges(void) {
+    NSFileManager *files = NSFileManager.defaultManager;
+    NSString *dia = [NSTemporaryDirectory() stringByAppendingPathComponent:NSUUID.UUID.UUIDString];
+    NSString *helper = [dia stringByAppendingPathComponent:@"helper"];
+    [files createDirectoryAtPath:dia withIntermediateDirectories:YES attributes:nil error:nil];
+    NSString *source = [dia stringByAppendingPathComponent:@"global_key_value_store.db"];
+    NSString *copy = [helper stringByAppendingPathComponent:source.lastPathComponent];
+    [@"one" writeToFile:source atomically:YES encoding:NSUTF8StringEncoding error:nil];
+    signInAsDia(dia, helper);
+    NSFileHandle *original = [NSFileHandle fileHandleForReadingAtPath:copy];
+    NSCAssert(original, @"initial copy");
+    NSNumber *inode = [files attributesOfItemAtPath:copy error:nil][NSFileSystemFileNumber];
+    signInAsDia(dia, helper);
+    NSCAssert([inode isEqual:[files attributesOfItemAtPath:copy error:nil][NSFileSystemFileNumber]], @"unchanged copy kept");
+    [original closeFile];
+    NSDate *date = [files attributesOfItemAtPath:source error:nil].fileModificationDate;
+    [@"long" writeToFile:source atomically:YES encoding:NSUTF8StringEncoding error:nil];
+    [files setAttributes:@{ NSFileModificationDate : date } ofItemAtPath:source error:nil];
+    signInAsDia(dia, helper);
+    NSCAssert([files contentsEqualAtPath:source andPath:copy], @"size changed");
+    [@"same" writeToFile:source atomically:YES encoding:NSUTF8StringEncoding error:nil];
+    [files setAttributes:@{ NSFileModificationDate : [date dateByAddingTimeInterval:10] } ofItemAtPath:source error:nil];
+    signInAsDia(dia, helper);
+    NSCAssert([files contentsEqualAtPath:source andPath:copy], @"date changed");
+    [files removeItemAtPath:dia error:nil];
+}
+
+static void testHelperPrunesCachesAndKeepsPreferences(void) {
+    NSString *tmp = [NSTemporaryDirectory() stringByAppendingPathComponent:[NSString stringWithFormat:@"passkeys-prune-%@", NSUUID.UUID.UUIDString]];
+    NSFileManager *fm = NSFileManager.defaultManager;
+    NSArray *items = @[ @"WasmTtsEngine", @"WidevineCdm", @"component_crx_cache",
+                        @"Default/Extensions", @"Default/Cache", @"Default/Sessions",
+                        @"Profile 2/Extensions", @"Profile 2/Service Worker", @"Profile 2/Code Cache", @"BrowserMetrics-extra.pma",
+                        @"Profile 2/Sessions_Backup", @"Profile 2/tabs.db-journal" ];
+    for (NSString *rel in items) {
+        [fm createDirectoryAtPath:[tmp stringByAppendingPathComponent:rel] withIntermediateDirectories:YES attributes:nil error:nil];
+    }
+    [@"keep" writeToFile:[tmp stringByAppendingPathComponent:@"Default/Preferences"] atomically:YES encoding:NSUTF8StringEncoding error:nil];
+    [@"keep2" writeToFile:[tmp stringByAppendingPathComponent:@"Profile 2/Preferences"] atomically:YES encoding:NSUTF8StringEncoding error:nil];
+
+    pruneHelperProfiles(tmp);
+
+    for (NSString *rel in items) {
+        NSCAssert(![fm fileExistsAtPath:[tmp stringByAppendingPathComponent:rel]], @"pruned %@", rel);
+    }
+    NSCAssert([fm fileExistsAtPath:[tmp stringByAppendingPathComponent:@"Default/Preferences"]], @"Default/Preferences kept");
+    NSCAssert([fm fileExistsAtPath:[tmp stringByAppendingPathComponent:@"Profile 2/Preferences"]], @"Profile 2/Preferences kept");
+    [fm removeItemAtPath:tmp error:nil];
+}
+
+static void testTLSRequiresTheSameHostAndPort(void) {
+    NSURLComponents *ipv6 = [NSURLComponents componentsWithString:@"https://[::1]:8443"];
+    NSCAssert(matchesTLSOrigin(ipv6, @"::1", 8443), @"unbracketed IPv6");
+    NSCAssert(matchesTLSOrigin(ipv6, @"[::1]", 8443), @"bracketed IPv6");
+    NSCAssert(!matchesTLSOrigin(ipv6, @"::1", 443), @"different port");
+    NSCAssert(!matchesTLSOrigin(ipv6, @"::2", 8443), @"different host");
+    NSURLComponents *dns = [NSURLComponents componentsWithString:@"https://EXAMPLE.com"];
+    NSCAssert(matchesTLSOrigin(dns, @"example.COM", 443), @"DNS case and implicit HTTPS port");
+    NSCAssert(!matchesTLSOrigin(dns, @"example.com.evil", 443), @"host suffix");
+    NSCAssert(transportStatus([NSError errorWithDomain:NSURLErrorDomain code:NSURLErrorSecureConnectionFailed userInfo:nil]) == DPTLSStatusTransportError, @"-1200 retries in Dia");
+    NSCAssert(transportStatus([NSError errorWithDomain:NSURLErrorDomain code:NSURLErrorServerCertificateUntrusted userInfo:nil]) == DPTLSStatusCertError, @"untrusted certificates stop navigation");
+}
+
+static void testTimedReadsKeepPartialAndCoalescedFrames(void) {
+    int fds[2];
+    NSCAssert(pipe(fds) == 0, @"pipe");
+    gFromHelper = fdopen(fds[0], "r");
+    const char first[] = "{\"id\":";
+    const char rest[] = "1}\0{\"id\":2}";
+    write(fds[1], first, sizeof first - 1);
+    NSCAssert(!readFromHelperTimed(10), @"partial frame times out");
+    write(fds[1], rest, sizeof rest);
+    NSCAssert([readFromHelperTimed(100)[@"id"] isEqual:@1], @"partial frame survives timeout");
+    NSCAssert([readFromHelperTimed(100)[@"id"] isEqual:@2], @"next frame stays buffered");
+    close(fds[1]);
+    NSCAssert(!readFromHelperTimed(100), @"closed pipe");
+    closeHelperStreams();
+}
+
+static void testOnlyMatchingTargetEventsEndCommands(void) {
+    NSCAssert(!eventIndicatesTargetClosed(@{ @"method" : @"Inspector.detached", @"sessionId" : @"S2" }, @"S1", @"T1"), @"other inspector ignored");
+    NSCAssert(!eventIndicatesTargetClosed(@{ @"method" : @"Inspector.detached" }, nil, nil), @"browser-level commands ignore Inspector.detached");
+    NSCAssert(eventIndicatesTargetClosed(@{ @"method" : @"Inspector.detached" }, @"S1", nil), @"session command aborts on Inspector.detached");
+    NSCAssert(eventIndicatesTargetClosed(@{ @"method" : @"Target.detachedFromTarget", @"params" : @{ @"sessionId" : @"S1" } }, @"S1", @"T1"), @"matching session detach detected");
+    NSCAssert(!eventIndicatesTargetClosed(@{ @"method" : @"Target.detachedFromTarget", @"params" : @{ @"sessionId" : @"S2", @"targetId" : @"T2" } }, @"S1", @"T1"), @"other session detach ignored");
+    NSCAssert(eventIndicatesTargetClosed(@{ @"method" : @"Target.targetDestroyed", @"params" : @{ @"targetId" : @"T1" } }, @"S1", @"T1"), @"matching target destroyed detected");
+    NSCAssert(eventIndicatesTargetClosed(@{ @"method" : @"Target.targetCrashed", @"params" : @{ @"targetId" : @"T1" } }, @"S1", @"T1"), @"matching target crashed detected");
+    NSCAssert(!eventIndicatesTargetClosed(@{ @"method" : @"Target.targetDestroyed", @"params" : @{ @"targetId" : @"T2" } }, @"S1", @"T1"), @"other target destroyed ignored");
+}
+
 int main(void) {
     @autoreleasepool {
         testOriginAndPathHelpers();
         testAllowSyntheticOriginPrefs();
+        testAccountStoreCopiesOnlyWhenSizeOrDateChanges();
+        testHelperPrunesCachesAndKeepsPreferences();
+        testOnlyMatchingTargetEventsEndCommands();
+        testTLSRequiresTheSameHostAndPort();
+        testTimedReadsKeepPartialAndCoalescedFrames();
 
         BOOL landed = NO;
 
@@ -314,6 +410,14 @@ int main(void) {
 
         FakeCDPState *s8 = runOpenOriginScenario(FakeSiteNormal, @"chrome://settings", nil, &landed);
         NSCAssert(!landed && s8.navigatedURLs.count == 0, @"non-http(s) origin rejected");
+
+        FakeCDPState *s9 = runOpenOriginScenario(FakeSiteVerified, @"https://github.com", nil, &landed);
+        NSCAssert(landed, @"direct synthetic origin lands");
+        NSCAssert([s9.navigatedURLs isEqual:@[ @"https://github.com/" ]], @"no preliminary navigation");
+        NSCAssert([s9.currentOrigin isEqualToString:@"https://github.com"], @"synthetic landed on github.com");
+        NSCAssert([s9.fulfilledURLs isEqual:@[ @"https://github.com/" ]], @"fulfilled directly on root");
+        NSCAssert([s9.fulfilledBody containsString:@"Use your passkey for github.com"], @"synthetic body shows host");
+        NSCAssert(!s9.scriptsDisabledAtEnd && !s9.fetchEnabledAtEnd, @"synthetic direct teardown clean");
 
         puts("PASS: passkeys origin navigation, Duo redirects, and synthetic fallback");
     }
