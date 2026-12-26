@@ -285,6 +285,9 @@ CGFloat DPHiddenToolbarHeaderAmount(NSWindow *window) {
     if (best) {
         DPToolbarHover *hover = [DPToolbarHover forPane:best];
         CGFloat inPlace = hover ? hover.inPlaceProgress : (DPKeptInPlace(best) ? 1 : 0);
+        // The corner over the toolbar only shows while the toolbar does, so its row goes back level with the toolbar's buttons.
+        BOOL showing = hover.revealed || hover.progress > 0 || DPToolbarHasPermissionRequest(hover);
+        if (showing && DPCornerFollowsToolbar(DPToolbarCorner(window), hover.bar)) return 0;
         return DPHideToolbar.progress * (1 - inPlace);
     }
     if (DPShowToolbarWithTopTabs.on && DPTabsAtTop(window)) return 0;
