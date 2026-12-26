@@ -18,7 +18,7 @@ DP_PATCH(DPProfileColorPicker) {
     .key = @"profileColorPicker",
     .order = 84,
     .title = @"Profile Color Picker",
-    .detail = @"Pick any custom color or enter a hex value in Settings › Profiles to tint each profile’s window, sidebar, and tab bar.",
+    .detail = @"Pick any custom color or enter a hex value in Settings › Profiles to tint each profile’s window, sidebar, and tab bar. Turn off its gradient, or show the exact color instead of a tint.",
     .symbol = @"paintpalette.fill",
     .tint = @"systemRedColor",
     .section = @"Profiles",

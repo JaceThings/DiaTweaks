@@ -152,7 +152,7 @@ static NSImage *DPSymbol(NSString *name, CGFloat size, NSFontWeight weight) {
     CALayer *_ring;
     NSPopover *_popover;
     DPProfileHexField *_hexField;
-    NSButton *_wheelButton, *_clearButton;
+    NSButton *_wheelButton, *_clearButton, *_gradientBox, *_exactBox;
     id _mouseMonitor, _keyMonitor, _windowObserver;
     BOOL _panelLinked;
 }
@@ -244,6 +244,10 @@ static NSImage *DPSymbol(NSString *name, CGFloat size, NSFontWeight weight) {
     _edit.contentTintColor = DPLuminance(color) > 0.72 ? [NSColor colorWithWhite:0 alpha:0.8] : NSColor.whiteColor;
     if (!_hexField.currentEditor) _hexField.stringValue = DPSavedProfileHexForSpace(self.spaceID) ?: @"";
     _clearButton.hidden = color == nil;
+    DPProfileColorStyle style = DPProfileStyleForSpace(self.spaceID);
+    _gradientBox.enabled = _exactBox.enabled = color != nil;
+    _gradientBox.state = style.solid ? NSControlStateValueOff : NSControlStateValueOn;
+    _exactBox.state = style.exact ? NSControlStateValueOn : NSControlStateValueOff;
     [self updateRing];
     DPRefreshPresetRings(self.picker);
 }
@@ -331,15 +335,24 @@ static NSImage *DPSymbol(NSString *name, CGFloat size, NSFontWeight weight) {
         [_clearButton.widthAnchor constraintEqualToConstant:16],
         [_clearButton.heightAnchor constraintEqualToConstant:16],
     ]];
-    // A horizontal NSStackView leaves edgeInsets out of fittingSize.height, which collapsed the popover to 24pt; a wrapper with pinned insets restores 40pt.
+    _gradientBox = [NSButton checkboxWithTitle:@"Gradient" target:self action:@selector(styleChanged)];
+    _gradientBox.toolTip = @"Fade to a lighter shade at the bottom";
+    _exactBox = [NSButton checkboxWithTitle:@"Exact color" target:self action:@selector(styleChanged)];
+    _exactBox.toolTip = @"Show the color itself instead of tinting the window with it";
+    NSStackView *rows = [NSStackView stackViewWithViews:@[ row, _gradientBox, _exactBox ]];
+    rows.orientation = NSUserInterfaceLayoutOrientationVertical;
+    rows.alignment = NSLayoutAttributeLeading;
+    rows.spacing = 6;
+    [rows setCustomSpacing:9 afterView:row];
+    // A horizontal NSStackView leaves edgeInsets out of fittingSize.height, which collapsed the popover; a wrapper with pinned insets keeps its height.
     NSView *wrap = [NSView new];
-    row.translatesAutoresizingMaskIntoConstraints = NO;
-    [wrap addSubview:row];
+    rows.translatesAutoresizingMaskIntoConstraints = NO;
+    [wrap addSubview:rows];
     [NSLayoutConstraint activateConstraints:@[
-        [row.topAnchor constraintEqualToAnchor:wrap.topAnchor constant:9],
-        [row.bottomAnchor constraintEqualToAnchor:wrap.bottomAnchor constant:-9],
-        [row.leadingAnchor constraintEqualToAnchor:wrap.leadingAnchor constant:11],
-        [row.trailingAnchor constraintEqualToAnchor:wrap.trailingAnchor constant:-11],
+        [rows.topAnchor constraintEqualToAnchor:wrap.topAnchor constant:9],
+        [rows.bottomAnchor constraintEqualToAnchor:wrap.bottomAnchor constant:-9],
+        [rows.leadingAnchor constraintEqualToAnchor:wrap.leadingAnchor constant:11],
+        [rows.trailingAnchor constraintEqualToAnchor:wrap.trailingAnchor constant:-11],
     ]];
     return wrap;
 }
@@ -430,6 +443,15 @@ static NSImage *DPSymbol(NSString *name, CGFloat size, NSFontWeight weight) {
     DPSetProfileHexForSpace(self.spaceID, canonical);
     if (!fromField) _hexField.stringValue = canonical;
     [self syncFromDefaults];
+    DPRefreshProfileColors();
+}
+
+- (void)styleChanged {
+    if (!DPProfileColorPicker.on || !self.spaceID) return;
+    DPSetProfileStyleForSpace(self.spaceID, (DPProfileColorStyle){
+        .solid = _gradientBox.state == NSControlStateValueOff,
+        .exact = _exactBox.state == NSControlStateValueOn,
+    });
     DPRefreshProfileColors();
 }
 
