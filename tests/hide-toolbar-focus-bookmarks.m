@@ -87,8 +87,10 @@ NSString *DPChoice(DPPatch *patch) { return @"dia"; }
 @end
 
 @interface DPVisibleWindow : NSWindow
+@property BOOL simulateFullScreen;
 @end
 @implementation DPVisibleWindow
+- (NSWindowStyleMask)styleMask { return super.styleMask | (self.simulateFullScreen ? NSWindowStyleMaskFullScreen : 0); }
 - (BOOL)isVisible { return YES; }
 @end
 
@@ -391,6 +393,15 @@ int main(void) {
         nh.progress = 0;
         DPApplyToolbarOpacity(nh);
         CHECK(corner.alphaValue == 0 && [corner hitTest:overCorner] == nil, "1.61: the corner hides again with the toolbar");
+
+        ((DPVisibleWindow *)nwin).simulateFullScreen = YES;
+        nh.progress = 1;
+        DPApplyToolbarOpacity(nh);
+        CHECK(corner.alphaValue == 1, "full screen: revealing the toolbar restores the corner");
+        nh.progress = 0;
+        DPApplyToolbarOpacity(nh);
+        CHECK(corner.alphaValue == 0 && [corner hitTest:overCorner] == nil, "full screen: hidden corner passes clicks through");
+        ((DPVisibleWindow *)nwin).simulateFullScreen = NO;
 
         NSView *siteButton = [[NSView alloc] initWithFrame:NSMakeRect(300, 0, 30, 42)];
         [nbar addSubview:siteButton];
