@@ -859,6 +859,8 @@ int main(void) {
         objc_registerClassPair(barCls);
         Class suggestionsCls = objc_allocateClassPair(DPFakeSuggestions.class, DPDiaCommandBarSuggestions, 0);
         objc_registerClassPair(suggestionsCls);
+        Class attachmentsCls = objc_allocateClassPair(NSView.class, DPDiaAttachmentList, 0);
+        objc_registerClassPair(attachmentsCls);
 
         NSMenu *mainMenu = [[DPCountingMenu alloc] initWithTitle:@"Main"];
         NSMenuItem *fileRoot = [[NSMenuItem alloc] initWithTitle:@"File" action:nil keyEquivalent:@""];
@@ -1623,6 +1625,45 @@ int main(void) {
         CHECK(NSHeight(newTabPanel.frame) == 60 + 23 && NSMinY(newTabPanel.frame) == newTabTop, "the bar grows a line downward once its text wraps");
         [field insertText:@"short" replacementRange:NSMakeRange(0, field.string.length)];
         CHECK(NSHeight(newTabPanel.frame) == 60 && NSMinY(newTabPanel.frame) == newTabTop, "the bar shrinks back to one line");
+
+        // #791: pasted image / file attachments keep their row above the toolbar instead of collapsing into Add tabs or files.
+        DPFakeSuggestions *newTabSuggestions = [[suggestionsCls alloc] initWithFrame:NSMakeRect(0, 30, 500, 120)];
+        newTabSuggestions.rows = 120;
+        [newTabRoot addSubview:newTabSuggestions];
+        [newTabSuggestions invalidateIntrinsicContentSize];
+        DPSpin(0.05);
+        CHECK(NSHeight(newTabPanel.frame) == 60 + 128 && NSMinY(newTabPanel.frame) == newTabTop, "suggestions grow the floating bar downward");
+        NSView *attachments = [[attachmentsCls alloc] initWithFrame:NSMakeRect(0, 30, 500, 70)];
+        [newTabRoot addSubview:attachments];
+        newTabSuggestions.rows = 0;
+        [newTabSuggestions invalidateIntrinsicContentSize];
+        DPSpin(0.05);
+        CHECK(NSHeight(newTabPanel.frame) == 60 + 70 && NSHeight(newTabRoot.frame) == 60 + 70 && NSMinY(newTabPanel.frame) == newTabTop,
+              "clearing suggestions on paste keeps the attachment row's height instead of collapsing onto the toolbar");
+        [field insertText:@"a query long enough to wrap onto a second line alongside a pasted image attachment" replacementRange:NSMakeRange(0, field.string.length)];
+        CHECK(NSHeight(newTabPanel.frame) == 60 + 23 + 70 && NSMinY(newTabPanel.frame) == newTabTop,
+              "wrapped text and a pasted attachment both add their height downward");
+        [field insertText:@"short" replacementRange:NSMakeRange(0, field.string.length)];
+        CHECK(NSHeight(newTabPanel.frame) == 60 + 70 && NSMinY(newTabPanel.frame) == newTabTop,
+              "unwrapping text keeps the pasted attachment's height");
+        newTabRoot.frame = NSMakeRect(0, 0, 540, 60 + 70);
+        [newTabBar frameForPanelSize:NSMakeSize(540, 60 + 70)];
+        CHECK(newTabBar.collapsedHeight == 60 && [DPGet(browser, &DPAnchorKey) doubleValue] == 60,
+              "remeasuring width with an attachment mounted does not bake attachment height into collapsedHeight");
+        newTabRoot.frame = NSMakeRect(0, 0, 500, 60 + 70);
+        [newTabBar frameForPanelSize:NSMakeSize(500, 60 + 70)];
+        attachments.hidden = YES;
+        DPSpin(0.05);
+        CHECK(NSHeight(newTabPanel.frame) == 60, "hiding the attachment row shrinks the bar back to its collapsed height");
+        attachments.hidden = NO;
+        DPSpin(0.05);
+        CHECK(NSHeight(newTabPanel.frame) == 60 + 70, "unhiding the attachment row restores its height");
+        [attachments removeFromSuperview];
+        DPSpin(0.05);
+        CHECK(NSHeight(newTabPanel.frame) == 60 && NSMinY(newTabPanel.frame) == newTabTop,
+              "removing the attachment row shrinks the bar back to one line");
+        [newTabSuggestions removeFromSuperview];
+
         DPStopWatching(newTabBar);
         CHECK(newTabBar.textWatch == nil, "closing the bar stops watching its text");
         CFAbsoluteTime textStart = CFAbsoluteTimeGetCurrent();

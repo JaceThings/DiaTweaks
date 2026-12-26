@@ -190,6 +190,11 @@ static CGFloat DPSuggestionsHeight(NSView *panel) {
     return height > 0 ? height + 8 : 0;
 }
 
+static CGFloat DPAttachmentsHeight(NSView *panel) {
+    NSView *attachments = DPFindView(panel, ^BOOL(NSView *view) { return DPIsKind(view, DPDiaAttachmentList); });
+    return attachments && !attachments.isHiddenOrHasHiddenAncestor ? NSHeight(attachments.frame) : 0;
+}
+
 // The bar is placed by the height Dia sets, which Compact Command Bar trims the panel below.
 static CGFloat DPFullHeight(NSView *panel, CGFloat height) {
     return height + (height == NSHeight(panel.frame) ? DPTrim(panel) : 0);
@@ -354,7 +359,7 @@ static void DPFitText(DPCommandBarOverlay *overlay, NSTextView *text);
     if (DPIsKind(self.page, DPDiaPopover)) {
         size.width = MIN(652, NSWidth((DPCardIn(self.host) ?: self).bounds) - 28);
         CGFloat anchor = self.host ? [DPGet(self.host, &DPAnchorKey) doubleValue] : 0, full = DPFullHeight(self.panel, size.height);
-        NSRect frame = DPBarFrame(self, NSMakeSize(size.width, full), anchor ?: full - DPSuggestionsHeight(self.panel));
+        NSRect frame = DPBarFrame(self, NSMakeSize(size.width, full), anchor ?: full - DPSuggestionsHeight(self.panel) - DPAttachmentsHeight(self.panel));
         frame.size.height = size.height;
         return frame;
     }
@@ -362,7 +367,7 @@ static void DPFitText(DPCommandBarOverlay *overlay, NSTextView *text);
     NSView *bar = DPFindView(self.panel, ^BOOL(NSView *view) { return DPIsKind(view, DPDiaCommandBar); });
     if (!self.collapsedHeight || NSWidth(bar.frame) != self.collapsedWidth) {
         self.collapsedWidth = NSWidth(bar.frame);
-        self.collapsedHeight = NSHeight(bar.frame) - DPSuggestionsHeight(self.panel) - self.extraHeight;
+        self.collapsedHeight = NSHeight(bar.frame) - DPSuggestionsHeight(self.panel) - DPAttachmentsHeight(self.panel) - self.extraHeight;
     }
     if (self.host) DPSet(self.host, &DPAnchorKey, @(self.collapsedHeight));
     return DPBarFrame(self, size, self.collapsedHeight);
@@ -408,10 +413,12 @@ static void DPFitText(DPCommandBarOverlay *overlay, NSTextView *text);
 
 static void DPFitPanel(DPCommandBarOverlay *overlay, NSView *suggestions) {
     NSView *panel = overlay.panel;
-    CGFloat want = overlay.collapsedHeight + overlay.extraHeight + DPSuggestionsHeight(panel);
-    if (!panel || NSHeight(panel.frame) == want) return;
+    if (!panel) return;
+    CGFloat want = overlay.collapsedHeight + overlay.extraHeight + DPAttachmentsHeight(panel) + DPSuggestionsHeight(panel);
+    if (DPFullHeight(panel, NSHeight(panel.frame)) == want) return;
     panel.frame = [overlay frameForPanelSize:NSMakeSize(NSWidth(panel.frame), want)];
-    for (NSView *view = suggestions.superview; view && view != panel; view = view.superview) {
+    NSView *start = suggestions ? suggestions.superview : DPFindView(panel, ^BOOL(NSView *view) { return DPIsKind(view, DPDiaCommandBar); });
+    for (NSView *view = start; view && view != panel; view = view.superview) {
         view.frame = NSMakeRect(0, 0, NSWidth(view.frame), NSHeight(panel.frame));
         view.needsLayout = YES;
     }
@@ -1016,6 +1023,34 @@ static DPCommandBarOverlay *DPOverlayAbove(NSView *view) {
     return (DPCommandBarOverlay *)view;
 }
 
+static void DPRefitAttachments(DPCommandBarOverlay *overlay) {
+    if (!DPCommandBar.on || !overlay || DPIsKind(overlay.page, DPDiaPopover)) return;
+    __weak DPCommandBarOverlay *weak = overlay;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        DPCommandBarOverlay *bar = weak;
+        if (!bar.panel) return;
+        [bar.panel layoutSubtreeIfNeeded];
+        DPFitPanel(bar, DPFindView(bar.panel, ^BOOL(NSView *view) { return DPIsKind(view, DPDiaCommandBarSuggestions); }));
+    });
+}
+
+static void DPAttachments_viewDidMoveToWindow(NSView *self, SEL _cmd) {
+    DPCallOriginal(DPAttachments_viewDidMoveToWindow, self);
+    if (self.window) DPRefitAttachments(DPOverlayAbove(self));
+}
+
+static void DPAttachments_removeFromSuperview(NSView *self, SEL _cmd) {
+    DPCommandBarOverlay *overlay = DPOverlayAbove(self);
+    DPCallOriginal(DPAttachments_removeFromSuperview, self);
+    DPRefitAttachments(overlay);
+}
+
+static void DPAttachments_setHidden(NSView *self, SEL _cmd, BOOL hidden) {
+    BOOL changed = self.hidden != hidden;
+    DPCallOriginal(DPAttachments_setHidden, self, hidden);
+    if (changed) DPRefitAttachments(DPOverlayAbove(self));
+}
+
 static void DPSuggestions_invalidateIntrinsicContentSize(NSView *self, SEL _cmd) {
     DPCallOriginal(DPSuggestions_invalidateIntrinsicContentSize, self);
     if (!DPCommandBar.on) return;
@@ -1494,6 +1529,11 @@ static void DPInstallCommandBar(void) {
     DPHook(DPDiaCommandBarSuggestions, @selector(invalidateIntrinsicContentSize), (IMP)DPSuggestions_invalidateIntrinsicContentSize);
     DPHook(DPDiaCapabilityButton, @selector(mouseDown:), (IMP)DPCapability_mouseDown);
     DPHook(DPDiaTabContentView, NSSelectorFromString(@"closeButtonClicked"), (IMP)DPTabContent_closeButtonClicked);
+    if (objc_getClass(DPDiaAttachmentList)) {
+        DPHook(DPDiaAttachmentList, @selector(viewDidMoveToWindow), (IMP)DPAttachments_viewDidMoveToWindow);
+        DPHook(DPDiaAttachmentList, @selector(removeFromSuperview), (IMP)DPAttachments_removeFromSuperview);
+        DPHook(DPDiaAttachmentList, @selector(setHidden:), (IMP)DPAttachments_setHidden);
+    }
 }
 
 @interface DPCommandBarTuneRow : NSStackView <NSTextFieldDelegate>
