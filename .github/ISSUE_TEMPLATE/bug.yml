@@ -117,9 +117,12 @@ body:
         - Allow iCloud Passkeys
         - Allow iCloud Passwords
         - Little Dia
+        - Global Shortcut
         - Close with Escape
         - Follow Link Rules
-        - Remember Size and Position
+        - Open in Little Dia
+        - Remember Position
+        - Remember Size
         - Open Links from Tabs
         - Ask Where to Go First
         - Genie Animation for Peek

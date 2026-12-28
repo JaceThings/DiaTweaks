@@ -2,28 +2,25 @@
 #import "Patches/HideToolbar/HideToolbar.h"
 #import <Carbon/Carbon.h>
 
-static BOOL DPOnScreens(NSRect frame, NSArray<NSValue *> *screens) {
-    if (NSIsEmptyRect(frame)) return NO;
-    for (NSValue *screen in screens)
-        if (NSContainsRect(screen.rectValue, frame)) return YES;
-    return NO;
-}
-
-static NSRect DPLittleDiaFrame(void) {
+NSRect DPLittleDiaFrame(void) {
     NSArray<NSScreen *> *screens = NSScreen.screens;
-    NSRect left = DPLittleDiaRemember.on ? DPLittleDiaSavedFrame() : NSZeroRect;
-    if (DPOnScreens(left, [screens valueForKey:@"frame"])) return left;
-    NSScreen *screen = NSScreen.mainScreen;
-    NSPoint mouse = NSEvent.mouseLocation;
-    for (NSScreen *each in screens)
-        if (NSMouseInRect(mouse, each.frame, NO)) {
-            screen = each;
-            break;
+    NSMutableArray<NSValue *> *screenFrames = [NSMutableArray arrayWithCapacity:screens.count];
+    NSMutableArray<NSValue *> *visibleFrames = [NSMutableArray arrayWithCapacity:screens.count];
+    for (NSScreen *screen in screens) {
+        [screenFrames addObject:[NSValue valueWithRect:screen.frame]];
+        [visibleFrames addObject:[NSValue valueWithRect:screen.visibleFrame]];
+    }
+    // Include visible NSPanels (such as overlay fullscreen popups) that macOS omits from NSApp.orderedWindows.
+    NSMutableOrderedSet *candidates = [NSMutableOrderedSet orderedSetWithArray:NSApp.orderedWindows];
+    [candidates addObjectsFromArray:NSApp.windows];
+    NSMutableArray<NSValue *> *openFrames = [NSMutableArray array];
+    for (NSWindow *window in candidates) {
+        if (DPIsLittleDiaWindow(window) && window.visible && window.isOnActiveSpace
+            && !window.miniaturized && !DPLittleDiaWindowIsPromoted(window) && !DPLittleDiaWindowIsMediaFullScreen(window)) {
+            [openFrames addObject:[NSValue valueWithRect:window.frame]];
         }
-    NSRect visible = screen.visibleFrame;
-    NSSize wanted = DPLittleDiaSize();
-    NSSize size = NSMakeSize(round(MIN(wanted.width, NSWidth(visible) * 0.95)), round(MIN(wanted.height, NSHeight(visible) * 0.95)));
-    return NSMakeRect(round(NSMidX(visible) - size.width / 2), round(NSMidY(visible) - size.height / 2), size.width, size.height);
+    }
+    return DPLittleDiaComputeFrame(screenFrames, visibleFrames, NSEvent.mouseLocation, openFrames);
 }
 
 static NSURL *DPWebURLFromString(NSString *string) {
@@ -46,34 +43,14 @@ static NSArray<NSURL *> *DPLittleDiaLinks(NSAppleEventDescriptor *event) {
     if (direct.descriptorType == typeAEList) {
         for (NSInteger i = 1, count = direct.numberOfItems; i <= count; i++) {
             NSURL *url = DPWebURLFromString([direct descriptorAtIndex:i].stringValue);
-            if (url) [urls addObject:url];
+            if (!url) return nil;  // Let Dia handle a mixed event intact.
+            [urls addObject:url];
         }
     } else {
         NSURL *url = DPWebURLFromString(direct.stringValue);
         if (url) [urls addObject:url];
     }
     return urls.count ? urls : nil;
-}
-
-// The worker drops requests after `until`, set before the link falls back to a tab, so no second copy opens.
-static BOOL DPOpenFramed(NSURL *url, NSRect frame, NSDictionary *noted, void (^missed)(void), void (^claimed)(NSWindow *window)) {
-    NSString *address = url.absoluteString;
-    if (!address) return NO;
-    CGFloat top = NSMaxY(NSScreen.screens.firstObject.frame) - NSMaxY(frame);
-    long long until = llround((NSDate.date.timeIntervalSince1970 + DPLittleDiaWait - 0.5) * 1000);
-    NSDictionary *request = @{@"action" : @"open", @"url" : address,
-                              @"left" : @(llround(NSMinX(frame))), @"top" : @(llround(top)),
-                              @"width" : @(llround(NSWidth(frame))), @"height" : @(llround(NSHeight(frame))),
-                              @"until" : @(until)};
-    if (!DPSendToLittleDia(request)) return NO;
-    NSMutableDictionary *expected = [noted mutableCopy] ?: [NSMutableDictionary dictionary];
-    expected[@"url"] = address;
-    DPExpectLittleDiaWindow(frame, expected, missed, claimed);
-    return YES;
-}
-
-static BOOL DPOpenInLittleDia(NSURL *url, NSDictionary *noted, void (^missed)(void), void (^claimed)(NSWindow *window)) {
-    return DPOpenFramed(url, DPLittleDiaFrame(), noted, missed, claimed);
 }
 
 static NSRect DPPageArea(NSWindow *window) {
@@ -95,11 +72,11 @@ static NSRect DPOverWindowFrame(NSWindow *source) {
 }
 
 // The stack is noted once, when the link arrives: noted again later it would find Dia in front.
-static void DPOpenWhenReady(NSURL *url, NSDictionary *noted, void (^fallback)(void), int tries) {
-    if (!DPLittleDia.on || DPLittleDiaFollowRules.on) return fallback();
-    if (DPOpenInLittleDia(url, noted, fallback, nil)) return;
+static void DPOpenWhenReady(NSURL *url, NSDictionary *noted, BOOL respectRules, void (^claimed)(NSWindow *), void (^fallback)(void), int tries) {
+    if (!DPLittleDia.on || (respectRules && DPLittleDiaFollowRules.on)) return fallback();
+    if (DPOpenDirectLittleDia(url, DPLittleDiaFrame(), noted, claimed)) return;
     if (tries <= 0 || !DPLittleDiaStarting()) return fallback();
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 250 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{ DPOpenWhenReady(url, noted, fallback, tries - 1); });
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 250 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{ DPOpenWhenReady(url, noted, respectRules, claimed, fallback, tries - 1); });
 }
 
 static NSAppleEventDescriptor *DPGetURLEvent(NSURL *url) {
@@ -111,14 +88,15 @@ static NSAppleEventDescriptor *DPGetURLEvent(NSURL *url) {
 }
 
 static void DPOpenURLEvents_handle(id self, SEL _cmd, NSAppleEventDescriptor *event, NSAppleEventDescriptor *reply) {
-    NSArray<NSURL *> *urls = DPLittleDia.on && !DPLittleDiaFollowRules.on ? DPLittleDiaLinks(event) : nil;
-    if (!urls.count) return DPCallOriginal(DPOpenURLEvents_handle, self, event, reply);
+    NSArray<NSURL *> *urls = DPLittleDia.on ? DPLittleDiaLinks(event) : nil;
+    if (urls.count && DPLittleDiaFollowRules.on) DPTrackRuleLinks(urls);
+    if (!urls.count || DPLittleDiaFollowRules.on) return DPCallOriginal(DPOpenURLEvents_handle, self, event, reply);
     DPLinkArrived();
     NSDictionary *noted = DPNoteStackForLink();
     NSAppleEventDescriptor *kept = urls.count == 1 ? [event copy] : nil;  // The event is the system's and is gone once this returns.
     for (NSURL *url in urls) {
         NSAppleEventDescriptor *fallback = kept ?: DPGetURLEvent(url);
-        DPOpenWhenReady(url, noted, ^{
+        DPOpenWhenReady(url, noted, YES, nil, ^{
             DPBringBackPutAway(nil);
             DPCallOriginal(DPOpenURLEvents_handle, self, fallback, [NSAppleEventDescriptor nullDescriptor]);
         }, 40);
@@ -127,17 +105,18 @@ static void DPOpenURLEvents_handle(id self, SEL _cmd, NSAppleEventDescriptor *ev
 
 // Cold-launch or direct LaunchServices URL opens can reach AppDelegate before OpenURLEventManager registers.
 static void DPAppDelegate_openURLs(id self, SEL _cmd, NSApplication *app, NSArray<NSURL *> *urls) {
-    if (!DPLittleDia.on || DPLittleDiaFollowRules.on || (NSEvent.modifierFlags & NSEventModifierFlagOption)
+    if (!DPLittleDia.on || (NSEvent.modifierFlags & NSEventModifierFlagOption)
         || DPIsFromSelf(NSAppleEventManager.sharedAppleEventManager.currentAppleEvent))
         return DPCallOriginal(DPAppDelegate_openURLs, self, app, urls);
     NSMutableArray<NSURL *> *web = [NSMutableArray array], *other = [NSMutableArray array];
     for (NSURL *url in urls) [(DPIsWebURL(url) ? web : other) addObject:url];
-    if (!web.count) return DPCallOriginal(DPAppDelegate_openURLs, self, app, urls);
+    if (web.count && DPLittleDiaFollowRules.on && !other.count) DPTrackRuleLinks(web);
+    if (!web.count || DPLittleDiaFollowRules.on) return DPCallOriginal(DPAppDelegate_openURLs, self, app, urls);
     if (other.count) DPCallOriginal(DPAppDelegate_openURLs, self, app, other);
     else DPLinkArrived();
     NSDictionary *noted = DPNoteStackForLink();
     for (NSURL *url in web) {
-        DPOpenWhenReady(url, noted, ^{
+        DPOpenWhenReady(url, noted, YES, nil, ^{
             DPBringBackPutAway(nil);
             DPCallOriginal(DPAppDelegate_openURLs, self, app, @[ url ]);
         }, 40);
@@ -145,7 +124,8 @@ static void DPAppDelegate_openURLs(id self, SEL _cmd, NSApplication *app, NSArra
 }
 
 void DPOpenLinkInLittleDiaFrom(NSURL *url, NSDictionary *noted) {
-    DPOpenInLittleDia(url, noted ?: DPNoteStackForLink(), ^{ DPBringBackPutAway(nil); NSBeep(); }, nil);
+    NSDictionary *captured = noted ?: DPNoteStackForLink();
+    DPOpenWhenReady(url, captured, NO, nil, ^{ DPBringBackPutAway(nil); NSBeep(); }, 40);
 }
 
 void DPOpenLinkInLittleDia(NSURL *url) {
@@ -160,11 +140,15 @@ void DPOpenTabLinkInLittleDia(NSURL *url, NSWindow *source) {
         [NSWorkspace.sharedWorkspace openURLs:@[ url ] withApplicationAtURL:NSBundle.mainBundle.bundleURL
                                 configuration:[NSWorkspaceOpenConfiguration configuration] completionHandler:nil];
     };
-    if (!DPOpenFramed(url, frame, DPNoteStackForLink(), asTab, ^(NSWindow *little) { DPPutLittleDiaOver(little, over); })) asTab();
+    NSMutableDictionary *noted = [NSMutableDictionary dictionaryWithObject:@YES forKey:@"overWindow"];
+    if (source.styleMask & NSWindowStyleMaskFullScreen) noted[@"overFullScreen"] = @YES;
+    if (!DPOpenDirectLittleDia(url, frame, noted, ^(NSWindow *little) { DPPutLittleDiaOver(DPActiveLittleDiaWindow(little), over); })) asTab();
 }
 
 void DPOpenBlankLittleDia(void) {
-    DPOpenInLittleDia([NSURL URLWithString:@"about:blank"], DPNoteStackForLink(), ^{ NSBeep(); }, ^(NSWindow *window) { DPEditLittleDiaAddress(window); });
+    DPOpenWhenReady([NSURL URLWithString:@"about:blank"], DPNoteStackForLink(), NO,
+                    ^(NSWindow *window) { DPEditLittleDiaAddress(window); },
+                    ^{ if (DPLittleDia.on) NSBeep(); }, 40);
 }
 
 void DPInstallLittleDiaRoute(void) {

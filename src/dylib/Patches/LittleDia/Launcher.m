@@ -1,45 +1,66 @@
 #import "LittleDia.h"
+#import "Suggestions.h"
 #import "Commands/GroupTabs/GroupTabs.h"
 
-static const CGFloat DPLauncherWidth = 420, DPLauncherHeight = 48, DPLauncherInset = 20;
+static const CGFloat DPLauncherWidth = 400, DPLauncherInputHeight = 44, DPLauncherInset = 20;
 
 @interface DPLittleDiaLauncherPanel : NSPanel
 @end
 
 @implementation DPLittleDiaLauncherPanel
 - (BOOL)canBecomeKeyWindow { return YES; }
+- (BOOL)canBecomeMainWindow { return NO; }
+- (void)performClose:(id)sender {
+    if (DPLittleDia.on) DPToggleLittleDiaLauncher();
+}
+- (BOOL)performKeyEquivalent:(NSEvent *)event {
+    if (DPLittleDia.on && self.isKeyWindow && DPLittleDiaIsCloseKeyEquivalent(event)) {
+        [self performClose:nil];
+        return YES;
+    }
+    return [super performKeyEquivalent:event];
+}
 @end
 
-@interface DPLittleDiaLauncherBackground : NSVisualEffectView
-@end
-
-@implementation DPLittleDiaLauncherBackground
-
-- (void)viewDidChangeEffectiveAppearance {
-    [super viewDidChangeEffectiveAppearance];
-    [self updateBorder];
+static id DPLauncherBrowser(void) {
+    id browser = DPCommandBrowser();
+    if (browser) return browser;
+    for (NSWindow *window in DPPutAwayWindows()) {
+        id candidate = DPBrowserOfWindow(window);
+        if (candidate) return candidate;
+    }
+    return nil;
 }
 
-- (void)updateBorder {
-    self.wantsLayer = YES;
-    self.layer.cornerRadius = 12;
-    self.layer.masksToBounds = YES;
-    self.layer.borderWidth = 1;
-    __block NSColor *border;
-    [self.effectiveAppearance performAsCurrentDrawingAppearance:^{
-        border = [NSColor.separatorColor colorUsingColorSpace:NSColorSpace.sRGBColorSpace];
-    }];
-    self.layer.borderColor = border.CGColor;
+// The native command panel is transient. Its profile tint remains on the browser window.
+static NSColor *DPLauncherSurface(NSWindow *window) {
+    NSView *tint = DPFindView(window.contentView, ^BOOL(NSView *view) { return DPIsKind(view, DPDiaWindowTint); });
+    for (NSView *view in tint.subviews) {
+        if (!DPIsKind(view, DPDiaGradientView) || view.hidden || view.alphaValue <= 0) continue;
+        for (CALayer *layer in view.layer.sublayers) {
+            if (![layer isKindOfClass:CAGradientLayer.class]) continue;
+            NSArray *colors = ((CAGradientLayer *)layer).colors;
+            if (!colors.count) continue;
+            NSColor *start = [NSColor colorWithCGColor:(__bridge CGColorRef)colors.firstObject];
+            NSColor *end = [NSColor colorWithCGColor:(__bridge CGColorRef)colors.lastObject];
+            NSColor *accent = [start blendedColorWithFraction:0.5 ofColor:end];
+            CGFloat strength = MIN(0.25, accent.alphaComponent * view.alphaValue * 0.5);
+            NSColor *base = [NSColor.windowBackgroundColor blendedColorWithFraction:0.04 ofColor:NSColor.labelColor];
+            return [base blendedColorWithFraction:strength ofColor:[accent colorWithAlphaComponent:1]];
+        }
+    }
+    return nil;
 }
-
-@end
 
 @interface DPLittleDiaLauncherController : NSObject <NSTextFieldDelegate, NSWindowDelegate>
 @property (nonatomic, strong) DPLittleDiaLauncherPanel *panel;
 @property (nonatomic, strong) NSTextField *field;
+@property (nonatomic, strong) DPLittleDiaSuggestionsController *suggestions;
 @property (nonatomic, strong) id resignObserver;
 @property (nonatomic, copy) NSDictionary *notedStack;
+@property (nonatomic) NSRect anchorTopRight;
 @property (nonatomic) BOOL closing;
+@property (nonatomic) BOOL overFullScreen;
 @end
 
 static DPLittleDiaLauncherController *DPLauncher;
@@ -53,26 +74,28 @@ static DPLittleDiaLauncherController *DPLauncher;
 }
 
 - (DPLittleDiaLauncherPanel *)makePanel {
-    DPLittleDiaLauncherPanel *panel = [[DPLittleDiaLauncherPanel alloc] initWithContentRect:NSMakeRect(0, 0, DPLauncherWidth, DPLauncherHeight)
-                                                                                 styleMask:NSWindowStyleMaskBorderless
+    DPLittleDiaLauncherPanel *panel = [[DPLittleDiaLauncherPanel alloc] initWithContentRect:NSMakeRect(0, 0, DPLauncherWidth, DPLauncherInputHeight)
+                                                                                 styleMask:NSWindowStyleMaskBorderless | NSWindowStyleMaskNonactivatingPanel
                                                                                    backing:NSBackingStoreBuffered
                                                                                      defer:NO];
-    panel.level = NSFloatingWindowLevel;
+    panel.animationBehavior = NSWindowAnimationBehaviorNone;
+    panel.floatingPanel = YES;
+    panel.worksWhenModal = YES;
     panel.hasShadow = YES;
     panel.opaque = NO;
+    panel.hidesOnDeactivate = NO;
     panel.backgroundColor = NSColor.clearColor;
     panel.movableByWindowBackground = NO;
-    panel.collectionBehavior = NSWindowCollectionBehaviorMoveToActiveSpace;
     panel.delegate = self;
 
-    DPLittleDiaLauncherBackground *background = [[DPLittleDiaLauncherBackground alloc] initWithFrame:NSMakeRect(0, 0, DPLauncherWidth, DPLauncherHeight)];
-    background.material = NSVisualEffectMaterialHUDWindow;
-    background.blendingMode = NSVisualEffectBlendingModeBehindWindow;
-    background.state = NSVisualEffectStateActive;
-    [background updateBorder];
+    NSView *background = [[DPLittleDiaBackground alloc] initWithFrame:panel.contentView.bounds radius:15];
+
+    NSView *inputRow = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, DPLauncherWidth, DPLauncherInputHeight)];
+    inputRow.translatesAutoresizingMaskIntoConstraints = NO;
 
     NSImageView *icon = [[NSImageView alloc] initWithFrame:NSZeroRect];
     icon.image = [NSImage imageWithSystemSymbolName:@"magnifyingglass" accessibilityDescription:nil];
+    icon.symbolConfiguration = [NSImageSymbolConfiguration configurationWithPointSize:16 weight:NSFontWeightMedium];
     icon.contentTintColor = NSColor.secondaryLabelColor;
     icon.translatesAutoresizingMaskIntoConstraints = NO;
 
@@ -80,57 +103,101 @@ static DPLittleDiaLauncherController *DPLauncher;
     field.bezeled = NO;
     field.drawsBackground = NO;
     field.focusRingType = NSFocusRingTypeNone;
-    field.font = [NSFont systemFontOfSize:15];
-    field.placeholderString = @"Enter address or search…";
+    field.usesSingleLineMode = YES;
+    field.cell.scrollable = YES;
+    field.font = [NSFont systemFontOfSize:15 weight:NSFontWeightRegular];
+    field.placeholderString = @"Search or enter URL";
     field.delegate = self;
     field.translatesAutoresizingMaskIntoConstraints = NO;
 
-    NSTextField *hint = [NSTextField labelWithString:@"↵"];
-    hint.font = [NSFont systemFontOfSize:13];
-    hint.textColor = NSColor.tertiaryLabelColor;
-    hint.translatesAutoresizingMaskIntoConstraints = NO;
+    DPLittleDiaSuggestionsController *suggestions = [DPLittleDiaSuggestionsController new];
+    suggestions.field = field;
+    __weak typeof(self) weak = self;
+    suggestions.browserProvider = ^id {
+        return DPLauncherBrowser();
+    };
+    suggestions.onLayoutChange = ^{ [weak updatePanelHeight]; };
+    suggestions.onSubmitURL = ^(NSURL *url) { [weak openURL:url]; };
+    suggestions.view.translatesAutoresizingMaskIntoConstraints = NO;
 
-    [background addSubview:icon];
-    [background addSubview:field];
-    [background addSubview:hint];
+    [inputRow addSubview:icon];
+    [inputRow addSubview:field];
+    [background addSubview:inputRow];
+    [background addSubview:suggestions.view];
     [NSLayoutConstraint activateConstraints:@[
-        [icon.leadingAnchor constraintEqualToAnchor:background.leadingAnchor constant:14],
-        [icon.centerYAnchor constraintEqualToAnchor:background.centerYAnchor],
+        [inputRow.topAnchor constraintEqualToAnchor:background.topAnchor],
+        [inputRow.leadingAnchor constraintEqualToAnchor:background.leadingAnchor],
+        [inputRow.trailingAnchor constraintEqualToAnchor:background.trailingAnchor],
+        [inputRow.heightAnchor constraintEqualToConstant:DPLauncherInputHeight],
+
+        [icon.leadingAnchor constraintEqualToAnchor:inputRow.leadingAnchor constant:16],
+        [icon.centerYAnchor constraintEqualToAnchor:inputRow.centerYAnchor],
         [icon.widthAnchor constraintEqualToConstant:18],
         [icon.heightAnchor constraintEqualToConstant:18],
-        [field.leadingAnchor constraintEqualToAnchor:icon.trailingAnchor constant:10],
-        [field.centerYAnchor constraintEqualToAnchor:background.centerYAnchor],
-        [hint.leadingAnchor constraintEqualToAnchor:field.trailingAnchor constant:8],
-        [hint.trailingAnchor constraintEqualToAnchor:background.trailingAnchor constant:-14],
-        [hint.centerYAnchor constraintEqualToAnchor:background.centerYAnchor],
+        [field.leadingAnchor constraintEqualToAnchor:icon.trailingAnchor constant:14],
+        [field.centerYAnchor constraintEqualToAnchor:inputRow.centerYAnchor],
+        [field.trailingAnchor constraintEqualToAnchor:inputRow.trailingAnchor constant:-16],
+
+        [suggestions.view.topAnchor constraintEqualToAnchor:inputRow.bottomAnchor],
+        [suggestions.view.leadingAnchor constraintEqualToAnchor:background.leadingAnchor],
+        [suggestions.view.trailingAnchor constraintEqualToAnchor:background.trailingAnchor],
+        [suggestions.view.bottomAnchor constraintEqualToAnchor:background.bottomAnchor],
     ]];
     panel.contentView = background;
     panel.initialFirstResponder = field;
     self.field = field;
+    self.suggestions = suggestions;
     return panel;
+}
+
+- (void)updatePanelHeight {
+    if (!self.panel) return;
+    CGFloat extra = [self.suggestions.view preferredHeight];
+    CGFloat height = DPLauncherInputHeight + extra;
+    NSRect anchor = self.anchorTopRight;
+    if (NSIsEmptyRect(anchor)) return;
+    NSRect frame = NSMakeRect(NSMinX(anchor), NSMaxY(anchor) - height, NSWidth(anchor), height);
+    if (!NSEqualRects(self.panel.frame, frame)) {
+        [self.panel setFrame:frame display:YES animate:NO];
+        [self.panel invalidateShadow];
+    }
 }
 
 - (void)show {
     if (!DPLittleDia.on || !DPLittleDiaLauncher.on) return;
     if (!self.panel) self.panel = [self makePanel];
+    NSWindow *source = NSApp.mainWindow;
+    if (!DPIsKind(source, DPDiaWindow)) {
+        source = nil;
+        for (NSWindow *window in [NSApp.orderedWindows arrayByAddingObjectsFromArray:DPPutAwayWindows()])
+            if (DPIsKind(window, DPDiaWindow)) { source = window; break; }
+    }
+    self.panel.appearance = source.effectiveAppearance;
+    [self.panel.effectiveAppearance performAsCurrentDrawingAppearance:^{
+        ((DPLittleDiaBackground *)self.panel.contentView).surfaceColor = DPLauncherSurface(source);
+    }];
     self.closing = NO;
     BOOL wasActive = NSApp.isActive;
+    NSScreen *screen = DPLittleDiaScreenAtPoint(NSEvent.mouseLocation);
     NSDictionary *noted = wasActive ? nil : DPNoteStackForLink();
+    BOOL overFS = wasActive ? DPLittleDiaActiveFullScreenOnScreen(screen) : [noted[@"overFullScreen"] boolValue];
+    self.overFullScreen = overFS;
     self.notedStack = noted;
     self.field.stringValue = @"";
-    NSScreen *screen = nil;
-    NSPoint mouse = NSEvent.mouseLocation;
-    for (NSScreen *each in NSScreen.screens)
-        if (NSMouseInRect(mouse, each.frame, NO)) {
-            screen = each;
-            break;
-        }
-    NSRect visible = (screen ?: NSScreen.mainScreen).visibleFrame;
-    NSRect frame = NSMakeRect(NSMaxX(visible) - DPLauncherWidth - DPLauncherInset, NSMaxY(visible) - DPLauncherHeight - DPLauncherInset,
-                              DPLauncherWidth, DPLauncherHeight);
+    [self.suggestions beginSession];
+    NSRect visible = screen.visibleFrame;
+    CGFloat w = MIN(DPLauncherWidth, MAX(320, NSWidth(visible) - 2 * DPLauncherInset));
+    NSRect frame = NSMakeRect(round(NSMaxX(visible) - w - DPLauncherInset), round(NSMaxY(visible) - DPLauncherInputHeight - DPLauncherInset),
+                              w, DPLauncherInputHeight);
+    self.anchorTopRight = frame;
     [self.panel setFrame:frame display:NO];
+    self.panel.level = NSFloatingWindowLevel;
+    // A reused launcher may still belong to the previous fullscreen Space.
+    NSWindowCollectionBehavior behavior = NSWindowCollectionBehaviorFullScreenAuxiliary | NSWindowCollectionBehaviorIgnoresCycle;
+    self.panel.collectionBehavior = behavior | NSWindowCollectionBehaviorCanJoinAllSpaces;
     [self.panel makeKeyAndOrderFront:nil];
-    if (!wasActive) {
+    self.panel.collectionBehavior = behavior;
+    if (!overFS && !wasActive) {
         [NSApp activateIgnoringOtherApps:YES];
         DPLinkArrived();
         DPRestoreStack(self.panel, noted);
@@ -145,34 +212,44 @@ static DPLittleDiaLauncherController *DPLauncher;
 - (void)close {
     if (self.closing) return;
     self.closing = YES;
+    BOOL overFS = self.overFullScreen;
+    self.overFullScreen = NO;
     self.notedStack = nil;
+    [self.suggestions endSession];
     [self.panel orderOut:nil];
     if (self.resignObserver) {
         [NSNotificationCenter.defaultCenter removeObserver:self.resignObserver];
         self.resignObserver = nil;
     }
-    if (!NSApp.isActive) DPHideAgain();
+    if (!overFS && !NSApp.isActive) DPHideAgain();
     self.closing = NO;
 }
 
 - (void)dismiss {
+    BOOL overFS = self.overFullScreen;
     NSDictionary *noted = self.notedStack;
-    self.notedStack = nil;
     [self close];
-    if (!noted) return;
+    if (overFS || !noted) return;
     pid_t source = [noted[@"source"] intValue];
     NSArray<NSDictionary *> *stack = [noted[@"stack"] count] ? noted[@"stack"] : DPWindowStack();
     if (!DPHideAgain() && source) DPReturnToSource(source, self.panel, stack);
 }
 
-- (void)submit {
-    NSString *text = [self.field.stringValue stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
-    NSURL *url = text.length ? (DPAddressURL(text) ?: DPLittleDiaSearchURL(text)) : nil;
+- (void)openURL:(NSURL *)url {
     if (!url) return (void)NSBeep();
+    BOOL overFS = self.overFullScreen;
     NSDictionary *noted = self.notedStack;
-    self.notedStack = nil;
+    if (overFS && !noted) noted = @{ @"overFullScreen" : @YES };
     [self close];
     DPOpenLinkInLittleDiaFrom(url, noted);
+}
+
+- (void)submit {
+    [self openURL:[self.suggestions resolveSubmission]];
+}
+
+- (void)controlTextDidChange:(NSNotification *)notification {
+    if (notification.object == self.field) [self.suggestions textDidChange];
 }
 
 - (BOOL)control:(NSControl *)control textView:(NSTextView *)textView doCommandBySelector:(SEL)command {
@@ -184,7 +261,7 @@ static DPLittleDiaLauncherController *DPLauncher;
         [self dismiss];
         return YES;
     }
-    return NO;
+    return [self.suggestions handleCommand:command];
 }
 
 - (void)windowDidResignKey:(NSNotification *)notification {
@@ -195,6 +272,8 @@ static DPLittleDiaLauncherController *DPLauncher;
 
 BOOL DPLittleDiaLauncherVisible(void) { return DPLauncher.panel.isVisible; }
 
+BOOL DPLittleDiaIsLauncherWindow(NSWindow *window) { return DPLauncher && window != nil && window == DPLauncher.panel; }
+
 void DPShowLittleDiaLauncher(void) { [[DPLittleDiaLauncherController shared] show]; }
 
 void DPToggleLittleDiaLauncher(void) {
@@ -204,9 +283,9 @@ void DPToggleLittleDiaLauncher(void) {
 
 void DPHideLittleDiaLauncher(void) { [[DPLittleDiaLauncherController shared] close]; }
 
-NSURL *DPLittleDiaSearchURL(NSString *text) {
-    id browser = DPCommandBrowser();
-    id context = [browser respondsToSelector:@selector(context)] ? DPMsg(browser, @selector(context)) : nil;
+NSURL *DPLittleDiaSearchURLForBrowser(NSString *text, id browser) {
+    id target = browser ?: DPCommandBrowser();
+    id context = [target respondsToSelector:@selector(context)] ? DPMsg(target, @selector(context)) : nil;
     id preferences = DPValueForKey(context, @"preferences");
     id engine = [preferences respondsToSelector:@selector(getDefaultSearchEngine)] ? DPMsg(preferences, @selector(getDefaultSearchEngine)) : nil;
     NSString *query = [text stringByAddingPercentEncodingWithAllowedCharacters:NSCharacterSet.URLQueryAllowedCharacterSet];
@@ -236,7 +315,7 @@ DP_PATCH(DPLittleDiaLauncher) {
     .defaultOn = YES,
     .order = 104,
     .title = @"Ask Where to Go First",
-    .detail = @"Show a small floating address bar in the corner when you press ⌥⌘N instead of opening an empty Little Dia window first.",
+    .detail = @"Show a small floating address bar in the corner when you press your Little Dia shortcut instead of opening an empty window first.",
     .symbol = @"magnifyingglass",
     .tint = @"systemMintColor",
     .requires = @"littleDia",

@@ -1,6 +1,7 @@
 #import "LittleDia.h"
 
 static NSArray<NSDictionary *> *DPBeforeActivating;
+static BOOL DPBeforeActivatingOverFS;
 static NSDate *DPNotedAt, *DPUnhiddenAt;
 static NSMutableArray<NSWindow *> *DPPutAway;
 static NSMapTable<NSWindow *, NSNumber *> *DPVeiled;
@@ -14,16 +15,18 @@ NSArray<NSDictionary *> *DPWindowStack(void) {
 }
 
 NSDictionary *DPNoteStackForLink(void) {
-    NSArray<NSDictionary *> *stack = nil;
-    if (!NSApp.active) stack = DPWindowStack();
-    else if (DPNotedAt && DPNotedAt.timeIntervalSinceNow > -2) stack = DPBeforeActivating;
+    BOOL recent = NSApp.active && DPNotedAt && DPNotedAt.timeIntervalSinceNow > -2;
+    NSArray<NSDictionary *> *stack = recent ? DPBeforeActivating : (NSApp.active ? nil : DPWindowStack());
     NSNumber *me = @(getpid()), *source = @0;
     for (NSDictionary *window in stack)
         if (![window[@"pid"] isEqual:me]) {
             source = window[@"pid"];
             break;
         }
-    return @{@"stack" : stack ?: @[], @"source" : source};
+    BOOL overFS = recent
+        ? DPBeforeActivatingOverFS
+        : DPLittleDiaActiveFullScreenOnScreen(DPLittleDiaScreenAtPoint(NSEvent.mouseLocation));
+    return @{@"stack" : stack ?: @[], @"source" : source, @"overFullScreen" : @(overFS)};
 }
 
 static void DPPutAwayWindow(NSWindow *window) {
@@ -99,8 +102,7 @@ static void DPOrderBehind(NSWindow *little, NSArray<NSDictionary *> *stack) {
 void DPReturnToSource(pid_t pid, NSWindow *little, NSArray<NSDictionary *> *stack) {
     NSRunningApplication *app = pid ? [NSRunningApplication runningApplicationWithProcessIdentifier:pid] : nil;
     if (!app || app.terminated) return;
-    if (@available(macOS 14, *)) [app activateFromApplication:NSRunningApplication.currentApplication options:0];
-    else [app activateWithOptions:0];
+    [app activateFromApplication:NSRunningApplication.currentApplication options:0];
     DPOrderBehind(little, stack);  // Dia brings its next window forward as the key one closes.
 }
 
@@ -131,6 +133,7 @@ void DPInstallLittleDiaStack(void) {
     [center addObserverForName:NSApplicationWillBecomeActiveNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
         if (!DPLittleDia.on) return;
         DPBeforeActivating = DPWindowStack();
+        DPBeforeActivatingOverFS = DPLittleDiaActiveFullScreenOnScreen(DPLittleDiaScreenAtPoint(NSEvent.mouseLocation));
         DPNotedAt = [NSDate date];
     }];
     [center addObserverForName:NSWindowWillCloseNotification object:nil queue:nil usingBlock:^(NSNotification *note) {

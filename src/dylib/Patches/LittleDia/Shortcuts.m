@@ -21,7 +21,7 @@ static SEL DPCallbackAction(NSMenuItem *item) {
     NSString *title = item.title;
     if ([title isEqualToString:@"Refresh"]) return @selector(reload);
     if ([title isEqualToString:@"Force Refresh the Page"]) return @selector(reloadWithoutCache);
-    if ([title isEqualToString:@"Close Window"]) return @selector(performClose:);
+    if ([title isEqualToString:@"Close Window"] || [title isEqualToString:@"Close Tab"]) return @selector(performClose:);
     return NULL;
 }
 
@@ -37,20 +37,6 @@ static void DPZoom(NSWindow *window, int direction) {
     DPShowLittleDiaNotice(window, [NSString stringWithFormat:@"Zoom %d%%", (int)lroundf(next * 100)]);
 }
 
-static void DPCopyURL(NSWindow *window, BOOL markdown) {
-    NSString *url = DPLittleDiaURL(window);
-    NSString *title = ((id (*)(id, SEL))objc_msgSend)(DPLittleDiaPage(window), @selector(title));
-    if (![title isKindOfClass:NSString.class] || !title.length) title = url;
-    NSPasteboard *pasteboard = NSPasteboard.generalPasteboard;
-    [pasteboard clearContents];
-    if (markdown) [pasteboard setString:[NSString stringWithFormat:@"[%@](%@)", title, url] forType:NSPasteboardTypeString];
-    else {
-        [pasteboard setString:url forType:NSPasteboardTypeString];
-        [pasteboard setString:url forType:NSPasteboardTypeURL];
-    }
-    DPShowLittleDiaNotice(window, markdown ? @"Copied URL as Markdown" : @"Copied current URL");
-}
-
 static BOOL DPCanRun(NSWindow *window, SEL action) {
     if (action == @selector(closeFocusedContent:) || action == @selector(performClose:)) return YES;
     if (action == @selector(copyCurrentURL:) || action == @selector(copyCurrentURLAsMarkdown:)) return DPLittleDiaURL(window).length > 0;
@@ -62,7 +48,7 @@ static BOOL DPCanRun(NSWindow *window, SEL action) {
 
 static void DPRun(NSWindow *window, SEL action) {
     if (!DPCanRun(window, action)) return NSBeep();
-    if (action == @selector(copyCurrentURL:) || action == @selector(copyCurrentURLAsMarkdown:)) DPCopyURL(window, action == @selector(copyCurrentURLAsMarkdown:));
+    if (action == @selector(copyCurrentURL:) || action == @selector(copyCurrentURLAsMarkdown:)) DPCopyLittleDiaURL(window, action == @selector(copyCurrentURLAsMarkdown:));
     else if (action == @selector(navigateTabBack:)) DPLittleDiaGo(window, @selector(goBack));
     else if (action == @selector(navigateTabForward:)) DPLittleDiaGo(window, @selector(goForward));
     else if (action == @selector(reload) || action == @selector(reloadWithoutCache)) DPLittleDiaGo(window, action);
@@ -92,13 +78,20 @@ static BOOL DPPopup_validate(NSWindowController *self, SEL _cmd, NSMenuItem *ite
 }
 
 static BOOL DPCallback_validate(NSMenuItem *self, SEL _cmd, NSMenuItem *item) {
-    NSWindow *window = DPLittleWindow(NSApp.keyWindow);
+    NSWindow *keyWindow = NSApp.keyWindow;
+    if (DPLittleDia.on && DPLittleDiaIsLauncherWindow(keyWindow) && DPCallbackAction(self) == @selector(performClose:)) return YES;
+    NSWindow *window = DPLittleWindow(keyWindow);
     SEL action = window ? DPCallbackAction(self) : NULL;
     return action ? DPCanRun(window, action) : DPCallOriginal(DPCallback_validate, self, item);
 }
 
 static void DPCallback_perform(NSMenuItem *self, SEL _cmd, id sender) {
-    NSWindow *window = DPLittleWindow(NSApp.keyWindow);
+    NSWindow *keyWindow = NSApp.keyWindow;
+    if (DPLittleDia.on && DPLittleDiaIsLauncherWindow(keyWindow) && DPCallbackAction(self) == @selector(performClose:)) {
+        [keyWindow performClose:sender];
+        return;
+    }
+    NSWindow *window = DPLittleWindow(keyWindow);
     SEL action = window ? DPCallbackAction(self) : NULL;
     if (!action) return DPCallOriginal(DPCallback_perform, self, sender);
     DPRun(window, action);

@@ -145,8 +145,11 @@ build/little-dia-stack: tests/little-dia-stack.m src/dylib/Patches/LittleDia/Sta
 build/little-dia-profile: tests/little-dia-profile.m src/dylib/Patches/LittleDia/Profile.m $(wildcard src/dylib/StdPatch/*.h) | build
 	clang $(CFLAGS) -Isrc/dylib -framework AppKit -o $@ $<
 
-build/little-dia-launcher: tests/little-dia-launcher.m tests/runloop.h src/dylib/Patches/LittleDia/Launcher.m src/dylib/Patches/LittleDia/NewWindow.m src/dylib/Patches/LittleDia/LittleDia.h $(wildcard src/dylib/StdPatch/*.h) | build
+build/little-dia-launcher: tests/little-dia-launcher.m tests/runloop.h src/dylib/Patches/LittleDia/Bar.m src/dylib/Patches/LittleDia/Profile.m src/dylib/Patches/LittleDia/Launcher.m src/dylib/Patches/LittleDia/NewWindow.m src/dylib/Patches/LittleDia/Suggestions.m src/dylib/Patches/LittleDia/Suggestions.h src/dylib/Patches/LittleDia/LittleDia.h $(wildcard src/dylib/StdPatch/*.h) | build
 	clang $(CFLAGS) -Isrc/dylib -framework AppKit -framework Carbon -framework QuartzCore -o $@ tests/little-dia-launcher.m
+
+build/little-dia-suggestions: tests/little-dia-suggestions.m tests/runloop.h src/dylib/Patches/LittleDia/Suggestions.m src/dylib/Patches/LittleDia/Suggestions.h src/dylib/Patches/LittleDia/Options.m src/dylib/Patches/LittleDia/LittleDia.h $(S_VIEWS) $(S_MESSAGES) $(wildcard src/dylib/StdPatch/*.h) | build
+	clang $(CFLAGS) $(SANITIZE) -Isrc/dylib -framework AppKit -framework QuartzCore -o $@ tests/little-dia-suggestions.m $(S_VIEWS) $(S_MESSAGES)
 
 build/tracking: tests/tracking.m tests/runloop.h src/dylib/Commands/GroupTabs/Tracking.m $(O_MESSAGES) $(O_HOOK) $(O_VIEWS) $(wildcard src/dylib/StdPatch/*.h) | build
 	clang $(CFLAGS) -Isrc/dylib -framework AppKit -o $@ tests/tracking.m $(O_HOOK) $(O_VIEWS) $(O_MESSAGES)
@@ -157,7 +160,7 @@ build/little-dia-tab-links: tests/little-dia-tab-links.m tests/peek-classes.h sr
 build/little-dia-over: tests/little-dia-over.m src/dylib/Patches/LittleDia/Route.m $(O_HOOK) $(O_VIEWS) $(wildcard src/dylib/StdPatch/*.h) | build
 	clang $(CFLAGS) -Isrc/dylib -framework AppKit -o $@ tests/little-dia-over.m $(O_HOOK) $(O_VIEWS)
 
-build/little-dia-route: tests/little-dia-route.m src/dylib/Patches/LittleDia/Route.m src/dylib/Patches/LittleDia/Stack.m src/dylib/Patches/LittleDia/Extension.m src/dylib/Patches/LittleDia/LittleDia.h $(O_MESSAGES) $(O_HOOK) $(O_VIEWS) $(wildcard src/dylib/StdPatch/*.h) | build
+build/little-dia-route: tests/little-dia-route.m src/dylib/Patches/LittleDia/Route.m src/dylib/Patches/LittleDia/Stack.m src/dylib/Patches/LittleDia/Bridge.m src/dylib/Patches/LittleDia/Rules.m src/dylib/Patches/LittleDia/LittleDia.h $(O_MESSAGES) $(O_HOOK) $(O_VIEWS) $(wildcard src/dylib/StdPatch/*.h) | build
 	clang $(CFLAGS) -Isrc/dylib -framework AppKit -o $@ tests/little-dia-route.m $(O_MESSAGES) $(O_HOOK) $(O_VIEWS)
 build/chat-card: tests/chat-card.m src/dylib/Patches/EdgeToEdge/ChatCard.m src/dylib/Patches/EdgeToEdge/EdgeToEdge.h $(O_VIEWS) $(wildcard src/dylib/StdPatch/*.h) | build
 	clang $(CFLAGS) -Isrc/dylib -framework AppKit -framework QuartzCore -o $@ tests/chat-card.m $(O_VIEWS)
@@ -173,7 +176,7 @@ check-edge-to-edge-fullscreen: build/edge-to-edge-fullscreen
 check: check-edge-to-edge-fullscreen
 .PHONY: check-edge-to-edge-fullscreen
 
-build/little-dia-focus: tests/little-dia-focus.m tests/runloop.h src/dylib/Patches/LittleDia/Window.m $(S_MESSAGES) $(S_HOOK) $(S_VIEWS) | build
+build/little-dia-focus: tests/little-dia-focus.m src/dylib/Patches/LittleDia/Window.h tests/runloop.h src/dylib/Patches/LittleDia/Window.m src/dylib/Patches/LittleDia/MediaFullScreen.m src/dylib/Patches/LittleDia/Activity.m $(S_MESSAGES) $(S_HOOK) $(S_VIEWS) | build
 	clang $(CFLAGS) $(SANITIZE) -MMD -MP -Isrc/dylib -framework AppKit -o $@ tests/little-dia-focus.m $(S_MESSAGES) $(S_HOOK) $(S_VIEWS)
 
 HIDE_TOOLBAR_DIR := src/dylib/Patches/HideToolbar
@@ -540,8 +543,8 @@ VIEW_REUSE_LAYOUT := $(call OBJSAN,$(wildcard src/dylib/Patches/EdgeToEdge/*.m) 
 	src/dylib/Patches/TidyTabs/Row.m src/dylib/Patches/TidyTabs/Separator.m src/dylib/Patches/TidyTabs/Brush.m \
 	src/dylib/Patches/TidyTabs/Wave.m src/dylib/Patches/SidebarGrain/SidebarGrain.m \
 	src/dylib/Patches/CompactCommandBar/CompactCommandBar.m src/dylib/Patches/CompactCommandBar/Layout.m \
-	src/dylib/Patches/CompactCommandBar/NewTab.m src/dylib/Patches/LittleDia/Window.m \
-	src/dylib/Patches/LittleDia/Over.m src/dylib/Patches/LittleDia/Bar.m src/dylib/Patches/LittleDia/Address.m \
+	src/dylib/Patches/CompactCommandBar/NewTab.m src/dylib/Patches/LittleDia/Window.m src/dylib/Patches/LittleDia/MediaFullScreen.m src/dylib/Patches/LittleDia/Activity.m \
+	src/dylib/Patches/LittleDia/Over.m src/dylib/Patches/LittleDia/Bar.m src/dylib/Patches/LittleDia/Address.m src/dylib/Patches/LittleDia/Suggestions.m \
 	src/dylib/Patches/TurnOffAI/TurnOffAI.m src/dylib/Patches/TurnOffAI/Rows.m \
 	src/dylib/Patches/HideSetupSuggestions/HideSetupSuggestions.m \
 	src/dylib/Patches/HideToolbar/PlainTab.m src/dylib/Patches/HideToolbar/ProgressLine.m) \
@@ -578,7 +581,7 @@ COMBINATORIAL := $(S_HOOK) $(S_VIEWS) $(S_APP) $(S_MESSAGES) $(S_BARTABS) $(S_BA
 	src/dylib/Patches/CollapsePinned/CollapsePinned.m src/dylib/Patches/CompactTabRows/CompactTabRows.m \
 	src/dylib/Patches/CommandBar/CommandBar.m src/dylib/Patches/CommandBar/AutoPip.m \
 	src/dylib/Patches/CommandBar/HideTabLayout.m \
-	src/dylib/Patches/LittleDia/LinkMenu.m src/dylib/Patches/LittleDia/Options.m src/dylib/Patches/LittleDia/Launcher.m \
+	src/dylib/Patches/LittleDia/LinkMenu.m src/dylib/Patches/LittleDia/Options.m src/dylib/Patches/LittleDia/Launcher.m src/dylib/Patches/LittleDia/Suggestions.m \
 	src/dylib/Patches/PinnedCmdClick/PinnedCmdClick.m \
 	src/dylib/Patches/NativePeek/NativePeek.m \
 	$(wildcard src/dylib/Patches/PeekAnimation/*.m) src/dylib/Patches/PeekChat/PeekChat.m \
@@ -632,7 +635,7 @@ check-delete-profile-menu: build/delete-profile-menu
 check: check-delete-profile-menu
 .PHONY: check-delete-profile-menu
 
-check: build/diapatch build/diapatch-tests build/group-tabs build/mouse-back-forward build/split-client-hello build/link-key build/safe-mode build/pause build/hook-table build/updates-runtime build/settings-preview build/runtime-guards build/tidy-tabs build/tidy-tabs-off build/drag-offset build/small-tab-shape build/toolbar-permission build/launch-flags build/little-dia-stack build/little-dia-profile build/little-dia-over build/little-dia-focus build/tracking build/hide-toolbar-settle build/command-bar-swap build/command-bar-spare build/tab-titles build/show-address-field build/destination-toggle-engine-name build/hide-chat-button build/class-lookup build/hide-connect-app-prompt build/hide-peek-url-bar build/hide-ntp-prompts build/open-sidebar-instantly build/ai-history-search build/native-messaging build/diapatch-passkeys build/passkeys-origin build/app-icon-signing build/little-dia-route build/little-dia-tab-links build/little-dia-tab-links-dia160 build/chat-card build/hide-toolbar-off build/hide-toolbar-focus-bookmarks build/little-dia-launcher build/pinned-cmd-click build/command-bar-lifecycle build/window-patches build/pinned-tab-close-button build/pinned-tab-minus-button build/pinned-split-close build/sidebar-tab-bugs build/unload-tab build/unload-tab-dia160 build/profile-color-picker build/profile-emoji build/historical-regressions build/abi-kvc-kvo build/view-reuse-layout build/combinatorial-stability build/local-tweaks build/patches.json build/extensions-shortcut
+check: build/diapatch build/diapatch-tests build/group-tabs build/mouse-back-forward build/split-client-hello build/link-key build/safe-mode build/pause build/hook-table build/updates-runtime build/settings-preview build/runtime-guards build/tidy-tabs build/tidy-tabs-off build/drag-offset build/small-tab-shape build/toolbar-permission build/launch-flags build/little-dia-stack build/little-dia-profile build/little-dia-over build/little-dia-focus build/tracking build/hide-toolbar-settle build/command-bar-swap build/command-bar-spare build/tab-titles build/show-address-field build/destination-toggle-engine-name build/hide-chat-button build/class-lookup build/hide-connect-app-prompt build/hide-peek-url-bar build/hide-ntp-prompts build/open-sidebar-instantly build/ai-history-search build/native-messaging build/diapatch-passkeys build/passkeys-origin build/app-icon-signing build/little-dia-route build/little-dia-tab-links build/little-dia-tab-links-dia160 build/chat-card build/hide-toolbar-off build/hide-toolbar-focus-bookmarks build/little-dia-launcher build/little-dia-suggestions build/pinned-cmd-click build/command-bar-lifecycle build/window-patches build/pinned-tab-close-button build/pinned-tab-minus-button build/pinned-split-close build/sidebar-tab-bugs build/unload-tab build/unload-tab-dia160 build/profile-color-picker build/profile-emoji build/historical-regressions build/abi-kvc-kvo build/view-reuse-layout build/combinatorial-stability build/local-tweaks build/patches.json build/extensions-shortcut
 	tests/tweaks-update
 	build/diapatch-tests
 	build/group-tabs
@@ -652,7 +655,8 @@ check: build/diapatch build/diapatch-tests build/group-tabs build/mouse-back-for
 	build/toolbar-permission
 	build/hide-toolbar-off
 	build/hide-toolbar-focus-bookmarks
-	build/little-dia-launcher
+	$(call CLEAN_PLIST,com.diapatches.little-dia-launcher.%s,build/little-dia-launcher)
+	$(call CLEAN_PLIST,com.diapatches.little-dia-suggestions.%s,build/little-dia-suggestions)
 	build/pinned-cmd-click
 	build/launch-flags
 	build/little-dia-stack
