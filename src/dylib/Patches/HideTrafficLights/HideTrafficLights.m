@@ -54,7 +54,8 @@ static void DPSidebarHeader_layout(NSView *self, SEL _cmd) {
         DPSet(self, &DPLightsKey, nil);
         return;
     }
-    if (!DPMayAdjust(stack)) return;
+    // Only the sidebar has pinned rows. Widening the corner stack gives its lone toggle room to drift.
+    if (DPIsCornerHeader(self) || !DPMayAdjust(stack)) return;
     NSRect laidOut = DPLaidOutStack(stack), frame = laidOut;
     if (NSMinX(laidOut) > DPPinnedTabsInset) {
         frame.origin.x = DPPinnedTabsInset;
@@ -79,7 +80,7 @@ static NSString *DPVerifyHideTrafficLights(DPPatch *patch) {
         NSStackView *stack = held.lastObject;
         if (![stack isKindOfClass:NSStackView.class]) continue;
         NSRect laidOut = DPLaidOutStack(stack);
-        CGFloat left = patch->on ? MIN(NSMinX(laidOut), DPPinnedTabsInset) : NSMinX(laidOut);
+        CGFloat left = patch->on && !DPIsCornerHeader(header) ? MIN(NSMinX(laidOut), DPPinnedTabsInset) : NSMinX(laidOut);
         if (fabs(NSMinX(stack.frame) - left) > 0.5) return patch->on ? @"profile button isn't in line with the pinned tabs" : @"profile button moved";
         if (fabs(NSMaxX(stack.frame) - NSMaxX(laidOut)) > 0.5) return @"header buttons moved";
     }
