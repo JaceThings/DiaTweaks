@@ -38,6 +38,13 @@ static int failures;
 - (void)draggingSession:(NSDraggingSession *)session endedAtPoint:(NSPoint)point operation:(NSDragOperation)operation { self.ends++; }
 @end
 
+@interface RenderWidgetHostViewCocoa : NSView
+@property (nonatomic) BOOL refuses;
+@end
+@implementation RenderWidgetHostViewCocoa
+- (BOOL)shouldChangeCurrentCursor { return !self.refuses; }
+@end
+
 @interface ArcWebContents : NSObject
 @property (nonatomic, strong) NSView *nativeView;
 @property (nonatomic, strong) id chosenDelegate;
@@ -72,7 +79,11 @@ static id gMadeSource, gMadePage;
 static NSWindow *gMadeWindow, *gNotedWindow;
 static NSRect gNotedLink;
 
-BOOL DPPeekKnowsHost(void) { return gKnowsHost; }
+Class DPPeekHostClass;
+BOOL DPPeekKnowsHost(void) {
+    if (gKnowsHost) DPPeekHostClass = objc_getClass(DPPeekHostViewName());
+    return gKnowsHost;
+}
 NSArray *DPPeekKnownWebContents(void) { return gPages ?: @[]; }
 void DPPeekTrackPage(id page) {
     if (page && ![gPages containsObject:page]) gPages = [(gPages ?: @[]) arrayByAddingObject:page];
@@ -265,6 +276,55 @@ static void TestDropRouting(void) {
     Reset();
 }
 
+@interface DPCursorWindow : NSWindow
+@property (nonatomic) NSPoint pointer;
+@end
+@implementation DPCursorWindow
+- (NSPoint)mouseLocationOutsideOfEventStream { return self.pointer; }
+@end
+
+static void TestCursorUnderPeek(void) {
+    gKnowsHost = YES;
+    DPPeekDragLinks.on = YES;
+    DPInstallPeekDragLinks();
+    DPCursorWindow *window = [[DPCursorWindow alloc] initWithContentRect:NSMakeRect(-30000, -30000, 600, 400)
+                                                              styleMask:NSWindowStyleMaskBorderless
+                                                                backing:NSBackingStoreBuffered
+                                                                  defer:NO];
+    window.releasedWhenClosed = NO;
+    RenderWidgetHostViewCocoa *under = [[RenderWidgetHostViewCocoa alloc] initWithFrame:window.contentView.bounds];
+    [window.contentView addSubview:under];
+    window.pointer = NSMakePoint(300, 200);
+    CHECK(under.shouldChangeCurrentCursor, "a page with no Peek over it sets the cursor");
+
+    DPTestPeekHostView *host = [[DPTestPeekHostView alloc] initWithFrame:NSMakeRect(100, 50, 400, 300)];
+    RenderWidgetHostViewCocoa *peek = [[RenderWidgetHostViewCocoa alloc] initWithFrame:host.bounds];
+    [host addSubview:peek];
+    [window.contentView addSubview:host];
+    CHECK(!under.shouldChangeCurrentCursor, "the page under a Peek leaves the cursor alone");
+    CHECK(peek.shouldChangeCurrentCursor, "the Peek's own page sets it");
+
+    peek.refuses = YES;
+    CHECK(!peek.shouldChangeCurrentCursor, "Chromium's own refusal still counts");
+    peek.refuses = NO;
+
+    window.pointer = NSMakePoint(20, 20);
+    CHECK(under.shouldChangeCurrentCursor, "a page beside the Peek still sets the cursor");
+
+    window.pointer = NSMakePoint(300, 200);
+    DPPeekDragLinks.on = NO;
+    CHECK(under.shouldChangeCurrentCursor, "with the tweak off Dia is left alone");
+    DPPeekDragLinks.on = YES;
+
+    host.hidden = YES;
+    CHECK(under.shouldChangeCurrentCursor, "a hidden Peek leaves the cursor alone");
+    host.hidden = NO;
+    [host removeFromSuperview];
+    CHECK(under.shouldChangeCurrentCursor, "closing the Peek gives the cursor back");
+
+    [window close];
+}
+
 int main(void) {
     @autoreleasepool {
         [NSApplication sharedApplication];
@@ -283,6 +343,7 @@ int main(void) {
         TestUnavailable();
         TestCardGating();
         TestDropRouting();
+        TestCursorUnderPeek();
         [window close];
     }
     if (failures) printf("%d failure(s)\n", failures);

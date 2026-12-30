@@ -282,6 +282,16 @@ static void DPPage_dragEnded(NSView *self, SEL _cmd, NSDraggingSession *session,
     DPPeekHideDragZone();
 }
 
+// Dia sends the page under a Peek every mouse move too, so both pages would set the cursor in turn.
+static BOOL DPPage_shouldChangeCurrentCursor(NSView *self, SEL _cmd) {
+    if (!DPCallOriginal(DPPage_shouldChangeCurrentCursor, self)) return NO;
+    if (!DPPeekDragLinks.on) return YES;
+    NSView *root = self.window.contentView;
+    NSView *hit = [root hitTest:[root.superview convertPoint:self.window.mouseLocationOutsideOfEventStream fromView:nil]];
+    while (hit && ![hit isKindOfClass:DPPeekHostClass]) hit = hit.superview;
+    return !hit || [self isDescendantOf:hit];
+}
+
 static void DPZoneRemember(id delegate, id webContents) {
     if (!delegate || !webContents) return;
     DPPeekTrackPage(webContents);
@@ -325,6 +335,7 @@ static void DPInstallPeekDragLinks(void) {
     DPNativePeekInstall();
     DPHook("WebContentsViewCocoa", @selector(beginDraggingSessionWithItems:event:source:), (IMP)DPPage_beginDrag);
     DPHook("WebContentsViewCocoa", @selector(draggingSession:endedAtPoint:operation:), (IMP)DPPage_dragEnded);
+    DPHook(DPDiaRenderWidget, @selector(shouldChangeCurrentCursor), (IMP)DPPage_shouldChangeCurrentCursor);
     Class page = objc_getClass(DPDiaWebContents);
     if (page && class_getInstanceMethod(page, @selector(setUIDelegate:)))
         DPHook(DPDiaWebContents, @selector(setUIDelegate:), (IMP)DPZone_setUIDelegate);
@@ -345,6 +356,9 @@ static NSString *DPVerifyPeekDragLinks(DPPatch *patch) {
     Class delegate = objc_getClass(DPDiaWebContent);
     if (delegate && !DPIsHooked(delegate, @selector(webContents:didChangeStatusText:), (IMP)DPZone_status))
         return @"Drag Links to Peek doesn't see hovered links";
+    Class widget = objc_getClass(DPDiaRenderWidget);
+    if (widget && !DPIsHooked(widget, @selector(shouldChangeCurrentCursor), (IMP)DPPage_shouldChangeCurrentCursor))
+        return @"the page under Peek can change the cursor";
     if (!patch->on && DPZonePanel) return @"the Peek card is still showing";
     return nil;
 }
