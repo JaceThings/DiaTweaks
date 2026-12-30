@@ -77,17 +77,22 @@ BOOL DPClickWithCloseStyle(NSView *content, uint8_t closeStyle, void (^click)(vo
     __attribute__((objc_precise_lifetime)) id contentController = DPViewModelDelegate(content);
     uint8_t *contentStyle = DPIvar(contentController, "closeButtonStyle");
     BOOL *deletesTab = DPIvar(contentController, "closeKeepingTabButtonDeletesTab");
+    // Dia 1.63 replaced that flag with this: 0 deletes the pinned tab, 1 keeps it, the same values as the close styles.
+    uint8_t *pinnedAction = DPIvar(contentController, "pinnedTabCloseButtonAction");
     uint8_t dia = *style, diaContentStyle = contentStyle ? *contentStyle : 0;
     BOOL diaDeletesTab = deletesTab ? *deletesTab : NO;
+    uint8_t diaPinnedAction = pinnedAction ? *pinnedAction : 0;
     *style = closeStyle;
     if (contentStyle) *contentStyle = closeStyle;
     if (deletesTab) *deletesTab = (closeStyle == DPCloseStyle);
+    if (pinnedAction) *pinnedAction = closeStyle;
     DPKeeping = YES;
     click();
     DPKeeping = NO;
     *style = dia;
     if (contentStyle) *contentStyle = diaContentStyle;
     if (deletesTab) *deletesTab = diaDeletesTab;
+    if (pinnedAction) *pinnedAction = diaPinnedAction;
     if (closeStyle == DPCloseKeepingTabStyle) {
         // Dia skips re-laying out hovered tabs after closing the page.
         __weak NSView *weakContent = content;
