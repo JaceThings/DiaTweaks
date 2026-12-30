@@ -12,23 +12,18 @@ void DPLittleDiaGo(NSWindow *window, SEL action) {
     if ([navigation respondsToSelector:action]) ((id (*)(id, SEL))objc_msgSend)(navigation, action);
 }
 
-NSDictionary *DPLittleDiaTab(NSWindow *window, NSString *action) {
-    return @{@"action" : action, @"tabId" : @(DPSessionOf(DPLittleDiaPage(window))), @"url" : DPLittleDiaURL(window)};
-}
-
 NSString *DPLittleDiaURL(NSWindow *window) {
-    NSURL *url = ((id (*)(id, SEL))objc_msgSend)(DPLittleDiaPage(window), @selector(url));
-    return [url isKindOfClass:NSURL.class] ? url.absoluteString : @"";
+    id page = DPLittleDiaPage(window);
+    NSURL *url = page ? ((id (*)(id, SEL))objc_msgSend)(page, @selector(url)) : nil;
+    if (![url isKindOfClass:NSURL.class]) return @"";
+    return url.absoluteString ?: @"";
 }
 
-void DPLittleDiaNavigate(NSWindow *window, NSString *typed) {
-    NSString *text = [typed stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
-    NSURL *url = DPAddressURL(text);
+void DPLittleDiaNavigateToURL(NSWindow *window, NSURL *url) {
+    if (!url || !DPIsLittleDiaWindow(window)) return;
     id navigation = DPNavigation(window);
-    if (url && [navigation respondsToSelector:@selector(load:initiatorOrigin:)])
-        return (void)((id (*)(id, SEL, NSURL *, id))objc_msgSend)(navigation, @selector(load:initiatorOrigin:), url, nil);
-    if (url || !text.length) return;
-    NSMutableDictionary *request = [DPLittleDiaTab(window, @"search") mutableCopy];
-    request[@"text"] = text;
-    DPSendToLittleDia(request);
+    if ([navigation respondsToSelector:@selector(load:initiatorOrigin:)]) {
+        DPTouchLittleDiaAutoClose(window);
+        ((id (*)(id, SEL, NSURL *, id))objc_msgSend)(navigation, @selector(load:initiatorOrigin:), url, nil);
+    }
 }

@@ -5,11 +5,11 @@
 
 DPPatch DPLittleDia, DPLittleDiaTabLinks, DPLittleDiaFollowRules, DPLittleDiaRemember;
 BOOL DPTesting = YES;
+NSNotificationName const DPPatchesDidChangeNotification = @"DPPatchesDidChange";
 
 static NSMutableArray<NSURL *> *gOpened;
 static NSDictionary *gOpenedNoted;
 static int gBlankOpened;
-static void (^gNewWindowAction)(void);
 static id gBrowser;
 static BOOL gShortcutRecording;
 static BOOL gAppActive = YES;
@@ -65,14 +65,16 @@ BOOL DPHideAgain(void) {
     return gFakeHideAgain;
 }
 id DPCommandBrowser(void) { return gBrowser; }
+NSArray<NSWindow *> *DPPutAwayWindows(void) { return @[]; }
+id DPBrowserOfWindow(NSWindow *window) { return nil; }
 id DPMsg(id object, SEL sel) { return [object respondsToSelector:sel] ? ((id (*)(id, SEL))objc_msgSend)(object, sel) : nil; }
-static BOOL gReady = YES;
-BOOL DPLittleDiaReady(void) { return gReady; }
+static BOOL gFakeOwnFS;
+BOOL DPLittleDiaActiveFullScreenOnScreen(NSScreen *screen) { return gFakeOwnFS; }
 NSMenuItem *DPMenuItem(NSString *title, void (^action)(void)) {
-    gNewWindowAction = [action copy];
     return [[NSMenuItem alloc] initWithTitle:title action:nil keyEquivalent:@""];
 }
 void DPOnLaunch(void (^block)(void)) { block(); }
+void DPOnQuit(void (^block)(void)) {}
 
 @interface FakeEngine : NSObject
 @property (nonatomic, copy) NSString *url;
@@ -99,17 +101,18 @@ void DPOnLaunch(void (^block)(void)) { block(); }
 @implementation FakeBrowser
 @end
 
+#import "Patches/LittleDia/Suggestions.m"
 #import "Patches/LittleDia/Launcher.m"
 #import "Patches/LittleDia/NewWindow.m"
 #import "Patches/LittleDia/Profile.m"
 
 BOOL DPIsLittleDiaWindow(NSWindow *window) { return YES; }
+BOOL DPLittleDiaWindowIsClosed(NSWindow *window) { return NO; }
 id DPLittleDiaPage(NSWindow *window) { return nil; }
 NSString *DPLittleDiaProfileName(NSWindow *window) { return @"Personal"; }
-BOOL DPSendToLittleDia(NSDictionary *request) { return YES; }
-NSDictionary *DPLittleDiaTab(NSWindow *window, NSString *action) { return @{}; }
+BOOL DPPromoteDirectLittleDiaWindow(NSWindow *window) { return YES; }
 void DPPromoteLittleDiaWindow(NSWindow *window) {}
-void DPLittleDiaGo(NSWindow *window, SEL action) {}
+void DPBeginPromoteLittleDiaWindow(NSWindow *window) {}
 void DPBringBackPutAway(NSWindow *little) {}
 NSString *DPLittleDiaURL(NSWindow *window) { return @"https://example.com"; }
 NSView *DPMakeAddressView(NSView *title) { return [NSView new]; }
@@ -122,6 +125,10 @@ NSView *DPFindView(NSView *root, BOOL (^match)(NSView *view)) {
         NSView *found = DPFindView(sub, match);
         if (found) return found;
     }
+    return nil;
+}
+NSView *DPSubview(NSView *parent, const char *name) {
+    for (NSView *view in parent.subviews) if (DPIsKind(view, name)) return view;
     return nil;
 }
 NSArray<NSView *> *DPFindViews(const char *className) { return @[]; }
@@ -154,13 +161,10 @@ void DPPopOriginalIMP(DPHookFrame *frame) {}
 @end
 
 @interface FakeColorPage : NSObject
-@property (nonatomic, strong) NSURL *url;
 @property (nonatomic, strong) FakeRGBAColor *bg;
-@property NSInteger colorReads;
 @end
 @implementation FakeColorPage
 - (id)rootBackgroundColor {
-    self.colorReads++;
     return self.bg;
 }
 @end
@@ -185,7 +189,7 @@ static void DPApp_activateIgnoringOtherApps(id self, SEL _cmd, BOOL flag) {
     gAppActive = YES;
 }
 
-static void DPResetStackTracking(void) {
+static void DPOpenLauncherFromBackground(void) {
     gActivateCalls = 0;
     gNoteCalls = 0;
     gNotedWhileInactive = NO;
@@ -200,6 +204,9 @@ static void DPResetStackTracking(void) {
     gHideAgainCalls = 0;
     gFakeHideAgain = NO;
     gOpenedNoted = nil;
+    gAppActive = NO;
+    gLastFireAt = 0;
+    DPFireLittleDiaHotKey();
 }
 
 static void DPSwapMethod(Class cls, SEL sel, IMP imp) {
@@ -208,6 +215,7 @@ static void DPSwapMethod(Class cls, SEL sel, IMP imp) {
 
 int main(void) {
     @autoreleasepool {
+        setenv("DIATWEAKS_DOMAIN", [NSString stringWithFormat:@"com.diapatches.little-dia-launcher.%d", getpid()].UTF8String, 1);
         [NSApplication sharedApplication];
         // Track the panel's visibility without ever ordering a real window onto the host's desktop or reading its cursor.
         DPSwapMethod(DPLittleDiaLauncherPanel.class, @selector(isVisible), (IMP)DPPanel_isVisible);
@@ -275,6 +283,7 @@ int main(void) {
         CHECK(!DPLittleDiaLauncherVisible(), "turning the tweak off closes the launcher");
 
         DPLittleDiaLauncher.on = NO;
+        DPLittleDiaGlobalShortcut.on = YES;
         NSMenu *mainMenu = [[NSMenu alloc] initWithTitle:@"Main"];
         NSMenuItem *fileRoot = [[NSMenuItem alloc] initWithTitle:@"File" action:nil keyEquivalent:@""];
         fileRoot.submenu = [[NSMenu alloc] initWithTitle:@"File"];
@@ -283,12 +292,12 @@ int main(void) {
         DPInstallLittleDiaNewWindow();
         DPRefreshLittleDiaNewWindow();
         CHECK(DPLittleDiaHotKeyRegistered(), "global ⌥⌘N hotkey registers when Little Dia is on and ready");
-        CHECK(gNewWindowAction != nil, "the File menu item has an action");
-        gNewWindowAction();
+        [NSApp sendAction:gItem.action to:gItem.target from:gItem];
         CHECK(gBlankOpened == 1, "with the launcher off, ⌥⌘N opens a blank Little Dia window");
 
         DPLittleDiaLauncher.on = YES;
-        gNewWindowAction();
+        gLastFireAt = 0;
+        [NSApp sendAction:gItem.action to:gItem.target from:gItem];
         CHECK(DPLittleDiaLauncherVisible(), "with the launcher on, ⌥⌘N shows the launcher");
         CHECK(gBlankOpened == 1, "no extra blank window opens");
 
@@ -299,51 +308,88 @@ int main(void) {
         CHECK(!DPLittleDiaHotKeyRegistered(), "global ⌥⌘N hotkey unregisters when Little Dia is turned off");
         DPLittleDia.on = YES;
         DPRefreshLittleDiaNewWindow();
-        CHECK(DPLittleDiaHotKeyRegistered(), "global ⌥⌘N hotkey re-registers when Little Dia is turned back on");
+        CHECK(DPLittleDiaHotKeyRegistered() && [DPFileMenu() indexOfItem:gItem] >= 0, "re-enabling restores the shortcut and menu item");
+        DPLittleDiaLauncher.on = YES;
+        gLastFireAt = 0;
+        DPFireLittleDiaHotKey();
+        CHECK(DPLittleDiaLauncherVisible(), "launcher opens immediately");
+        DPFireLittleDiaHotKey();
+        CHECK(DPLittleDiaLauncherVisible(), "double-fire within debounce window does not immediately toggle launcher closed");
+        gLastFireAt = 0;
+        DPFireLittleDiaHotKey();
+        CHECK(!DPLittleDiaLauncherVisible(), "pressing hotkey again after debounce closes launcher");
 
-        DPLittleDia.on = YES;
-        gReady = NO;
-        gLooks = 500;
+        DPLittleDia.shortcut = @"littleDiaShortcut";
+        [DPSettingsDefaults() setObject:@{} forKey:@"littleDiaShortcut"];
         DPRefreshLittleDiaNewWindow();
-        CHECK([DPFileMenu() indexOfItem:gItem] < 0, "the File menu leaves the item out while the extension isn't ready");
-        CHECK(!DPLittleDiaHotKeyRegistered(), "global ⌥⌘N hotkey unregisters while the extension isn't ready");
-        DPLittleDia.on = NO;
+        CHECK(!DPLittleDiaHotKeyRegistered() && gItem.keyEquivalent.length == 0, "clearing configured shortcut unregisters hotkey and menu key equivalent");
+        [DPSettingsDefaults() setObject:@{ @"keyCode" : @1, @"modifiers" : @(NSEventModifierFlagControl | NSEventModifierFlagCommand), @"key" : @"S" }
+                                 forKey:@"littleDiaShortcut"];
         DPRefreshLittleDiaNewWindow();
-        CHECK(!DPLittleDiaHotKeyRegistered(), "global ⌥⌘N hotkey stays unregistered when Little Dia is off");
-        DPLittleDia.on = YES;
+        CHECK(DPLittleDiaHotKeyRegistered() && [gItem.keyEquivalent isEqualToString:@"s"] && gItem.keyEquivalentModifierMask == (NSEventModifierFlagControl | NSEventModifierFlagCommand),
+              "custom configured shortcut updates both hotkey registration and File menu key equivalent");
+        [DPSettingsDefaults() setObject:@{ @"keyCode" : @49, @"modifiers" : @(NSEventModifierFlagOption | NSEventModifierFlagCommand), @"key" : @"Space" }
+                                 forKey:@"littleDiaShortcut"];
         DPRefreshLittleDiaNewWindow();
-        gReady = YES;
-        DPPumpUntil(^BOOL { return [DPFileMenu() indexOfItem:gItem] >= 0; });
-        CHECK([DPFileMenu() indexOfItem:gItem] >= 0, "turning Little Dia back on shows New Little Dia Window once the poll sees the extension ready");
-        CHECK(DPLittleDiaHotKeyRegistered(), "global ⌥⌘N hotkey registers once the poll sees the extension ready");
+        CHECK(DPLittleDiaHotKeyRegistered() && [gItem.keyEquivalent isEqualToString:@" "],
+              "named shortcut key updates both hotkey registration and File menu key equivalent");
+        [DPSettingsDefaults() removeObjectForKey:@"littleDiaShortcut"];
+        DPRefreshLittleDiaNewWindow();
+        CHECK(DPLittleDiaHotKeyRegistered() && [gItem.keyEquivalent isEqualToString:@"n"], "removing custom shortcut restores default Option-Command-N");
+
+        CHECK([DPMenuKeyEquivalent(@"←") characterAtIndex:0] == NSLeftArrowFunctionKey, "arrow binding uses the AppKit function key");
+        DPLittleDiaGlobalShortcut.on = NO;
+        DPLittleDiaGlobalShortcut.apply(&DPLittleDiaGlobalShortcut);
+        CHECK(!DPLittleDiaHotKeyRegistered(), "turning Global Shortcut off unregisters global hotkey");
+        CHECK([DPFileMenu() indexOfItem:gItem] >= 0 && [gItem.keyEquivalent isEqualToString:@"n"],
+              "turning Global Shortcut off keeps the in-app File menu shortcut active");
+        CHECK(DPLittleDiaGlobalShortcut.verify(&DPLittleDiaGlobalShortcut) == nil, "verify passes when Global Shortcut is off and unregistered");
+        DPLittleDiaLauncher.on = YES;
+        gLastFireAt = 0;
+        [NSApp sendAction:gItem.action to:gItem.target from:gItem];
+        CHECK(DPLittleDiaLauncherVisible(), "with Global Shortcut off, in-app menu action still opens launcher");
+        gLastFireAt = 0;
+        [NSApp sendAction:gItem.action to:gItem.target from:gItem];
+        CHECK(!DPLittleDiaLauncherVisible(), "with Global Shortcut off, in-app menu action toggles launcher closed");
+        DPLittleDiaLauncher.on = NO;
+        int blankInApp = gBlankOpened;
+        gLastFireAt = 0;
+        [NSApp sendAction:gItem.action to:gItem.target from:gItem];
+        CHECK(gBlankOpened == blankInApp + 1, "with Global Shortcut off and launcher off, in-app menu action still opens blank window");
+        DPLittleDiaGlobalShortcut.on = YES;
+        DPLittleDiaGlobalShortcut.apply(&DPLittleDiaGlobalShortcut);
+        CHECK(DPLittleDiaHotKeyRegistered(), "turning Global Shortcut back on re-registers global hotkey");
 
         DPLittleDiaLauncher.on = YES;
+        gLastFireAt = 0;
         DPFireLittleDiaHotKey();
-        CHECK(DPLittleDiaLauncherVisible(), "global ⌥⌘N opens the launcher when Ask Where to Go First is on");
+        CHECK(DPLittleDiaLauncherVisible(), "global hotkey opens the launcher when Ask Where to Go First is on");
+        gLastFireAt = 0;
         DPFireLittleDiaHotKey();
-        CHECK(!DPLittleDiaLauncherVisible(), "global ⌥⌘N toggles the launcher closed when pressed again");
+        CHECK(!DPLittleDiaLauncherVisible(), "global hotkey toggles the launcher closed when pressed again");
 
         DPLittleDiaLauncher.on = NO;
         int blankBefore = gBlankOpened;
+        gLastFireAt = 0;
         DPFireLittleDiaHotKey();
         CHECK(gBlankOpened == blankBefore + 1 && !DPLittleDiaLauncherVisible(),
-              "global ⌥⌘N opens a blank Little Dia window when Ask Where to Go First is off");
+              "global hotkey opens a blank Little Dia window when Ask Where to Go First is off");
 
         gShortcutRecording = YES;
         DPLittleDiaLauncher.on = YES;
+        gLastFireAt = 0;
         DPFireLittleDiaHotKey();
-        CHECK(!DPLittleDiaLauncherVisible(), "global ⌥⌘N does not open the launcher while recording a shortcut");
+        CHECK(!DPLittleDiaLauncherVisible(), "global hotkey does not open the launcher while recording a shortcut");
         DPLittleDiaLauncher.on = NO;
         blankBefore = gBlankOpened;
+        gLastFireAt = 0;
         DPFireLittleDiaHotKey();
-        CHECK(gBlankOpened == blankBefore, "global ⌥⌘N does not open a blank window while recording a shortcut");
+        CHECK(gBlankOpened == blankBefore, "global hotkey does not open a blank window while recording a shortcut");
         gShortcutRecording = NO;
 
         DPLittleDiaLauncher.on = YES;
         gFakeNotedStack = @{ @"source" : @4242, @"stack" : @[ @{ @"number" : @99, @"pid" : @4242 } ] };
-        DPResetStackTracking();
-        gAppActive = NO;
-        DPFireLittleDiaHotKey();
+        DPOpenLauncherFromBackground();
         CHECK(DPLittleDiaLauncherVisible(), "global ⌥⌘N from a background app opens the launcher");
         CHECK(gNoteCalls == 1 && gNotedWhileInactive, "launcher captures the window stack before activating Dia");
         CHECK(gActivateCalls == 1 && gAppActive, "launcher activates Dia when invoked from a background app");
@@ -359,34 +405,27 @@ int main(void) {
               "submitting passes the preserved background stack and source PID to DPOpenLinkInLittleDiaFrom");
         CHECK(gReturnCalls == 0, "submitting does not return focus to the source app");
 
-        DPResetStackTracking();
-        gAppActive = NO;
-        DPFireLittleDiaHotKey();
+        DPOpenLauncherFromBackground();
         CHECK(DPLittleDiaLauncherVisible(), "re-opening from background opens the launcher before Escape");
         [controller control:controller.field textView:[NSTextView new] doCommandBySelector:@selector(cancelOperation:)];
         CHECK(!DPLittleDiaLauncherVisible(), "Escape closes the background-invoked launcher");
         CHECK(gReturnCalls == 1 && gReturnedPID == 4242 && gReturnedWindow == controller.panel && [gReturnedStack isEqual:gFakeNotedStack[@"stack"]],
               "Escape returns focus to the source app");
 
-        DPResetStackTracking();
-        gAppActive = NO;
-        DPFireLittleDiaHotKey();
+        DPOpenLauncherFromBackground();
         CHECK(DPLittleDiaLauncherVisible(), "re-opening from background opens the launcher before toggling closed");
+        gLastFireAt = 0;
         DPFireLittleDiaHotKey();
         CHECK(!DPLittleDiaLauncherVisible(), "pressing ⌥⌘N again closes the background-invoked launcher");
         CHECK(gReturnCalls == 1 && gReturnedPID == 4242, "pressing ⌥⌘N again returns focus to the source app");
 
-        DPResetStackTracking();
-        gAppActive = NO;
-        DPFireLittleDiaHotKey();
+        DPOpenLauncherFromBackground();
         CHECK(DPLittleDiaLauncherVisible(), "re-opening from background opens the launcher before resigning key");
         [controller windowDidResignKey:[NSNotification notificationWithName:NSWindowDidResignKeyNotification object:controller.panel]];
         CHECK(!DPLittleDiaLauncherVisible(), "resigning key closes the background-invoked launcher");
         CHECK(gReturnCalls == 0, "passive key resignation does not yank focus back to the source app");
 
-        DPResetStackTracking();
-        gAppActive = NO;
-        DPFireLittleDiaHotKey();
+        DPOpenLauncherFromBackground();
         CHECK(DPLittleDiaLauncherVisible(), "re-opening from background opens the launcher before resigning active");
         gAppActive = NO;
         [NSNotificationCenter.defaultCenter postNotificationName:NSApplicationDidResignActiveNotification object:NSApp];
@@ -435,34 +474,63 @@ int main(void) {
         tabsRoot.submenu = tabsMenu;
         [mainMenu addItem:tabsRoot];
 
+        NSWindow *profWin = [[NSWindow alloc] initWithContentRect:NSMakeRect(-30000, -30000, 200, 40)
+                                                        styleMask:NSWindowStyleMaskBorderless backing:NSBackingStoreBuffered defer:NO];
         NSButton *profBtn = DPMakeProfilesButton();
+        [profWin.contentView addSubview:profBtn];
         DPShowProfiles(profBtn);
         CHECK(tabsDel.updates == 1 && moveDel.updates == 1, "DPShowProfiles updates Tabs and Move to Profile menus once total, not once per profile");
         CHECK(gPoppedBarMenu.numberOfItems == 4 && gPoppedBarMenu.itemArray[0].image == img && gPoppedBarMenu.itemArray[3].image == img,
               "DPShowProfiles attaches every profile image from the hoisted submenu");
 
+        NSWindow *barWin = [[NSWindow alloc] initWithContentRect:NSMakeRect(-30000, -30000, 400, 40)
+                                                       styleMask:NSWindowStyleMaskBorderless backing:NSBackingStoreBuffered defer:NO];
+        barWin.alphaValue = 0;
+        barWin.ignoresMouseEvents = YES;
         NSView *barRow = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 400, 40)];
         NSView *titleView = [[NSView alloc] initWithFrame:NSMakeRect(80, 6, 200, 28)];
         [barRow addSubview:titleView];
+        [barWin.contentView addSubview:barRow];
         DPLittleBar *bar = DPMakeBar(titleView);
-        CHECK(fabs(bar.timer.timeInterval - 1.0) < 0.001, "DPMakeBar schedules its safety timer at 1.0 s, not 0.25 s");
-        [bar.timer invalidate];
+        CHECK(bar.timer == nil, "DPMakeBar does not run a polling timer while window is hidden");
+        [barWin orderFront:nil];
+        DPEnsureBarTimer(bar);
+        CHECK(fabs(bar.timer.timeInterval - 2.0) < 0.001 && bar.timer.tolerance >= 0.49,
+              "DPMakeBar schedules its relaxed safety timer at 2.0 s with >=0.5 s tolerance when visible");
+        DPStopBarTimer(bar);
+        CHECK(bar.timer == nil, "DPStopBarTimer clears the bar timer cleanly");
+        [barWin orderOut:nil];
 
         FakeRGBAColor *dark = [FakeRGBAColor new];
         dark.r = 0.1f; dark.g = 0.1f; dark.b = 0.15f; dark.a = 1.0f;
         FakeColorPage *page = [FakeColorPage new];
-        page.url = [NSURL URLWithString:@"https://example.com/one"];
         page.bg = dark;
         DPMatchPage(barRow, page);
-        CHECK(page.colorReads == 1 && barRow.layer.backgroundColor != NULL, "first DPMatchPage samples page color and tints bar");
+        CHECK([barRow.appearance.name isEqual:NSAppearanceNameDarkAqua], "dark page tints the toolbar");
+        dark.r = dark.g = dark.b = 1;
         DPMatchPage(barRow, page);
-        DPMatchPage(barRow, page);
-        CHECK(page.colorReads == 1, "repeated DPMatchPage with unchanged URL skips DPPageColor Chromium calls");
-        page.url = [NSURL URLWithString:@"https://example.com/two"];
-        DPMatchPage(barRow, page);
-        CHECK(page.colorReads == 2, "changing page URL re-samples DPPageColor");
+        CHECK([barRow.appearance.name isEqual:NSAppearanceNameAqua], "late page color updates without another navigation");
         DPMatchPage(barRow, nil);
         CHECK(barRow.layer.backgroundColor == NULL && barRow.appearance == nil, "DPMatchPage(row, nil) clears bar tint and appearance");
+
+        // The launcher should stay on the fullscreen Space that opened it.
+        gFakeOwnFS = YES;
+        DPLittleDiaLauncher.on = YES;
+        DPToggleLittleDiaLauncher();
+        DPDrainMainQueue(0.05);
+        CHECK(controller.overFullScreen && (controller.panel.collectionBehavior & NSWindowCollectionBehaviorCanJoinAllSpaces) == 0
+              && (controller.panel.collectionBehavior & NSWindowCollectionBehaviorFullScreenAuxiliary) != 0,
+              "launcher on own Dia fullscreen sets overFullScreen and pins without CanJoinAllSpaces");
+        DPLittleDiaBackground *surface = (DPLittleDiaBackground *)controller.panel.contentView;
+        CHECK(surface.layer.masksToBounds && surface.layer.cornerRadius > 0, "launcher clips its themed surface to rounded corners");
+        surface.surfaceColor = NSColor.redColor;
+        CHECK(CGColorEqualToColor(surface.layer.backgroundColor, NSColor.redColor.CGColor), "launcher applies the profile surface");
+        surface.surfaceColor = nil;
+        CHECK(!CGColorEqualToColor(surface.layer.backgroundColor, NSColor.redColor.CGColor), "a missing profile clears the previous tint");
+        controller.field.stringValue = @"https://example.com/own-fs";
+        [controller submit];
+        CHECK(!DPLittleDiaLauncherVisible(), "submitting from own Dia fullscreen closes launcher");
+        gFakeOwnFS = NO;
 
         if (failures) return 1;
         puts("PASS: Little Dia launcher opens, resolves URLs and searches, and dismisses cleanly");

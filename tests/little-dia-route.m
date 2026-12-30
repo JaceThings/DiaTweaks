@@ -1,85 +1,198 @@
 #import "Patches/LittleDia/Route.m"
 #import "Patches/LittleDia/Stack.m"
-#import "Patches/LittleDia/Extension.m"
+#import "Patches/LittleDia/Bridge.m"
+#import "Patches/LittleDia/Rules.m"
 
-DPPatch DPLittleDia, DPLittleDiaFollowRules, DPLittleDiaRemember;
+DPPatch DPLittleDia, DPLittleDiaFollowRules, DPLittleDiaRemember, DPLittleDiaRememberPosition;
 
-static NSRect gSavedFrame;
-static NSMutableArray<NSDictionary *> *gExpected;
+static NSMutableArray<NSDictionary *> *gClaimed;
 static NSMutableArray<NSAppleEventDescriptor *> *gOriginalEvents;
 static NSMutableArray<NSArray<NSURL *> *> *gOriginalOpenURLs;
 static id gCommandBrowser;
 static NSMapTable<NSWindow *, id> *gBrowserByWindow;
+static NSMapTable<id, id> *gBrowserByPage;
 static NSHashTable<NSWindow *> *gLittleWindows;
+static NSMutableArray<NSWindow *> *gPopupPool;
+static NSArray<NSValue *> *gLastOpenFrames;
+static BOOL gAllowDirectOpen = YES, gAttach = YES, gClaim = YES, gPending, gPromoted;
+static NSString *gSupport;
+static NSString *gDropped;
+static int gCreatedTabs;
 
-NSSize DPLittleDiaSize(void) { return NSMakeSize(1000, 700); }
-NSRect DPLittleDiaSavedFrame(void) { return gSavedFrame; }
 BOOL DPTabsAtTop(NSWindow *window) { return NO; }
 void DPPutLittleDiaOver(NSWindow *little, NSWindow *window) {}
 void DPEditLittleDiaAddress(NSWindow *window) {}
 BOOL DPIsLittleDiaWindow(NSWindow *window) { return [gLittleWindows containsObject:window]; }
-void DPLoadExtension(NSString *folder) {}
-void DPDropExtension(NSString *folder) {}
-NSString *DPAppSupport(NSString *path) { return [@"/nonexistent" stringByAppendingPathComponent:path]; }
+BOOL DPLittleDiaWindowIsPromoted(NSWindow *window) { return gPromoted; }
+BOOL DPLittleDiaWindowIsPromotionPending(NSWindow *window) { return gPending; }
+BOOL DPLittleDiaWindowIsClosed(NSWindow *window) { return NO; }
+BOOL DPLittleDiaWindowIsMediaFullScreen(NSWindow *window) { return NO; }
+BOOL DPLittleDiaActiveFullScreenOnScreen(NSScreen *screen) { return NO; }
+NSWindow *DPLittleDiaBackingPopup(NSWindow *window) { return window; }
+NSWindow *DPActiveLittleDiaWindow(NSWindow *window) { return window; }
+NSRect DPLittleDiaComputeFrame(NSArray<NSValue *> *screenFrames, NSArray<NSValue *> *visibleFrames, NSPoint mouse, NSArray<NSValue *> *openLittleFrames) {
+    gLastOpenFrames = [openLittleFrames copy];
+    return visibleFrames.count ? visibleFrames[0].rectValue : NSMakeRect(0, 0, 960, 680);
+}
+id DPLittleDiaPage(NSWindow *window) {
+    for (NSDictionary *claim in gClaimed) if (claim[@"window"] == window) return claim[@"page"];
+    return nil;
+}
+NSString *DPLittleDiaURL(NSWindow *window) { return @""; }
+NSURL *DPAddressURL(NSString *typed) { return [NSURL URLWithString:typed]; }
+void DPBeginPromoteLittleDiaWindow(NSWindow *window) { gPending = YES; }
+void DPCancelPromoteLittleDiaWindow(NSWindow *window) { gPending = NO; }
+void DPPromoteLittleDiaWindow(NSWindow *window) { gPending = NO; gPromoted = YES; }
+void DPDropExtension(NSString *folder) { gDropped = folder; }
+NSString *DPAppSupport(NSString *path) { return gSupport; }
 id DPCommandBrowser(void) { return gCommandBrowser; }
-id DPBrowserOfWindow(NSWindow *window) { return [gBrowserByWindow objectForKey:window]; }
+id DPBrowserOfWindow(NSWindow *window) { return window ? [gBrowserByWindow objectForKey:window] : nil; }
+NSWindow *DPBrowserWindow(id browser) { return nil; }
+id DPBrowserOfContents(id contents) { return contents ? [gBrowserByPage objectForKey:contents] : nil; }
+
+BOOL DPLittleDiaIsPopupBrowser(id browser) {
+    if (!browser || ![browser respondsToSelector:@selector(type)]) return NO;
+    long t = ((long (*)(id, SEL))objc_msgSend)(browser, @selector(type));
+    return t == 1 || t == 2;
+}
+
+NSWindow *DPLittleDiaNativeWindowOfPage(id page) {
+    if (!page || ![page respondsToSelector:@selector(nativeView)]) return nil;
+    NSView *v = DPMsg(page, @selector(nativeView));
+    return [v isKindOfClass:NSView.class] ? v.window : nil;
+}
+
+BOOL DPClaimDirectLittleDiaWindow(NSWindow *window, id browser, id page, NSRect frame, NSDictionary *noted, void (^claimed)(NSWindow *window)) {
+    if (!gClaim) return NO;
+    [gLittleWindows addObject:window];
+    [gClaimed addObject:@{
+        @"window" : window,
+        @"browser" : browser,
+        @"page" : page,
+        @"frame" : [NSValue valueWithRect:frame],
+    }];
+    if (claimed) claimed(window);
+    return YES;
+}
 
 static NSEventModifierFlags DPEvent_modifierFlags(id self, SEL _cmd) { return 0; }
 static NSPoint DPEvent_mouseLocation(id self, SEL _cmd) { return NSMakePoint(-100000, -100000); }
 
-void DPExpectLittleDiaWindow(NSRect frame, NSDictionary *noted, void (^missed)(void), void (^claimed)(NSWindow *window)) {
-    [gExpected addObject:@{@"frame" : [NSValue valueWithRect:frame], @"missed" : [missed copy], @"url" : noted[@"url"] ?: NSNull.null}];
-}
-
 NSNotificationName const DPPatchesDidChangeNotification = @"DPPatchesDidChange";
 
-@interface FakeExtInfo : NSObject
-@property BOOL enabled;
+@interface _TtC5Popup19PlatformPopupWindow : NSWindow
+@property int closes;
 @end
-@implementation FakeExtInfo
+@implementation _TtC5Popup19PlatformPopupWindow
+- (void)performClose:(id)sender { self.closes++; }
 @end
 
-@interface FakeExtensions : NSObject
-@property BOOL extensionSystemReady;
-@property NSInteger infoProbes;
-@property (nonatomic, strong) FakeExtInfo *info;
+@interface ArcWebContentsConfiguration : NSObject
 @end
-@implementation FakeExtensions
-- (BOOL)isExtensionSystemReady { return self.extensionSystemReady; }
-- (id)getExtensionInfo:(NSString *)extID {
-    self.infoProbes++;
-    return self.info;
-}
+@implementation ArcWebContentsConfiguration
 @end
 
 @interface FakeContext : NSObject
-@property (nonatomic, strong) FakeExtensions *extensions;
+@property (nonatomic, copy) NSString *userVisibleName;
 @end
 @implementation FakeContext
 @end
 
-@interface FakeBrowser : NSObject
-@property (nonatomic, copy) NSString *label;
-@property (nonatomic, strong) FakeContext *context;
-@property (nonatomic, strong) NSMutableArray<NSString *> *sentPayloads;
+@interface FakeNav : NSObject
+@property (nonatomic, strong) NSMutableArray<NSURL *> *loadedURLs;
 @end
+@implementation FakeNav
+- (instancetype)init {
+    if ((self = [super init])) _loadedURLs = [NSMutableArray array];
+    return self;
+}
+- (id)load:(NSURL *)url initiatorOrigin:(id)origin {
+    if (url) [self.loadedURLs addObject:url];
+    return nil;
+}
+@end
+
+@interface FakePage : NSObject
+@property (nonatomic, strong) NSURL *url;
+@property BOOL closed;
+@property (nonatomic, strong) FakeNav *navigationController;
+@property (nonatomic, strong) NSView *nativeView;
+@end
+@implementation FakePage
+- (void)closeWithForegroundCommitTiming:(NSInteger)timing { self.closed = YES; }
+- (void)close { self.nativeView = nil; self.navigationController = nil; }
+@end
+
+@interface FakeBrowser : NSObject
+@property BOOL transfer, notify;
+@property long type;
+@property (nonatomic, strong) FakeContext *context;
+@property (nonatomic, strong) id delegate;
+@property (nonatomic, strong) NSMutableArray<FakePage *> *createdPages;
+@end
+id DPGroupingDelegate(id browser) { return [(FakeBrowser *)browser delegate]; }
 @implementation FakeBrowser
-- (instancetype)initWithLabel:(NSString *)label ready:(BOOL)ready enabled:(BOOL)enabled {
+- (void)takeOwnershipOfWebContents:(FakePage *)page {
+    if (!self.transfer) return;
+    [gBrowserByPage setObject:self forKey:page];
+    if (self.notify) DPNoteLittleDiaDidCreateWebContents(self, page);
+}
+- (instancetype)initWithLabel:(NSString *)label type:(long)type {
     if (!(self = [super init])) return nil;
-    _label = [label copy];
-    _sentPayloads = [NSMutableArray array];
-    FakeExtInfo *info = [FakeExtInfo new];
-    info.enabled = enabled;
-    FakeExtensions *exts = [FakeExtensions new];
-    exts.extensionSystemReady = ready;
-    exts.info = info;
+    _type = type;
+    _createdPages = [NSMutableArray array];
     FakeContext *ctx = [FakeContext new];
-    ctx.extensions = exts;
+    ctx.userVisibleName = label;
     _context = ctx;
     return self;
 }
-- (void)triggerExtensionOmniboxInput:(NSString *)extID inputText:(NSString *)text disposition:(long)disposition {
-    [self.sentPayloads addObject:text];
+- (id)createWebContents:(id)cfg {
+    FakePage *p = [FakePage new];
+    p.navigationController = [FakeNav new];
+    [self.createdPages addObject:p];
+    [gBrowserByPage setObject:self forKey:p];
+    return p;
+}
+@end
+
+@interface FakeBrowserDelegate : NSObject
+@end
+@implementation FakeBrowserDelegate
+- (void)browser:(FakeBrowser *)browser didCreateNewWebContents:(FakePage *)page isActive:(BOOL)active {
+    if (!browser.type) { gCreatedTabs++; return; }
+    if (!gAttach) return;
+    _TtC5Popup19PlatformPopupWindow *w = [[_TtC5Popup19PlatformPopupWindow alloc] initWithContentRect:NSMakeRect(-30000, -30000, 400, 300)
+                                                                                              styleMask:NSWindowStyleMaskBorderless
+                                                                                                backing:NSBackingStoreBuffered defer:NO];
+    NSView *v = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 100, 100)];
+    [w.contentView addSubview:v];
+    page.nativeView = v;
+    [gPopupPool addObject:w];
+}
+@end
+
+@interface FakeAppDelegate : NSObject
+@end
+@implementation FakeAppDelegate
+- (void)didCreateNewBrowser:(FakeBrowser *)browser {
+    browser.delegate = [FakeBrowserDelegate new];
+}
+@end
+
+@interface FakeArcApp : NSObject
+@property (nonatomic, strong) NSMutableArray<FakeBrowser *> *openedPopups;
+@end
+@implementation FakeArcApp
+- (instancetype)init {
+    if ((self = [super init])) _openedPopups = [NSMutableArray array];
+    return self;
+}
+- (id)createPopupBrowser:(FakeContext *)ctx withDelegate:(id)del {
+    if (!gAllowDirectOpen) return nil;
+    FakeBrowser *b = [[FakeBrowser alloc] initWithLabel:ctx.userVisibleName type:1];
+    b.context = ctx;
+    [self.openedPopups addObject:b];
+    return b;
 }
 @end
 
@@ -102,7 +215,6 @@ NSNotificationName const DPPatchesDidChangeNotification = @"DPPatchesDidChange";
 @end
 
 static int failures;
-
 static void expect(BOOL ok, NSString *what) {
     if (ok) return;
     failures++;
@@ -144,10 +256,6 @@ static NSAppleEventDescriptor *makeGetURL(NSString *url, pid_t senderPID, BOOL s
     return makeEvent(kInternetEventClass, kAEGetURL, url ? [NSAppleEventDescriptor descriptorWithString:url] : nil, senderPID, setSenderPID, nil);
 }
 
-static NSDictionary *parseJSON(NSString *text) {
-    return [NSJSONSerialization JSONObjectWithData:[text dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil];
-}
-
 static NSWindow *invisibleWindow(void) {
     NSWindow *w = [[NSWindow alloc] initWithContentRect:NSMakeRect(-30000, -30000, 100, 100)
                                               styleMask:NSWindowStyleMaskBorderless backing:NSBackingStoreBuffered defer:NO];
@@ -156,16 +264,20 @@ static NSWindow *invisibleWindow(void) {
     return w;
 }
 
-static void reset(FakeBrowser *browser) {
-    [gExpected removeAllObjects];
+static void reset(FakeBrowser *browser, FakeArcApp *arcApp) {
+    [gClaimed removeAllObjects];
     [gOriginalEvents removeAllObjects];
     [gOriginalOpenURLs removeAllObjects];
-    [browser.sentPayloads removeAllObjects];
+    [arcApp.openedPopups removeAllObjects];
+    [gPopupPool removeAllObjects];
     [gBrowserByWindow removeAllObjects];
+    [gBrowserByPage removeAllObjects];
     [DPPutAway removeAllObjects];
     [DPVeiled removeAllObjects];
+    gLastNormalBrowser = nil;
     gCommandBrowser = browser;
-    gSavedFrame = NSZeroRect;
+    gAllowDirectOpen = gAttach = gClaim = YES;
+    gPromoted = gPending = NO;
     DPLittleDia.on = YES;
     DPLittleDiaFollowRules.on = NO;
     DPLittleDiaRemember.on = NO;
@@ -174,188 +286,214 @@ static void reset(FakeBrowser *browser) {
 int main(void) {
     @autoreleasepool {
         [NSApplication sharedApplication];
-        // Held Option sends links to a tab, and the pointer picks the screen: neither may come from the host.
         DPHookClass(object_getClass(NSEvent.class), @selector(modifierFlags), (IMP)DPEvent_modifierFlags);
         DPHookClass(object_getClass(NSEvent.class), @selector(mouseLocation), (IMP)DPEvent_mouseLocation);
-        gExpected = [NSMutableArray array];
+        gClaimed = [NSMutableArray array];
         gOriginalEvents = [NSMutableArray array];
         gOriginalOpenURLs = [NSMutableArray array];
+        gPopupPool = [NSMutableArray array];
         gBrowserByWindow = [NSMapTable weakToStrongObjectsMapTable];
+        gBrowserByPage = [NSMapTable weakToStrongObjectsMapTable];
         gLittleWindows = [NSHashTable weakObjectsHashTable];
         DPPutAway = [NSMutableArray array];
         DPVeiled = [NSMapTable weakToStrongObjectsMapTable];
-        gExtensionID = @"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
         gLaunchedAt = NSProcessInfo.processInfo.systemUptime - 60;
+
+        FakeArcApp *arcApp = [FakeArcApp new];
+        FakeAppDelegate *arcAppDel = [FakeAppDelegate new];
+        gArcApp = arcApp;
+        gArcAppDelegate = arcAppDel;
 
         DPInstallLittleDiaRoute();
         _TtC13OpenURLClient19OpenURLEventManager *manager = [_TtC13OpenURLClient19OpenURLEventManager new];
         _TtC15BoostBrowserMac11AppDelegate *delegate = [_TtC15BoostBrowserMac11AppDelegate new];
-        FakeBrowser *browser = [[FakeBrowser alloc] initWithLabel:@"main" ready:YES enabled:YES];
+        FakeBrowser *browser = [[FakeBrowser alloc] initWithLabel:@"main" type:0];
+        browser.delegate = [FakeBrowserDelegate new];
+        gSupport = [NSTemporaryDirectory() stringByAppendingPathComponent:NSUUID.UUID.UUIDString];
+        NSFileManager *files = NSFileManager.defaultManager;
+        for (NSString *name in @[ @"little-dia-97db8552", @"little-dia-backup" ])
+            [files createDirectoryAtPath:[gSupport stringByAppendingPathComponent:name] withIntermediateDirectories:YES attributes:nil error:nil];
+        DPDropLegacyLittleDiaExtensions();
+        expect([gDropped.lastPathComponent isEqual:@"little-dia-97db8552"] && ![files fileExistsAtPath:gDropped]
+               && [files fileExistsAtPath:[gSupport stringByAppendingPathComponent:@"little-dia-backup"]], @"remove only generated extension directories");
+        [files removeItemAtPath:gSupport error:nil];
+
+        reset(browser, arcApp);
+        NSURL *same = [NSURL URLWithString:@"https://example.com/same"];
+        DPOpenLinkInLittleDia(same);
+        DPOpenLinkInLittleDia(same);
+        expect(gClaimed.count == 2 && gClaimed[0][@"page"] != gClaimed[1][@"page"]
+               && gClaimed[0][@"window"] != gClaimed[1][@"window"], @"identical links have independent pages and windows");
+        if (gClaimed.count == 2) {
+            _TtC5Popup19PlatformPopupWindow *w = gClaimed[0][@"window"];
+            expect(!DPPromoteDirectLittleDiaWindow(w) && !gPending && !w.closes && !gCreatedTabs, @"failed transfer leaves the popup intact");
+            browser.transfer = browser.notify = YES;
+            expect(DPPromoteDirectLittleDiaWindow(w) && gPromoted && w.closes == 1 && !gCreatedTabs
+                   && DPBrowserOfContents(gClaimed[0][@"page"]) == browser, @"promote exact page without duplicate delegate callback");
+            gPromoted = browser.notify = NO;
+            expect(DPPromoteDirectLittleDiaWindow(gClaimed[1][@"window"]) && gCreatedTabs == 1, @"deliver missing transfer callback once");
+        }
+        for (int i = 0; i < 2; i++) {
+            reset(browser, arcApp);
+            gAttach = i == 1;
+            gClaim = !gAttach;
+            DPOpenLinkInLittleDia(same);
+            FakePage *page = arcApp.openedPopups.lastObject.createdPages.lastObject;
+            expect(page && !page.navigationController && !gClaimed.count, @"failed attachment or claim closes the page");
+        }
         NSAppleEventDescriptor *nullReply = [NSAppleEventDescriptor nullDescriptor];
 
-        reset(browser);
+        reset(browser, arcApp);
         [manager handleEvent:makeGetURL(@"https://docs.ankiweb.net/intro.html", getpid() + 1, YES) withReplyEvent:nullReply];
-        expect(browser.sentPayloads.count == 1 && gOriginalEvents.count == 0, @"external https GURL routes to Little Dia");
-        expect([parseJSON(browser.sentPayloads[0])[@"url"] isEqual:@"https://docs.ankiweb.net/intro.html"], @"URL preserved");
-        expect(gExpected.count == 1 && [gExpected[0][@"url"] isEqual:@"https://docs.ankiweb.net/intro.html"], @"the expected window carries its request's URL");
+        expect(gClaimed.count == 1 && gOriginalEvents.count == 0, @"external https GURL routes directly to Little Dia");
+        if (gClaimed.count == 1) {
+            FakePage *p = gClaimed[0][@"page"];
+            expect(p.navigationController.loadedURLs.count == 1
+                   && [p.navigationController.loadedURLs[0].absoluteString isEqual:@"https://docs.ankiweb.net/intro.html"],
+                   @"direct route navigates straight to target URL with no bootstrap bounce");
+        }
 
-        reset(browser);
+        reset(browser, arcApp);
         [manager handleEvent:makeGetURL(@"  HTTPS://jisho.org/search/食べる [1] \n", getpid() + 1, YES) withReplyEvent:nullReply];
-        expect(browser.sentPayloads.count == 1 && gOriginalEvents.count == 0, @"trimmed Unicode/spaced URL routes to Little Dia");
-        NSString *encoded = parseJSON(browser.sentPayloads[0])[@"url"];
-        expect([encoded hasPrefix:@"HTTPS://jisho.org/search/"] && [encoded containsString:@"%20"], @"invalid characters percent-encoded");
+        expect(gClaimed.count == 1 && gOriginalEvents.count == 0, @"trimmed Unicode/spaced URL routes to Little Dia");
+        if (gClaimed.count == 1) {
+            FakePage *p = gClaimed[0][@"page"];
+            NSString *encoded = p.navigationController.loadedURLs.firstObject.absoluteString ?: @"";
+            expect([encoded hasPrefix:@"HTTPS://jisho.org/search/"] && [encoded containsString:@"%20"],
+                   @"invalid characters percent-encoded in target URL");
+        }
 
-        reset(browser);
+        reset(browser, arcApp);
         NSAppleEventDescriptor *list1 = [NSAppleEventDescriptor listDescriptor];
         [list1 insertDescriptor:[NSAppleEventDescriptor descriptorWithString:@"https://example.com/one"] atIndex:1];
         [manager handleEvent:makeEvent(kInternetEventClass, kAEGetURL, list1, getpid() + 1, YES, nil) withReplyEvent:nullReply];
-        expect(browser.sentPayloads.count == 1 && gOriginalEvents.count == 0, @"1-item typeAEList routes to Little Dia");
+        expect(gClaimed.count == 1 && gOriginalEvents.count == 0, @"1-item typeAEList routes to Little Dia");
 
-        reset(browser);
+        reset(browser, arcApp);
         NSAppleEventDescriptor *list2 = [NSAppleEventDescriptor listDescriptor];
         [list2 insertDescriptor:[NSAppleEventDescriptor descriptorWithString:@"https://example.com/a"] atIndex:1];
         [list2 insertDescriptor:[NSAppleEventDescriptor descriptorWithString:@"https://example.com/b"] atIndex:2];
         [manager handleEvent:makeEvent(kInternetEventClass, kAEGetURL, list2, getpid() + 1, YES, nil) withReplyEvent:nullReply];
-        expect(browser.sentPayloads.count == 2 && gOriginalEvents.count == 0, @"2-item typeAEList routes both URLs to Little Dia");
-        expect(gExpected.count == 2 && [gExpected[0][@"url"] isEqual:@"https://example.com/a"] && [gExpected[1][@"url"] isEqual:@"https://example.com/b"],
-               @"each expected window carries its own link's URL");
+        expect(gClaimed.count == 2 && gOriginalEvents.count == 0, @"2-item typeAEList routes both URLs to Little Dia");
+        if (gClaimed.count == 2) {
+            expect(gClaimed[0][@"window"] != gClaimed[1][@"window"], @"multi-link AEList creates distinct popup windows");
+            FakePage *p0 = gClaimed[0][@"page"], *p1 = gClaimed[1][@"page"];
+            expect([p0.navigationController.loadedURLs.firstObject.absoluteString isEqual:@"https://example.com/a"]
+                   && [p1.navigationController.loadedURLs.firstObject.absoluteString isEqual:@"https://example.com/b"],
+                   @"each direct popup receives its own link URL");
+        }
 
-        reset(browser);
+        reset(browser, arcApp);
         [manager handleEvent:makeGetURL(@"file:///tmp/notes.html", getpid() + 1, YES) withReplyEvent:nullReply];
         [manager handleEvent:makeGetURL(@"mailto:test@example.com", getpid() + 1, YES) withReplyEvent:nullReply];
         [manager handleEvent:makeEvent(kCoreEventClass, kAEOpenDocuments, [NSAppleEventDescriptor descriptorWithString:@"https://example.com"], getpid() + 1, YES, nil) withReplyEvent:nullReply];
-        expect(browser.sentPayloads.count == 0 && gOriginalEvents.count == 3, @"non-web schemes and non-GURL pass straight through");
+        expect(gClaimed.count == 0 && gOriginalEvents.count == 3, @"non-web schemes and non-GURL pass straight through");
 
-        reset(browser);
+        reset(browser, arcApp);
         [manager handleEvent:makeGetURL(@"https://example.com/self-spid", getpid(), YES) withReplyEvent:nullReply];
-        expect(browser.sentPayloads.count == 0 && gOriginalEvents.count == 1, @"self-sent GURL via keySenderPIDAttr stays a tab");
+        expect(gClaimed.count == 0 && gOriginalEvents.count == 1, @"self-sent GURL via keySenderPIDAttr stays a tab");
 
-        reset(browser);
+        reset(browser, arcApp);
         pid_t me = getpid();
         NSAppleEventDescriptor *targetSelf = [NSAppleEventDescriptor descriptorWithDescriptorType:typeKernelProcessID bytes:&me length:sizeof(me)];
         [manager handleEvent:makeEvent(kInternetEventClass, kAEGetURL, [NSAppleEventDescriptor descriptorWithString:@"https://example.com/target-self"], 0, NO, targetSelf) withReplyEvent:nullReply];
-        expect(browser.sentPayloads.count == 1 && gOriginalEvents.count == 0, @"incoming GURL targeted at self without spid still routes to Little Dia");
+        expect(gClaimed.count == 1 && gOriginalEvents.count == 0, @"incoming GURL targeted at self without spid still routes to Little Dia");
 
-        reset(browser);
-        NSAppleEventDescriptor *bundleAddr = [NSAppleEventDescriptor descriptorWithDescriptorType:typeApplicationBundleID data:[@"net.ankiweb.dtop" dataUsingEncoding:NSUTF8StringEncoding]];
-        [manager handleEvent:makeEvent(kInternetEventClass, kAEGetURL, [NSAppleEventDescriptor descriptorWithString:@"https://example.com/bundle-addr"], 0, NO, bundleAddr) withReplyEvent:nullReply];
-        expect(browser.sentPayloads.count == 1 && gOriginalEvents.count == 0, @"external GURL with bundle-ID addr and no spid routes to Little Dia");
-
-        reset(browser);
+        reset(browser, arcApp);
         DPLittleDia.on = NO;
         [manager handleEvent:makeGetURL(@"https://example.com/off", getpid() + 1, YES) withReplyEvent:nullReply];
         [delegate application:NSApp openURLs:@[ [NSURL URLWithString:@"https://example.com/off-delegate"] ]];
-        expect(browser.sentPayloads.count == 0 && gOriginalEvents.count == 1 && gOriginalOpenURLs.count == 1, @"off-tweak passes both GURL and openURLs untouched");
+        expect(gClaimed.count == 0 && gOriginalEvents.count == 1 && gOriginalOpenURLs.count == 1, @"off-tweak passes both GURL and openURLs untouched");
 
-        reset(browser);
+        reset(browser, arcApp);
         DPLittleDiaFollowRules.on = YES;
         [manager handleEvent:makeGetURL(@"https://example.com/rules", getpid() + 1, YES) withReplyEvent:nullReply];
         [delegate application:NSApp openURLs:@[ [NSURL URLWithString:@"https://example.com/rules-delegate"] ]];
-        expect(browser.sentPayloads.count == 0 && gOriginalEvents.count == 1 && gOriginalOpenURLs.count == 1, @"Follow Rules passes both GURL and openURLs untouched");
+        expect(gClaimed.count == 0 && gOriginalEvents.count == 1 && gOriginalOpenURLs.count == 1, @"Follow Rules passes both GURL and openURLs untouched");
+        DPOpenLinkInLittleDia([NSURL URLWithString:@"https://example.com/context-menu"]);
+        expect(gClaimed.count == 1, @"Follow Rules still allows explicit Open Link in Little Dia / Launcher");
 
-        reset(browser);
+        reset(browser, arcApp);
+        DPLittleDiaFollowRules.on = YES;
+        DPLittleDiaRulePopups.on = YES;
+        FakeBrowser *selected = [[FakeBrowser alloc] initWithLabel:@"work" type:0];
+        FakePage *tab = [selected createWebContents:nil];
+        NSURL *target = [NSURL URLWithString:@"https://example.com/work"];
+        tab.url = target;
+        expect(!DPOpenRulePopup(tab, selected, selected.context, target, @{}) && !tab.closed, @"never replace a navigated tab");
+        tab.url = nil;
+        gClaim = NO;
+        expect(!DPOpenRulePopup(tab, selected, selected.context, target, @{}) && !tab.closed, @"failed popup preserves the provisional tab");
+        gClaim = YES;
+        expect(DPOpenRulePopup(tab, selected, selected.context, target, @{}) && tab.closed &&
+               arcApp.openedPopups.lastObject.context == selected.context && gClaimed.count == 1,
+               @"use Dia’s selected profile even when the front browser differs, then close the blank tab");
+        DPLittleDiaRulePopups.on = NO;
+
+        reset(browser, arcApp);
         [delegate application:NSApp openURLs:@[ [NSURL URLWithString:@"https://example.com/direct"] ]];
-        expect(browser.sentPayloads.count == 1 && gOriginalOpenURLs.count == 0, @"application:openURLs: routes external https URL to Little Dia");
+        expect(gClaimed.count == 1 && gOriginalOpenURLs.count == 0, @"application:openURLs: routes external https URL to Little Dia");
 
-        reset(browser);
+        reset(browser, arcApp);
         NSURL *localFile = [NSURL URLWithString:@"file:///tmp/card.pdf"];
         NSURL *webLink = [NSURL URLWithString:@"https://example.com/card"];
         [delegate application:NSApp openURLs:@[ localFile, webLink ]];
-        expect(browser.sentPayloads.count == 1 && gOriginalOpenURLs.count == 1 && [gOriginalOpenURLs[0] isEqual:@[ localFile ]],
+        expect(gClaimed.count == 1 && gOriginalOpenURLs.count == 1 && [gOriginalOpenURLs[0] isEqual:@[ localFile ]],
                @"application:openURLs: splits web URL to Little Dia and forwards file URL to original");
 
-        reset(browser);
-        browser.context.extensions.info.enabled = NO;
+        reset(browser, arcApp);
+        gAllowDirectOpen = NO;
         [delegate application:NSApp openURLs:@[ webLink ]];
-        expect(browser.sentPayloads.count == 0 && gOriginalOpenURLs.count == 1 && [gOriginalOpenURLs[0] isEqual:@[ webLink ]],
-               @"application:openURLs: falls back to original when Little Dia is unavailable");
-        browser.context.extensions.info.enabled = YES;
+        expect(gClaimed.count == 0 && gOriginalOpenURLs.count == 1 && [gOriginalOpenURLs[0] isEqual:@[ webLink ]],
+               @"application:openURLs: falls back to original when direct popup creation fails");
 
-        reset(browser);
-        DPLittleDiaRemember.on = YES;
-        NSRect screenFrame = NSScreen.screens.firstObject ? NSScreen.screens.firstObject.frame : NSMakeRect(0, 0, 1440, 900);
-        gSavedFrame = NSMakeRect(NSMinX(screenFrame) + 100.5, NSMinY(screenFrame) + 50.5, 800.5, 600.5);
-        [manager handleEvent:makeGetURL(@"https://example.com/fractional", getpid() + 1, YES) withReplyEvent:nullReply];
-        expect(browser.sentPayloads.count == 1, @"fractional saved frame sends request");
-        if (browser.sentPayloads.count == 1) {
-            NSString *raw = browser.sentPayloads[0];
-            expect(![raw containsString:@".5"], @"serialized JSON coordinates have no fractional decimals");
-            NSDictionary *req = parseJSON(raw);
-            expect([req[@"width"] integerValue] == 801 && [req[@"height"] integerValue] == 601, @"fractional dimensions rounded to integers");
-        }
-
-        reset(browser);
+        reset(browser, arcApp);
         NSWindow *backWin = invisibleWindow(), *frontWin = invisibleWindow();
-        FakeBrowser *frontBrowser = [[FakeBrowser alloc] initWithLabel:@"front" ready:YES enabled:YES];
-        FakeBrowser *backBrowser = [[FakeBrowser alloc] initWithLabel:@"back" ready:YES enabled:YES];
+        FakeBrowser *frontBrowser = [[FakeBrowser alloc] initWithLabel:@"front" type:0];
+        FakeBrowser *backBrowser = [[FakeBrowser alloc] initWithLabel:@"back" type:0];
         [gBrowserByWindow setObject:frontBrowser forKey:frontWin];
         [gBrowserByWindow setObject:backBrowser forKey:backWin];
         [backWin orderFront:nil];
         [frontWin orderFront:nil];
         [DPVeiled setObject:@1.0 forKey:backWin];
         [DPVeiled setObject:@1.0 forKey:frontWin];
-        // Simulate DPCommandBrowser() returning nil once windows are ordered out with >= 2 browsers.
         gCommandBrowser = nil;
         [manager handleEvent:makeGetURL(@"https://example.com/hidden-multi", getpid() + 1, YES) withReplyEvent:nullReply];
-        expect(frontBrowser.sentPayloads.count == 1 && backBrowser.sentPayloads.count == 0 && gOriginalEvents.count == 0,
-               @"hidden multi-profile Dia routes via front put-away window browser");
+        expect(arcApp.openedPopups.count == 1 && [arcApp.openedPopups[0].context.userVisibleName isEqual:@"front"] && gOriginalEvents.count == 0,
+               @"hidden multi-profile Dia routes via front put-away window browser context");
         expect(!frontWin.visible && !backWin.visible && DPPutAwayWindows().count == 2, @"hidden windows stay put away");
         [frontWin orderOut:nil];
         [backWin orderOut:nil];
 
-        reset(browser);
-        FakeBrowser *privateBrowser = [[FakeBrowser alloc] initWithLabel:@"private" ready:YES enabled:NO];
-        NSWindow *normalWin = invisibleWindow();
-        FakeBrowser *normalBrowser = [[FakeBrowser alloc] initWithLabel:@"normal" ready:YES enabled:YES];
-        [gBrowserByWindow setObject:normalBrowser forKey:normalWin];
-        [normalWin orderFront:nil];
-        gCommandBrowser = privateBrowser;
-        [manager handleEvent:makeGetURL(@"https://example.com/over-private", getpid() + 1, YES) withReplyEvent:nullReply];
-        expect(normalBrowser.sentPayloads.count == 1 && privateBrowser.sentPayloads.count == 0 && gOriginalEvents.count == 0,
-               @"front browser without extension falls back to ready normal browser");
-        [normalWin orderOut:nil];
-
-        reset(browser);
-        FakeBrowser *disabledBrowser = [[FakeBrowser alloc] initWithLabel:@"disabled" ready:YES enabled:NO];
-        NSWindow *veiledWin = invisibleWindow();
-        [gBrowserByWindow setObject:disabledBrowser forKey:veiledWin];
-        [veiledWin orderFront:nil];
-        [DPVeiled setObject:@1.0 forKey:veiledWin];
+        reset(browser, arcApp);
         gCommandBrowser = nil;
-        [manager handleEvent:makeGetURL(@"https://example.com/disabled-ext", getpid() + 1, YES) withReplyEvent:nullReply];
-        expect(disabledBrowser.sentPayloads.count == 0 && gOriginalEvents.count == 1 && DPPutAwayWindows().count == 0,
-               @"disabled extension everywhere falls back cleanly without sending omnibox input");
-        [veiledWin orderOut:nil];
-
-        reset(browser);
-        browser.context.extensions.extensionSystemReady = NO;
+        gLaunchedAt = NSProcessInfo.processInfo.systemUptime;
         [manager handleEvent:makeGetURL(@"https://example.com/waits", getpid() + 1, YES) withReplyEvent:nullReply];
-        expect(browser.sentPayloads.count == 0 && gOriginalEvents.count == 0, @"a link waits while the extension system starts");
-        [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.6]];
-        DPLittleDia.on = NO;
-        browser.context.extensions.extensionSystemReady = YES;
-        gReadyCache = -1;
+        expect(gClaimed.count == 0 && gOriginalEvents.count == 0, @"a link waits during launch when no normal browser context exists yet");
         [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.35]];
-        expect(browser.sentPayloads.count == 0 && gOriginalEvents.count == 1,
+        DPLittleDia.on = NO;
+        gCommandBrowser = browser;
+        [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.35]];
+        expect(gClaimed.count == 0 && gOriginalEvents.count == 1,
                @"a waiting link goes back to Dia once Little Dia is switched off");
         DPLittleDia.on = YES;
+        expect(DPLittleDiaReady(), @"DPLittleDiaReady reports YES when ArcBrowserApplication, delegate, and normal browser are available");
 
-        reset(browser);
-        gReadyCache = -1;
-        browser.context.extensions.infoProbes = 0;
-        expect(DPLittleDiaReady() && DPLittleDiaReady() && DPLittleDiaReady(), @"DPLittleDiaReady reports YES while enabled");
-        expect(browser.context.extensions.infoProbes == 1, @"DPLittleDiaReady memoizes readiness across repeated calls in one run-loop turn");
-        browser.context.extensions.info.enabled = NO;
-        expect(DPLittleDiaReady(), @"memoized readiness holds within the same turn before invalidation");
-        [NSNotificationCenter.defaultCenter postNotificationName:DPPatchesDidChangeNotification object:nil];
-        expect(!DPLittleDiaReady() && browser.context.extensions.infoProbes == 2,
-               @"DPPatchesDidChangeNotification invalidates memoized readiness immediately");
-        browser.context.extensions.info.enabled = YES;
-        [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.02]];
-        expect(DPLittleDiaReady() && browser.context.extensions.infoProbes == 3,
-               @"next run-loop turn refreshes DPLittleDiaReady automatically");
+        reset(browser, arcApp);
+        NSPanel *fsOverlay = [[NSPanel alloc] initWithContentRect:NSMakeRect(140, 160, 640, 420)
+                                                        styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskNonactivatingPanel
+                                                          backing:NSBackingStoreBuffered defer:NO];
+        [gLittleWindows addObject:fsOverlay];
+        [fsOverlay orderFront:nil];
+        gLastOpenFrames = nil;
+        DPOpenLinkInLittleDia([NSURL URLWithString:@"https://example.com/cascade-panel"]);
+        expect(![NSApp.orderedWindows containsObject:fsOverlay]
+               && [gLastOpenFrames containsObject:[NSValue valueWithRect:fsOverlay.frame]],
+               @"DPLittleDiaFrame inspects NSApp.windows so visible NSPanel overlays cascade instead of stacking");
+        [fsOverlay orderOut:nil];
+        [gLittleWindows removeObject:fsOverlay];
     }
     if (failures) return 1;
-    puts("PASS: Little Dia routes GURL, AE lists, Unicode URLs, openURLs, and hidden multi-profile windows");
+    puts("PASS: Little Dia direct extension-free routing, AE lists, Unicode URLs, openURLs, and hidden multi-profile windows");
     return 0;
 }

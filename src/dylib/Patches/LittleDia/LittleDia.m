@@ -1,17 +1,15 @@
 #import "LittleDia.h"
-#import "Updates/Updates.h"
-
-static BOOL gLoadedOn;
 
 static void DPInstallLittleDia(void) {
-    gLoadedOn = DPLittleDia.on;
-    DPInstallLittleDiaExtension();
+    DPInstallLittleDiaBridge();
     DPInstallLittleDiaRoute();
     DPInstallLittleDiaWindows();
     DPInstallLittleDiaOver();
     DPInstallLittleDiaLinkMenu();
     DPInstallLittleDiaNewWindow();
     DPInstallLittleDiaShortcuts();
+    [NSNotificationCenter.defaultCenter addObserverForName:DPPatchesDidChangeNotification object:nil queue:nil
+                                               usingBlock:^(NSNotification *note) { DPSyncLittleDiaAutoClose(); }];
 }
 
 static void DPApplyLittleDia(DPPatch *patch) {
@@ -22,20 +20,10 @@ static void DPApplyLittleDia(DPPatch *patch) {
     }
     DPSyncLittleDiaOver();
     DPSyncLittleDiaEscape();
+    DPSyncLittleDiaAutoClose();
     DPRefreshLittleDiaWindows();
     DPRefreshLittleDiaNewWindow();
-    if (patch->on && !gLoadedOn) DPWriteLittleDiaExtension(YES);
-    // Self-tests flip patches without saving, so skip the relaunch prompt for them.
-    if (!patch->on || gLoadedOn || patch->on != DPSavedOn(patch) || DPLittleDiaExtensionProblem()) return;
-    NSAlert *alert = [NSAlert new];
-    alert.messageText = @"Relaunch Dia to use Little Dia";
-    alert.informativeText = @"Until then, links from other apps keep opening in a tab.";
-    [alert addButtonWithTitle:@"Relaunch"];
-    [alert addButtonWithTitle:@"Later"];
-    if ([alert runModal] == NSAlertFirstButtonReturn) DPHandOffAndQuit(@[ @"apply" ]);
 }
-
-static NSString *DPLittleDiaProblem(DPPatch *patch) { return DPLittleDiaExtensionProblem(); }
 
 static NSString *DPVerifyLittleDia(DPPatch *patch) {
     for (NSView *bar in DPFindViews(DPDiaPopupBar)) {
@@ -53,16 +41,19 @@ DP_PATCH(DPLittleDia) {
     .order = 104,
     .section = @"Links",
     .title = @"Little Dia",
-    .detail = @"Opens links from other apps, like Slack or Mail, in a small window instead of a tab, and so does right-clicking a link and choosing Open Link in Little Dia. It has back, forward, reload and an editable address. Open in Dia or ⌘O keeps it as a tab. Option-click opens a tab.",
+    .detail = @"Opens external links in a small window. In Dia, right-click a link and choose Open Link in Little Dia. Hover over the address to copy it or click to edit. Press ⌘O to keep the page as a tab. Option-click an external link to open a regular tab.",
     .symbol = @"macwindow.on.rectangle rectangle.on.rectangle",
     .tint = @"systemMintColor",
-    .classes = DPClasses(DPDiaOpenURLEvents, DPDiaPopupWindow, DPDiaPopupBar, DPDiaPopupTitle),
-    .settings = DPSettingList({DPSettingNumber, @"littleDiaWidth", .defaultNumber = 1180, .min = 480, .max = 2000},
-                              {DPSettingNumber, @"littleDiaHeight", .defaultNumber = 860, .min = 360, .max = 1400}),
+    .classes = DPClasses(DPDiaOpenURLEvents, DPDiaPopupWindow, DPDiaPopupBar, DPDiaPopupTitle, "ArcBrowserApplication", DPDiaWebContentsConfiguration),
+    .settings = DPSettingList({DPSettingNumber, @"littleDiaWidth", .defaultNumber = DPLittleDiaDefaultWidth, .min = DPLittleDiaMinWidth, .max = DPLittleDiaMaxWidth},
+                              {DPSettingNumber, @"littleDiaHeight", .defaultNumber = DPLittleDiaDefaultHeight, .min = DPLittleDiaMinHeight, .max = DPLittleDiaMaxHeight},
+                              {DPSettingString, @"littleDiaPlacement", .defaultString = DPLittleDiaDefaultPlacement},
+                              {DPSettingNumber, @"littleDiaAutoCloseMinutes", .defaultNumber = 0, .min = 0, .max = DPLittleDiaMaxAutoCloseMinutes}),
+    .shortcut = @"littleDiaShortcut",
+    .sharesShortcutWith = @"dpNewLittleDiaWindow:",
+    .defaultShortcut = DPDefaultLittleDiaShortcut,
     .rows = DPLittleDiaRows,
-    .relaunch = YES,
     .install = DPInstallLittleDia,
     .apply = DPApplyLittleDia,
     .verify = DPVerifyLittleDia,
-    .ready = DPLittleDiaProblem,
 };

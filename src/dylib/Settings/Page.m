@@ -43,6 +43,8 @@ static NSArray<NSView *> *DPRowsOf(DPPatch *patch) {
         [groups[title] addObject:row];
     };
     if (patch->choices) add(@"Options", [self choiceRowFor:patch]);
+    // Little Dia interleaves switches with the shortcut and window geometry controls.
+    NSMutableDictionary<NSString *, NSMutableArray<NSView *> *> *littleOptions = [patch->key isEqual:@"littleDia"] ? [NSMutableDictionary new] : nil;
     DPForEachOption(patch, ^(DPPatch *option) {
         NSString *title = option->unavailable ? unavailable : option->section ?: @"Options";
         NSMutableArray<NSView *> *lines = [NSMutableArray arrayWithObjects:DPLabel(option->title, 13, NSFontWeightRegular, NSColor.labelColor),
@@ -63,6 +65,9 @@ static NSArray<NSView *> *DPRowsOf(DPPatch *patch) {
             [self->_gated addObject:@[ optionRow, [NSValue valueWithPointer:option] ]];
             [gatedTitles addObject:title];
         }
+        NSMutableArray *block = littleOptions && [title isEqual:@"Options"] ? [NSMutableArray new] : nil;
+        if (block) littleOptions[option->key] = block;
+        [block addObject:optionRow];
         add(title, optionRow);
         NSArray<NSView *> *optionRows = DPRowsOf(option);
         if (option->choices || optionRows.count) {
@@ -71,6 +76,7 @@ static NSArray<NSView *> *DPRowsOf(DPPatch *patch) {
             for (NSView *view in optionRows) [under addObject:DPFullRow(view)];
             for (NSView *row in under) {
                 DPSet(row, &DPChoicePatchKey, [NSValue valueWithPointer:option]);
+                [block addObject:row];
                 add(title, row);
                 [self->_optionChoices addObject:row];
             }
@@ -82,6 +88,19 @@ static NSArray<NSView *> *DPRowsOf(DPPatch *patch) {
         if ([view isMemberOfClass:DPFillView.class]) [cards addObject:view];
         else if ([view.identifier isEqual:DPLeadingOption]) [groups[@"Options"] insertObject:DPFullRow(view) atIndex:0];
         else add(view.identifier ?: @"Options", DPFullRow(view));
+    }
+    if (littleOptions.count) {
+        NSMutableArray *options = groups[@"Options"];
+        NSArray *keys = @[@"littleDiaGlobalShortcut", @"littleDiaEscapeCloses", @"littleDiaFollowRules",
+                          @"littleDiaRulePopups", @"littleDiaTabLinks", @"littleDiaLauncher",
+                          @"littleDiaRememberPosition", @"littleDiaRemember"];
+        for (NSString *key in keys)
+            if (littleOptions[key]) [options removeObjectsInArray:littleOptions[key]];
+        NSUInteger index = 1; // After Shortcut.
+        for (NSString *key in keys) {
+            if ([key isEqual:@"littleDiaRememberPosition"]) index++; // After Opening Position.
+            for (NSView *row in littleOptions[key]) [options insertObject:row atIndex:index++];
+        }
     }
     if ([titles containsObject:unavailable]) {
         [titles removeObject:unavailable];

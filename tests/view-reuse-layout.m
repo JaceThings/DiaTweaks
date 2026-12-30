@@ -87,17 +87,62 @@ void DPReturnToSource(pid_t pid, NSWindow *little, NSArray<NSDictionary *> *stac
 void DPBringBackPutAway(NSWindow *little) {}
 BOOL DPHideAgain(void) { return NO; }
 void DPInstallLittleDiaStack(void) {}
-void DPSaveLittleDiaFrame(NSRect frame) {}
-BOOL DPSendToLittleDia(NSDictionary *request) { return NO; }
-NSDictionary *DPLittleDiaTab(NSWindow *window, NSString *action) { return nil; }
+void DPSyncLittleDiaEscape(void) {}
+NSRect DPLittleDiaFitFrameInRect(NSRect frame, NSRect visible) { return frame; }
 NSString *DPLittleDiaURL(NSWindow *window) { return @"https://example.com"; }
 void DPLittleDiaGo(NSWindow *window, SEL action) {}
-void DPLittleDiaNavigate(NSWindow *window, NSString *typed) {}
+void DPLittleDiaNavigateToURL(NSWindow *window, NSURL *url) {}
+NSURL *DPAddressURL(NSString *typed) { return nil; }
+NSURL *DPLittleDiaSearchURLForBrowser(NSString *text, id browser) { return nil; }
+static id gFakePopupBrowser;
+static NSWindow *gFakePopupWindow;
+static id gFakePopupPage;
+id DPBrowserOfWindow(NSWindow *window) { return window == gFakePopupWindow ? gFakePopupBrowser : nil; }
+NSWindow *DPBrowserWindow(id browser) { return browser == gFakePopupBrowser ? gFakePopupWindow : nil; }
+id DPBrowserOfContents(id contents) { return contents == gFakePopupPage ? gFakePopupBrowser : nil; }
+
+@interface _TtC3ADK15ChromiumBrowser : NSObject
+- (void)browser:(id)browser didCreateNewWebContents:(id)page isActive:(BOOL)active;
+@end
+@implementation _TtC3ADK15ChromiumBrowser
+- (void)browser:(id)browser didCreateNewWebContents:(id)page isActive:(BOOL)active {}
+@end
+
+@interface FakeVRLBrowser : NSObject
+@end
+@implementation FakeVRLBrowser
+- (long)type { return 2; }
+@end
+
+@interface FakeVRLNav : NSObject
+@end
+@implementation FakeVRLNav
+- (id)load:(NSURL *)url initiatorOrigin:(id)origin { return nil; }
+@end
+
+@interface FakeVRLPage : NSObject
+@property (nonatomic, strong) NSURL *url;
+@property (nonatomic, copy) NSString *title;
+@property BOOL canGoBack, canGoForward;
+@property (nonatomic, strong) FakeVRLNav *navigationController;
+@end
+@implementation FakeVRLPage
+@end
+void DPTouchLittleDiaAutoClose(NSWindow *window) {}
+void DPCancelLittleDiaAutoClose(NSWindow *window) {}
+void DPNoteLittleDiaDidCreateWebContents(id browser, id page) {}
+BOOL DPLittleDiaIsCreatingDirectPopup(void) { return NO; }
+BOOL DPLittleDiaShouldSuppressPopupOrderFront(void) { return NO; }
+BOOL DPPromoteDirectLittleDiaWindow(NSWindow *window) { return YES; }
+void DPSaveLittleDiaUserSize(NSSize size) {}
+void DPSaveLittleDiaUserOrigin(NSPoint origin) {}
+DPPatch DPLittleDiaRememberPosition;
+BOOL DPMsgBool(id object, SEL sel) { return NO; }
 NSArray<NSString *> *DPLittleDiaProfiles(void) { return @[@"Personal", @"Work"]; }
 NSImage *DPLittleDiaProfileImage(NSString *name) { return nil; }
 NSString *DPOpenInLabel(NSString *profile, NSUInteger profiles) { return @"Open in Dia"; }
 void DPOpenInProfile(NSString *url, NSUInteger index, void (^done)(BOOL opened)) {}
-id DPMsg(id object, SEL sel) { return nil; }
+id DPMsg(id object, SEL sel) { return object && [object respondsToSelector:sel] ? ((id (*)(id, SEL))objc_msgSend)(object, sel) : nil; }
 NSString *DPText(id value) { return [value isKindOfClass:NSString.class] ? value : nil; }
 
 static int failures;
@@ -1242,11 +1287,19 @@ static void TestPlainTabGlowLittleDiaAndTurnOffAI(void) {
     gFakeWindows = @[ win, popup ];
 
     DPLittleDia.on = YES;
-    DPExpectLittleDiaWindow(popup.frame, @{}, ^{}, nil);
+    FakeVRLBrowser *ldBrowser = [FakeVRLBrowser new];
+    FakeVRLPage *ldPage = [FakeVRLPage new];
+    ldPage.url = [NSURL URLWithString:@"https://example.com"];
+    ldPage.navigationController = [FakeVRLNav new];
+    gFakePopupBrowser = ldBrowser;
+    gFakePopupWindow = popup;
+    gFakePopupPage = ldPage;
     _TtC5Popup22PopupNavigationBarView *popBar = [[_TtC5Popup22PopupNavigationBarView alloc] initWithFrame:NSMakeRect(0, 260, 400, 40)];
     [popup.contentView addSubview:popBar];
+    Check(DPClaimDirectLittleDiaWindow(popup, ldBrowser, ldPage, popup.frame, @{}, nil),
+          @"LittleDia: directly claims popup browser");
     Check(DPIsLittleDiaWindow(popup) && (popup.styleMask & NSWindowStyleMaskFullSizeContentView),
-          @"LittleDia: claims popup and sets FullSizeContentView");
+          @"LittleDia: direct claim sets FullSizeContentView");
 
     popup.fakeStyleMask |= NSWindowStyleMaskFullScreen;
     DPLittleDia.on = NO;
@@ -1263,14 +1316,6 @@ static void TestPlainTabGlowLittleDiaAndTurnOffAI(void) {
     DPLittleDia.on = YES;
     Check(!DPLittleDiaIsOver(win), @"LittleDia: DPUncoverAllLittleDia clears gOver mapping");
     DPLittleDia.on = NO;
-
-    NSButton *barBtn = DPMakeBarButton(@"xmark", @"Close", nil, nil);
-    barBtn.frame = NSMakeRect(0, 0, 28, 28);
-    [barBtn setValue:@12.0 forKey:@"outerCorner"];
-    [barBtn layout];
-    CALayer *mask1 = barBtn.layer.mask;
-    [barBtn layout];
-    Check(mask1 != nil && barBtn.layer.mask == mask1, @"LittleDia: DPBarButton reuses existing CAShapeLayer mask across layouts");
 
     DPTurnOffAI.on = NO;
     NSMenu *menu = [[NSMenu alloc] initWithTitle:@"File"];

@@ -315,6 +315,7 @@ static NSArray<NSWindow *> *DPApp_orderedWindows(NSApplication *self, SEL _cmd) 
 
 #import "Patches/LittleDia/Over.m"
 #import "Patches/LittleDia/Stack.m"
+BOOL DPLittleDiaActiveFullScreenOnScreen(NSScreen *screen) { return NO; }
 #import "Patches/PinnedTabCloseButton/PinnedTabs.m"
 #import "Patches/PinTabShortcut/PinTabShortcut.m"
 

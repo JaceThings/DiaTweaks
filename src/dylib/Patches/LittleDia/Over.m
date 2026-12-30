@@ -67,7 +67,7 @@ void DPInstallLittleDiaOver(void) {
     gOver = [NSMapTable weakToWeakObjectsMapTable];
     for (NSNotificationName name in @[ NSWindowWillCloseNotification, NSWindowWillMiniaturizeNotification ])
         [NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:nil usingBlock:^(NSNotification *note) {
-            if (gOver.count && DPIsLittleDiaWindow(note.object)) DPUncover(note.object);
+            if (gOver.count) DPUncover(note.object);
         }];
     DPSyncLittleDiaOver();
 }

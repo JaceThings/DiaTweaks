@@ -4,6 +4,7 @@ DPPatch DPLittleDia, DPLittleDiaFollowRules;
 static BOOL gReady = YES;
 BOOL DPIsLittleDiaWindow(NSWindow *window) { return NO; }
 BOOL DPLittleDiaReady(void) { return gReady; }
+BOOL DPLittleDiaActiveFullScreenOnScreen(NSScreen *screen) { return NO; }
 
 static int failures;
 

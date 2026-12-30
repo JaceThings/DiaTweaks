@@ -310,10 +310,13 @@ static void DPCheckPages(void) {
     expectEqual(@(DPVisibleRowsIn(behavior)), @2, @"and hides them again");
 
     DPPageView *little = [[DPPageView alloc] initWithPatch:DPPatchNamed(@"littleDia")];
-    expect(DPVisible(DPLabelShowing(little, @"Remember Size and Position")) && DPVisible(DPLabelShowing(little, @"Open Links from Tabs")) &&
-               DPVisible(DPLabelShowing(little, @"Follow Link Rules")),
-           @"Little Dia shows its graduated options by default");
-    expect(DPLabelShowing(little, @"Experimental") == nil, @"Little Dia options have no Experimental badge");
+    NSView *options = DPGroupTitled(little, @"Options");
+    for (NSString *label in @[ @"Shortcut", @"Global Shortcut", @"Close with Escape", @"Ask Where to Go First",
+                               @"Follow Link Rules", @"Open in Little Dia", @"Open Links from Tabs",
+                               @"Opening Position", @"Default Window Size", @"Remember Position", @"Remember Size",
+                               @"Saved Size & Position", @"Auto-Close Inactive Little Dia" ])
+        expect(DPVisible(DPLabelShowing(options, label)), [@"Little Dia shows this option by default: " stringByAppendingString:label]);
+    expect(!DPPatchNamed(@"littleDiaRulePopups")->defaultOn, @"existing Link Rules users keep regular tabs by default");
 
     expect(DPLabelShowing([[DPPageView alloc] initWithPatch:DPPatchNamed(@"skipAccount")], @"Experimental") != nil, @"an experimental tweak's page says so");
     expect(DPLabelShowing([[DPPageView alloc] initWithPatch:DPPatchNamed(@"onePassword")], @"Experimental") == nil, @"a graduated password tweak doesn't");
@@ -367,7 +370,7 @@ static void DPCheckManifest(void) {
         expect(byKey[key] && ![byKey[key][@"defaultOn"] boolValue] && byKey[key][@"requires"] == NSNull.null, [key stringByAppendingString:@" is built in, off by default and doesn't need Peek"]);
         expectEqual(byKey[key][@"settings"], @[], [key stringByAppendingString:@" has no settings of its own"]);
     }
-    expectEqual([byKey[@"littleDia"][@"settings"] valueForKey:@"key"], (@[ @"littleDiaWidth", @"littleDiaHeight" ]), @"Little Dia declares its size");
+    expectEqual([byKey[@"littleDia"][@"settings"] valueForKey:@"key"], (@[ @"littleDiaWidth", @"littleDiaHeight", @"littleDiaPlacement", @"littleDiaAutoCloseMinutes" ]), @"Little Dia declares its size, placement, and auto-close");
     NSMutableArray<NSString *> *commandBarKeys = [NSMutableArray new];
     for (NSString *key in @[ @"commandBar", @"commandBarBlur", @"commandBarDarken", @"commandBarShadow" ])
         for (NSDictionary *setting in byKey[key][@"settings"]) [commandBarKeys addObject:setting[@"key"]];
@@ -422,8 +425,10 @@ static void DPCheckImport(NSUserDefaults *defaults) {
 
     expectEqual([DPImport(@"{\"version\": 1}", NO) relaunchTitles], @[], @"an empty file changes nothing");
     expectEqual([DPImport(@"{\"version\": 1, \"tweaks\": {\"littleDia\": true, \"commandBar\": true}}", NO) relaunchTitles],
-                (@[ @"Little Dia" ]), @"turning on a tweak that applies at launch asks for a relaunch");
-    expectEqual([DPImport(@"{\"version\": 1, \"tweaks\": {\"littleDia\": true}}", NO) relaunchTitles], @[], @"but only when it changed");
+                @[], @"Little Dia applies without relaunching");
+    expectEqual([DPImport(@"{\"version\": 1, \"tweaks\": {\"splitClientHello\": true}}", NO) relaunchTitles],
+                (@[ @"Split TLS ClientHello" ]), @"a launch flag requires a relaunch");
+    expectEqual([DPImport(@"{\"version\": 1, \"tweaks\": {\"splitClientHello\": true}}", NO) relaunchTitles], @[], @"but only when it changed");
     expectEqual([DPImport(@"{\"version\": 1, \"settings\": {\"littleDiaWidth\": 900}}", NO) relaunchTitles], @[], @"a Little Dia size doesn't");
 
     DPPatch *corners = DPPatchNamed(@"windowCorners");

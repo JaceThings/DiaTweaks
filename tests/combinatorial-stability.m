@@ -142,6 +142,19 @@ void DPReturnToSource(pid_t pid, NSWindow *little, NSArray<NSDictionary *> *stac
 NSArray<NSDictionary *> *DPWindowStack(void) { return @[]; }
 BOOL DPHideAgain(void) { return NO; }
 BOOL DPIsLittleDiaWindow(NSWindow *window) { return window && [gLittleDiaWindows containsObject:window]; }
+BOOL DPLittleDiaWindowIsPromoted(NSWindow *window) { return NO; }
+BOOL DPLittleDiaWindowIsPromotionPending(NSWindow *window) { return NO; }
+BOOL DPLittleDiaWindowIsClosed(NSWindow *window) { return NO; }
+id DPLittleDiaPage(NSWindow *window) { return nil; }
+BOOL DPLittleDiaSafetyHooksReady(void) { return NO; }
+BOOL DPLittleDiaPageHasActiveMedia(id page) { return NO; }
+BOOL DPLittleDiaPageHasActiveDownload(id page) { return NO; }
+BOOL DPLittleDiaActiveFullScreenOnScreen(NSScreen *screen) { return NO; }
+void DPClearLittleDiaPendingGeometry(void) {}
+BOOL DPLittleDiaWindowIsMediaFullScreen(NSWindow *window) { return NO; }
+BOOL DPLittleDiaAnyMediaFullScreen(void) { return NO; }
+void DPExitLittleDiaWindowMediaFullScreen(NSWindow *window, BOOL tellWebContents) {}
+NSArray<NSWindow *> *DPPutAwayWindows(void) { return @[]; }
 
 // CommandBar spare/swap stubs (CommandBar.m + AutoPip.m + HideTabLayout.m + HideTabParked.m + Tabs.m are real)
 static BOOL gHideTabEnabled = YES;
