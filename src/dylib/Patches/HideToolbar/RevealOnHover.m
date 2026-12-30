@@ -23,3 +23,15 @@ DP_PATCH(DPRevealToolbarOnHover) {
     .apply = DPApplyRelayoutPanes,
     .verify = DPVerifyRevealToolbar,
 };
+
+DP_PATCH(DPDelayToolbarHover) {
+    .key = @"delayToolbarHover",
+    .order = 41,
+    .title = @"Reduce Accidental Hover",
+    .detail = @"Wait briefly before showing the toolbar, and require hovering closer to the top edge unless Edge-to-Edge Web Pages is on.",
+    .symbol = @"timer",
+    .tint = @"systemIndigoColor",
+    .requires = @"revealToolbarOnHover",
+    .section = @"Showing the Toolbar",
+    .apply = DPApplyRelayoutPanes,
+};

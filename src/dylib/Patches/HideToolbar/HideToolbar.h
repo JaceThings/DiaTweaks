@@ -1,14 +1,15 @@
 #import "StdPatch/StdPatch.h"
 #include <simd/simd.h>
 
-extern DPPatch DPHideToolbar, DPRevealToolbarOnHover, DPShowToolbarWithSidebar, DPShowToolbarOnNewTab, DPShowToolbarWithTopTabs, DPPlainSelectedTab, DPKeepBookmarksBar;
+extern DPPatch DPHideToolbar, DPRevealToolbarOnHover, DPDelayToolbarHover, DPShowToolbarWithSidebar, DPShowToolbarOnNewTab, DPShowToolbarWithTopTabs, DPPlainSelectedTab, DPKeepBookmarksBar;
+extern NSTimeInterval DPToolbarHoverDelay;
 extern DPPatch DPShowLoadingProgress;
 extern NSHashTable<NSView *> *DPPanes;
 
 @interface DPToolbarHover : NSObject
 @property (nonatomic, weak) NSView *pane, *bar, *bookmarks;
 @property (nonatomic, strong) NSTrackingArea *tracking, *paneTracking;
-@property (nonatomic, strong) NSTimer *animation, *hideTimer, *inPlaceAnimation;
+@property (nonatomic, strong) NSTimer *animation, *hideTimer, *revealTimer, *inPlaceAnimation;
 @property (nonatomic, strong) NSHashTable<NSPopover *> *permissionPopovers;
 @property (nonatomic) BOOL revealed, inPlace, touched, barsLowered;
 @property (nonatomic) BOOL inPeek;  // In a Peek while Hide URL Bar in Peek is on or fading, which hides the bar whatever keeps it in place.

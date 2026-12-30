@@ -23,7 +23,7 @@ extern id DPMakePureSwiftIDBox(NSString *raw);
 
 NSNotificationName const DPPatchesDidChangeNotification = @"DPPatchesDidChange";
 DPPatch DPLittleDia, DPLittleDiaTabLinks;
-DPPatch DPHideToolbar, DPRevealToolbarOnHover, DPShowLoadingProgress;
+DPPatch DPHideToolbar, DPRevealToolbarOnHover, DPDelayToolbarHover, DPShowLoadingProgress;
 DPPatch *const *DPPatches;
 NSUInteger DPPatchCount;
 BOOL DPSamplesProgressColors;
