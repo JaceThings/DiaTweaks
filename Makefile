@@ -109,6 +109,15 @@ build/safe-mode: tests/safe-mode.m src/dylib/SafeMode/SafeMode.m $(wildcard src/
 build/pause: tests/pause.m src/dylib/SafeMode/SafeMode.m src/dylib/StdPatch/Patch.m src/dylib/StdPatch/Shortcut.m $(O_VIEWS) $(O_CONFIG) src/dylib/Settings/Controls.m src/dylib/Settings/Items.m src/dylib/Settings/Overview.m src/dylib/Settings/Folder.m src/dylib/Settings/Home.m src/dylib/Settings/Page.m $(LOCAL_CORE) src/dylib/Local/UI.m | build
 	clang $(CFLAGS) -MMD -MP -Isrc/dylib -framework AppKit -framework QuartzCore -framework UniformTypeIdentifiers -o $@ tests/pause.m $(O_VIEWS) $(O_CONFIG)
 
+build/dark-mode-for-websites: tests/dark-mode-for-websites.m src/dylib/StdPatch/Extensions.m src/dylib/Patches/DarkModeForWebsites/DarkModeForWebsites.m $(S_HOOK) $(S_VIEWS) $(wildcard src/dylib/StdPatch/*.h) | build
+	clang $(CFLAGS) -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc/dylib -framework AppKit -framework QuartzCore -o $@ tests/dark-mode-for-websites.m $(S_HOOK) $(S_VIEWS)
+
+check-dark-mode-for-websites: build/dark-mode-for-websites
+	build/dark-mode-for-websites
+
+check: check-dark-mode-for-websites
+.PHONY: check-dark-mode-for-websites
+
 build/hook-table: tests/hook-table.m src/dylib/StdPatch/Hook.m $(wildcard src/dylib/StdPatch/*.h) | build
 	clang $(CFLAGS) -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc/dylib -framework AppKit -o $@ $<
 
