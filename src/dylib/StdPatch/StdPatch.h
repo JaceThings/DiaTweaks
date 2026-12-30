@@ -118,6 +118,7 @@ void DPMigrateSettings(NSUserDefaults *defaults);
 void DPLoadPatches(void);
 void DPWatchSavedSettings(void);
 void DPInstallPatches(void);
+void DPInstallMenuGuard(void);
 BOOL DPWriteManifest(NSString *path);
 NSArray<NSString *> *DPChoiceValues(DPPatch *patch);
 NSNumber *DPCleanNumber(double value);
