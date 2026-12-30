@@ -13,13 +13,12 @@ static BOOL DPPaneLoading(NSView *pane) {
     return loading && *loading;
 }
 
-static id DPVisibleLoadingContents(void) {
-    id best = nil;
-    for (id contents in DPLoadingContents.allObjects) {
-        if (((NSInteger (*)(id, SEL))objc_msgSend)(contents, @selector(visibility)) != DPWebContentsVisible) continue;
-        if (!best || ((BOOL (*)(id, SEL))objc_msgSend)(contents, @selector(hasFocus))) best = contents;
-    }
-    return best;
+static NSView *DPLoadingPane(id contents) {
+    if (![contents respondsToSelector:@selector(nativeView)]) return nil;
+    id native = ((id (*)(id, SEL))objc_msgSend)(contents, @selector(nativeView));
+    for (NSView *view = [native isKindOfClass:NSView.class] ? native : nil; view; view = view.superview)
+        if (DPIsKind(view, DPDiaContentPane)) return view;
+    return nil;
 }
 
 static BOOL DPToolbarOutOfSight(NSView *pane) {
@@ -32,18 +31,24 @@ static BOOL DPLoadingProgressOn(void) { return DPHideToolbar.on && DPShowLoading
 
 static void DPRefreshProgress(void) {
     BOOL on = DPLoadingProgressOn();
-    id contents = on ? DPVisibleLoadingContents() : nil;
-    CGFloat progress = contents ? [DPGet(contents, &DPProgressKey) doubleValue] : 1;
+    NSMapTable<NSView *, NSNumber *> *progress = nil;
+    for (id contents in on ? DPLoadingContents.allObjects : nil) {
+        if (((NSInteger (*)(id, SEL))objc_msgSend)(contents, @selector(visibility)) != DPWebContentsVisible) continue;
+        // Chromium can report loading before the pane mounts or its reload button changes.
+        if (!progress) progress = [NSMapTable strongToStrongObjectsMapTable];
+        NSView *pane = DPLoadingPane(contents);
+        if (pane) [progress setObject:DPGet(contents, &DPProgressKey) ?: @0 forKey:pane];
+    }
     BOOL loading = NO;
     for (NSView *pane in DPPanes) {
         BOOL inSight = on && pane.window && !pane.hiddenOrHasHiddenAncestor, paneLoading = inSight && DPPaneLoading(pane);
         if (!inSight || !DPToolbarOutOfSight(pane)) DPRemoveProgressLine(pane);
-        else if (paneLoading) DPShowProgressLine(pane, MAX(0.1, progress));
+        else if (paneLoading) DPShowProgressLine(pane, MAX(0.1, [progress objectForKey:pane].doubleValue));
         else DPFinishProgressLine(pane);
         loading = loading || paneLoading;
     }
     // The reload button changes after Chromium's own updates, so poll.
-    BOOL watch = on && (loading || contents);
+    BOOL watch = on && (loading || progress);
     if (watch && !DPProgressTimer) {
         DPProgressTimer = [NSTimer timerWithTimeInterval:0.1 repeats:YES block:^(NSTimer *timer) { DPRefreshProgress(); }];
         [NSRunLoop.mainRunLoop addTimer:DPProgressTimer forMode:NSRunLoopCommonModes];
