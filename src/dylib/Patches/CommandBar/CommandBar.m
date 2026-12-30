@@ -972,7 +972,13 @@ void DPWatch(DPCommandBarOverlay *overlay) {
     __weak DPCommandBarOverlay *weak = overlay;
     [overlay.watch invalidate];
     overlay.watch = [NSTimer scheduledTimerWithTimeInterval:1 repeats:YES block:^(NSTimer *timer) {
-        if (weak) DPWatchNewTab(weak, nil); else [timer invalidate];
+        DPCommandBarOverlay *bar = weak;
+        if (!bar) return [timer invalidate];
+        // A blank window has no return tab to track. Its mounted page tells us when Dia switches away.
+        if (!bar.returnTab && !bar.picked && !bar.listlessSince && bar.host && bar.page.window == bar.host
+            && bar.superview == bar.host.contentView && !bar.page.superview.hiddenOrHasHiddenAncestor
+            && !DPTaken(bar, bar.openedTab)) return;
+        DPWatchNewTab(bar, nil);
     }];
 }
 
