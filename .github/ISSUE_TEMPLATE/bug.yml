@@ -86,6 +86,7 @@ body:
         - Hide Chat in Command Bar
         - Hide History Suggestions
         - Hide New Tab Logo
+        - Hide New Tab Shortcuts
         - Hide Default Browser Banner
         - Chat Model
         - Fall Back to Dia Default
