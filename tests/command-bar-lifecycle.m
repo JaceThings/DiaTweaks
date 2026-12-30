@@ -1324,6 +1324,36 @@ int main(void) {
         DPDismiss(noteOverlay, NO);
         CHECK(DPHas(gNotedSpares, @"note-bar", NO), "dismissing the bar stops noting its open bar tab");
         [notePage removeFromSuperview];
+
+        // Moving a Google Meet call's page mid-switch can reload the call, so its bar stays on the new tab instead of going back to it.
+        for (NSString *address in @[ @"https://example.org", @"https://meet.google.com/landing", @"https://meet.google.com/abc-defg-hij" ]) {
+            BOOL call = [address hasSuffix:@"abc-defg-hij"];
+            NSView *meetPage = [[ntpCls alloc] initWithFrame:noteWindow.contentView.bounds];
+            [noteWindow.contentView addSubview:meetPage];
+            [meetPage addSubview:[[_TtC20AssistantPanelUIBase22AssistantPanelRootView alloc] initWithFrame:NSMakeRect(0, 0, 400, 60)]];
+            __block int focused = 0;
+            noteBack.URL = address;
+            noteBack.onFocus = ^(DPFakeTab *tab) { focused++; noteScript.activeTab = tab; };
+            noteBar.closed = NO;
+            noteScript.activeTab = noteBar;
+            DPSet(noteWindow, &DPRecentKey, @[ @"note-back", @"note-bar" ]);
+            DPPresentCommandBar(meetPage, NO);
+            DPCommandBarOverlay *meetBar = DPGet(noteWindow, &DPOverlayKey);
+            CHECK(meetBar && meetBar.returnTab == noteBack, "the bar remembers the tab it opened from");
+            DPSpin(0.4);
+            CHECK((focused == 0) == call, call ? "a bar opened from a Meet call leaves the call's tab alone" : "a bar opened from any other tab goes back to it");
+            if (call) {
+                CHECK(noteScript.activeTab == noteBar, "the Meet call's bar stays on its own tab");
+                DPCancelCommandBar(meetBar);
+                CHECK(noteScript.activeTab == noteBack, "cancelling the bar goes back to the call");
+                DPSpin(0.5);
+                CHECK(noteBar.closed, "and closes the bar's tab once Dia has switched");
+            } else {
+                DPDismiss(meetBar, NO);
+            }
+            [meetPage removeFromSuperview];
+        }
+        noteBack.onFocus = nil;
         gHiding = NO;
 
         gHiding = YES;
