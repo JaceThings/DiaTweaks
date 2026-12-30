@@ -256,6 +256,9 @@ NTP_PROMPTS := src/dylib/Patches/HideTrialButton/HideTrialButton.m \
 	src/dylib/Patches/HideSetupSuggestions/HideSetupSuggestions.m \
 	src/dylib/Patches/HideDefaultBrowserBanner/HideDefaultBrowserBanner.m
 
+build/hide-split-header: tests/hide-split-header.m src/dylib/Patches/HideSplitHeader/HideSplitHeader.m $(S_HOOK) $(S_VIEWS) $(wildcard src/dylib/StdPatch/*.h) | build
+	clang $(CFLAGS) -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc/dylib -framework AppKit -framework QuartzCore -o $@ tests/hide-split-header.m $(S_HOOK) $(S_VIEWS)
+
 build/hide-ntp-prompts: tests/hide-ntp-prompts.m $(NTP_PROMPTS) src/dylib/StdPatch/Hide.m src/dylib/StdPatch/HideHosts.m $(S_HOOK) $(S_VIEWS) $(wildcard src/dylib/StdPatch/*.h) | build
 	clang $(CFLAGS) -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc/dylib -framework AppKit -o $@ tests/hide-ntp-prompts.m $(S_HOOK) $(S_VIEWS)
 
@@ -632,7 +635,7 @@ check-delete-profile-menu: build/delete-profile-menu
 check: check-delete-profile-menu
 .PHONY: check-delete-profile-menu
 
-check: build/diapatch build/diapatch-tests build/group-tabs build/mouse-back-forward build/split-client-hello build/link-key build/safe-mode build/pause build/hook-table build/updates-runtime build/settings-preview build/runtime-guards build/tidy-tabs build/tidy-tabs-off build/drag-offset build/small-tab-shape build/toolbar-permission build/launch-flags build/little-dia-stack build/little-dia-profile build/little-dia-over build/little-dia-focus build/tracking build/hide-toolbar-settle build/command-bar-swap build/command-bar-spare build/tab-titles build/show-address-field build/destination-toggle-engine-name build/hide-chat-button build/class-lookup build/hide-connect-app-prompt build/hide-peek-url-bar build/hide-ntp-prompts build/open-sidebar-instantly build/ai-history-search build/native-messaging build/diapatch-passkeys build/passkeys-origin build/app-icon-signing build/little-dia-route build/little-dia-tab-links build/little-dia-tab-links-dia160 build/chat-card build/hide-toolbar-off build/hide-toolbar-focus-bookmarks build/little-dia-launcher build/pinned-cmd-click build/command-bar-lifecycle build/window-patches build/pinned-tab-close-button build/pinned-tab-minus-button build/pinned-split-close build/sidebar-tab-bugs build/unload-tab build/unload-tab-dia160 build/profile-color-picker build/profile-emoji build/historical-regressions build/abi-kvc-kvo build/view-reuse-layout build/combinatorial-stability build/local-tweaks build/patches.json build/extensions-shortcut
+check: build/diapatch build/diapatch-tests build/group-tabs build/mouse-back-forward build/split-client-hello build/link-key build/safe-mode build/pause build/hook-table build/updates-runtime build/settings-preview build/runtime-guards build/tidy-tabs build/tidy-tabs-off build/drag-offset build/small-tab-shape build/toolbar-permission build/launch-flags build/little-dia-stack build/little-dia-profile build/little-dia-over build/little-dia-focus build/tracking build/hide-toolbar-settle build/command-bar-swap build/command-bar-spare build/tab-titles build/show-address-field build/destination-toggle-engine-name build/hide-chat-button build/class-lookup build/hide-connect-app-prompt build/hide-peek-url-bar build/hide-ntp-prompts build/hide-split-header build/open-sidebar-instantly build/ai-history-search build/native-messaging build/diapatch-passkeys build/passkeys-origin build/app-icon-signing build/little-dia-route build/little-dia-tab-links build/little-dia-tab-links-dia160 build/chat-card build/hide-toolbar-off build/hide-toolbar-focus-bookmarks build/little-dia-launcher build/pinned-cmd-click build/command-bar-lifecycle build/window-patches build/pinned-tab-close-button build/pinned-tab-minus-button build/pinned-split-close build/sidebar-tab-bugs build/unload-tab build/unload-tab-dia160 build/profile-color-picker build/profile-emoji build/historical-regressions build/abi-kvc-kvo build/view-reuse-layout build/combinatorial-stability build/local-tweaks build/patches.json build/extensions-shortcut
 	tests/tweaks-update
 	build/diapatch-tests
 	build/group-tabs
@@ -677,6 +680,7 @@ check: build/diapatch build/diapatch-tests build/group-tabs build/mouse-back-for
 	build/hide-connect-app-prompt
 	build/hide-peek-url-bar
 	build/hide-ntp-prompts
+	build/hide-split-header
 	build/open-sidebar-instantly
 	build/ai-history-search
 	build/native-messaging
