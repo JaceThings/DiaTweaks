@@ -1,6 +1,71 @@
 {
   "tweaks": [
     {
+      "id": "Capture",
+      "files": [
+        "Capture/Area.m",
+        "Capture/Button.m",
+        "Capture/Capture.h",
+        "Capture/Capture.m",
+        "Capture/Events.m",
+        "Capture/Finish.m",
+        "Capture/FullPage.m",
+        "Capture/Hover.m",
+        "Capture/Output.m",
+        "Capture/Overlay.m",
+        "Capture/Pages.m",
+        "Capture/Session.h",
+        "Capture/Session.m",
+        "Capture/Toast.h",
+        "Capture/Toast.m",
+        "Capture/ToastView.m"
+      ],
+      "patches": [
+        {
+          "key": "captureArea",
+          "title": "Capture Part of a Page",
+          "detail": "Press ⇧⌘2 unless you set another, choose File → Capture…, or ⇧⌘-drag on the page. Hover to pick an element or drag an area, then Copy, Save to Downloads, Share or Retake. Press esc to cancel.",
+          "symbol": "camera.viewfinder camera",
+          "tint": "systemBlueColor",
+          "section": null,
+          "defaultOn": true,
+          "experimental": false,
+          "requires": "capture",
+          "disabledBy": null,
+          "coveredBy": null,
+          "relaunch": false
+        },
+        {
+          "key": "capture",
+          "title": "Capture",
+          "detail": "Capture pages like Arc. Capture Full Page copies the whole page, top to bottom, and a toast offers Save and Share. Capture Part of a Page picks an element or an area.",
+          "symbol": "camera.viewfinder camera",
+          "tint": "systemBlueColor",
+          "section": "Page",
+          "defaultOn": false,
+          "experimental": false,
+          "requires": null,
+          "disabledBy": null,
+          "coveredBy": null,
+          "relaunch": false
+        },
+        {
+          "key": "captureFullPage",
+          "title": "Capture Full Page",
+          "detail": "File → Capture Full Page copies the whole page, top to bottom, and a toast offers Save and Share. Choose to save to Downloads instead, or both, and set a shortcut if you want one.",
+          "symbol": "rectangle.dashed.and.paperclip rectangle.dashed",
+          "tint": "systemBlueColor",
+          "section": null,
+          "defaultOn": true,
+          "experimental": false,
+          "requires": "capture",
+          "disabledBy": null,
+          "coveredBy": null,
+          "relaunch": false
+        }
+      ]
+    },
+    {
       "id": "DeleteProfileMenu",
       "files": [
         "DeleteProfileMenu/Delete.m",
