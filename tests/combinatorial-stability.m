@@ -538,6 +538,12 @@ static void DPCombHoverCallback(bool hovered, void *context __attribute__((swift
 - (void)draggingSession:(NSDraggingSession *)session endedAtPoint:(NSPoint)point operation:(NSDragOperation)operation {}
 @end
 
+@interface DPCombRenderWidget : NSView
+@end
+@implementation DPCombRenderWidget
+- (BOOL)shouldChangeCurrentCursor { return YES; }
+@end
+
 @interface DPCombWindowController : NSWindowController
 @end
 @implementation DPCombWindowController
@@ -843,7 +849,7 @@ static void RegisterAllMockDiaClasses(void) {
     RegisterMockClass(NSView.class, DPDiaTabGroupCell);
     RegisterMockClass(NSView.class, DPDiaTabBackground);
     RegisterMockClass(NSView.class, DPDiaTabShape);
-    RegisterMockClass(NSView.class, DPDiaRenderWidget);
+    RegisterMockClass(DPCombRenderWidget.class, DPDiaRenderWidget);
     RegisterMockClass(NSView.class, DPDiaSettingsHeader);
     RegisterMockClass(NSView.class, DPDiaSettingsFormGroup);
     RegisterMockClass(DPCombThemePicker.class, DPDiaThemePicker);
