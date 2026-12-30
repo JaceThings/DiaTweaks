@@ -68,7 +68,7 @@ static char DPLineKey;
 }
 
 - (void)draw {
-    if (!self.glow) return;
+    if (!self.glow || !(self.window.occlusionState & NSWindowOcclusionStateVisible)) return;
     simd_float3 primary, secondary;
     DPProgressColors(self.superview, DPChoice(&DPShowLoadingProgress), &primary, &secondary);
     CGFloat cycle = fmod(CACurrentMediaTime(), DPCycle) / DPCycle;
@@ -77,9 +77,20 @@ static char DPLineKey;
 
 - (void)viewDidMoveToWindow {
     [super viewDidMoveToWindow];
-    [self.frames invalidate];
-    self.frames = nil;
-    if (!self.window || !self.glow) return;
+    NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+    [center removeObserver:self name:NSWindowDidChangeOcclusionStateNotification object:nil];
+    if (self.window && self.glow)
+        [center addObserver:self selector:@selector(updateFrames:) name:NSWindowDidChangeOcclusionStateNotification object:self.window];
+    [self updateFrames:nil];
+}
+
+- (void)updateFrames:(NSNotification *)note {
+    if (!self.glow || !(self.window.occlusionState & NSWindowOcclusionStateVisible)) {
+        [self.frames invalidate];
+        self.frames = nil;
+        return;
+    }
+    if (self.frames) return;
     __weak DPProgressLineView *weakSelf = self;
     self.frames = [NSTimer timerWithTimeInterval:1.0 / 60 repeats:YES block:^(NSTimer *timer) {
         DPProgressLineView *me = weakSelf;
