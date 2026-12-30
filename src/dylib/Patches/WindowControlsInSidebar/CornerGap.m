@@ -4,6 +4,7 @@
 #import "CornerGap.h"
 
 extern DPPatch DPWindowControlsInSidebar, DPHideTrafficLights, DPHideSidebarButton;
+char DPCompactFrameKey;
 static char DPNavFrameKey;
 static NSHashTable<NSView *> *DPShifted;
 
@@ -135,18 +136,32 @@ void DPInstallCornerGap(void) {
     DPHook(DPDiaFloatingSidebar, @selector(layout), (IMP)DPFloatingSidebar_layout);
 }
 
+// Compact Toolbar repacks the controls after the corner gap has been applied.
+static NSRect DPBeforeCompact(NSView *view) {
+    return [DPDiaValue(view, &DPCompactFrameKey, @(view.frame)) rectValue];
+}
+
+// Vertical centering can change after the gap is applied. Only the horizontal span matters here.
+static NSRect DPOriginalSpan(NSView *view, NSRect frame) {
+    NSArray *frames = DPGet(view, &DPNavFrameKey);
+    if (!frames) return frame;
+    NSRect placed = [frames[1] rectValue];
+    return NSMinX(placed) == NSMinX(frame) && NSWidth(placed) == NSWidth(frame) ? [frames[0] rectValue] : frame;
+}
+
 NSString *DPVerifyCornerGap(void) {
     for (NSView *bar in DPFindViews(DPDiaToolbar)) {
         if (bar.hiddenOrHasHiddenAncestor) continue;
         NSView *title = DPTitleIn(bar), *content = title.superview;
         if (!content) continue;
         CGFloat gap = DPGapFor(bar.window);
-        NSRect titleDia = DPNavDiaFrame(title);
+        NSRect titleDia = DPOriginalSpan(title, DPBeforeCompact(title));
         for (NSView *sub in content.subviews) {
-            NSRect dia = DPNavDiaFrame(sub);
+            NSRect frame = DPBeforeCompact(sub);
+            NSRect dia = DPOriginalSpan(sub, frame);
             BOOL leading = !sub.hidden && NSWidth(dia) > 0 && NSMaxX(dia) <= NSMinX(titleDia) + 0.5;
             CGFloat shift = gap <= 0 ? 0 : sub == title ? gap : leading ? MIN(gap, NSMinX(dia)) : 0;
-            if (fabs(NSMinX(sub.frame) - (NSMinX(dia) - shift)) > 0.5)
+            if (fabs(NSMinX(frame) - (NSMinX(dia) - shift)) > 0.5)
                 return gap > 0 ? @"the toolbar keeps the window controls' space" : @"toolbar buttons moved";
         }
     }

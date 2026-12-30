@@ -17,4 +17,5 @@ NSStackView *DPHeaderRow(NSView *header);
 void DPRelayoutCorner(NSView *header);
 void DPRelayoutToolbars(void);
 void DPInstallCornerGap(void);
+extern char DPCompactFrameKey;
 NSString *DPVerifyCornerGap(void);
