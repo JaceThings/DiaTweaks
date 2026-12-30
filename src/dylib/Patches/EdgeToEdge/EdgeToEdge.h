@@ -1,6 +1,6 @@
 #import "StdPatch/StdPatch.h"
 
-extern DPPatch DPEdgeToEdge, DPSquareSidebarCorners, DPWindowCorners, DPFullScreenOnly;
+extern DPPatch DPEdgeToEdge, DPSquareSidebarCorners, DPSquareInnerCorners, DPWindowCorners, DPFullScreenOnly;
 extern const CGFloat DPWindowPadding;
 extern NSHashTable<NSView *> *DPContainers;
 extern char DPRoundedBaseKey;
@@ -9,6 +9,12 @@ static const CACornerMask DPRightCorners = kCALayerMaxXMinYCorner | kCALayerMaxX
 
 static inline BOOL DPEdgeToEdgeActive(void) { return DPEdgeToEdge.on || DPEdgeToEdge.progress > 0 || DPWindowCorners.on; }
 
+// How square each corner is as seen on screen: 0 is Dia's radius, 1 is square.
+typedef struct { CGFloat topLeft, topRight, bottomRight, bottomLeft; } DPSquareness;
+
+BOOL DPAllRound(DPSquareness square);
+void DPSquarePaneShadow(NSView *pane, DPSquareness square, CGFloat radius);
+void DPInstallPaneShadow(void);
 NSValue *DPRequestedFrame(NSView *container);
 NSView *DPPageViewIn(NSView *container);
 CGFloat DPEdgeToEdgeAmount(NSView *view);

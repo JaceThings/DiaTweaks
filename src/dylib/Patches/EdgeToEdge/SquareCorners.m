@@ -31,16 +31,34 @@ static void DPClearCornerRadii(CALayer *layer) {
     layer.cornerRadii = round;
 }
 
-static void DPMaskCorners(NSView *container, CALayer *layer, CGFloat left, CGFloat right) {
+static DPSquareness DPSquareSides(CGFloat left, CGFloat right) { return (DPSquareness){ left, right, right, left }; }
+BOOL DPAllRound(DPSquareness s) { return s.topLeft == 0 && s.topRight == 0 && s.bottomRight == 0 && s.bottomLeft == 0; }
+
+// With Square Corners Inside Window, a corner is round only where it sits in one of the window's own corners.
+static DPSquareness DPSquarenessOf(NSView *view, NSView *container, CGFloat left, CGFloat right, CGFloat fullScreen) {
+    CGFloat inner = DPSquareInnerCorners.progress * DPEdgeToEdgeAmount(container);
+    if (inner == 0 || !view.window || DPChatCard(container)) return DPSquareSides(left, right);
+    NSRect rect = [view convertRect:view.bounds toView:nil];
+    NSSize window = view.window.contentView.bounds.size;
+    BOOL l = NSMinX(rect) < 1, r = NSMaxX(rect) > window.width - 1, b = NSMinY(rect) < 1, t = NSMaxY(rect) > window.height - 1;
+    CGFloat (^at)(BOOL, CGFloat) = ^(BOOL corner, CGFloat side) { return side + ((corner ? fullScreen : 1) - side) * inner; };
+    return (DPSquareness){ at(t && l, left), at(t && r, right), at(b && r, right), at(b && l, left) };
+}
+
+static void DPMaskCorners(NSView *container, CALayer *layer, DPSquareness square) {
     if ([layer respondsToSelector:@selector(setCornerRadii:)]) {
         layer.mask = nil;
         layer.maskedCorners = DPLeftCorners | DPRightCorners;
         // Square stays a hair above zero, which DPRadiiEmpty would read as unset.
-        CGFloat l = MAX(0.01, layer.cornerRadius * (1 - left)), r = MAX(0.01, layer.cornerRadius * (1 - right));
-        CACornerRadii radii = { { l, l }, { r, r }, { r, r }, { l, l } };
+        CGFloat (^radius)(CGFloat) = ^(CGFloat s) { return MAX(0.01, layer.cornerRadius * (1 - s)); };
+        CGFloat tl = radius(square.topLeft), tr = radius(square.topRight), br = radius(square.bottomRight), bl = radius(square.bottomLeft);
+        CACornerRadii radii = layer.contentsAreFlipped ? (CACornerRadii){ { bl, bl }, { br, br }, { tr, tr }, { tl, tl } }
+                                                       : (CACornerRadii){ { tl, tl }, { tr, tr }, { br, br }, { bl, bl } };
         DPAnimateLayer(container, layer, @"cornerRadii", [NSValue valueWithBytes:&radii objCType:@encode(CACornerRadii)]);
         return;
     }
+    // Without cornerRadii only whole sides can be square.
+    CGFloat left = MIN(square.topLeft, square.bottomLeft), right = MIN(square.topRight, square.bottomRight);
     if ((left == 0 || left == 1) && (right == 0 || right == 1)) {
         layer.mask = nil;
         layer.maskedCorners = (left == 1 ? 0 : DPLeftCorners) | (right == 1 ? 0 : DPRightCorners);
@@ -232,7 +250,7 @@ static void DPRestorePaneCorners(CALayer *clip) {
     if (clip.maskedCorners != dia.unsignedIntegerValue) clip.maskedCorners = dia.unsignedIntegerValue;
 }
 
-// Dia 1.62 rounds each pane of a split on its own, so each squares only the corners it shares with the page's edges.
+// Dia 1.62 rounds each pane of a split on its own, so each squares the corners it shares with the page's edges.
 static void DPSquarePaneCorners(NSView *container, CGFloat left, CGFloat right, BOOL restore) {
     Class pane = objc_getClass(DPDiaPaneFrame);
     NSView *content = DPRoundedContent(container);
@@ -242,10 +260,12 @@ static void DPSquarePaneCorners(NSView *container, CGFloat left, CGFloat right, 
     DPEachPaneClip(root, pane, ^(NSView *frame, CALayer *clip) {
         NSRect rect = [frame convertRect:frame.bounds toView:container];
         CGFloat l = !restore && NSMinX(rect) <= 0.5 ? left : 0, r = !restore && NSMaxX(rect) >= width - 0.5 ? right : 0;
-        if (l == 0 && r == 0) return DPRestorePaneCorners(clip);
+        DPSquareness square = restore ? DPSquareSides(0, 0) : DPSquarenessOf(frame, container, l, r, right);
+        DPSquarePaneShadow(frame, DPSquareInnerCorners.progress > 0 ? square : DPSquareSides(0, 0), clip.cornerRadius);
+        if (DPAllRound(square)) return DPRestorePaneCorners(clip);
         DPUseContinuousCurve(clip);
         if (!DPGet(clip, &DPPaneCornersKey)) DPSet(clip, &DPPaneCornersKey, @(clip.maskedCorners));
-        DPMaskCorners(container, clip, l, r);
+        DPMaskCorners(container, clip, square);
     });
     // A split also shows Dia 1.62's platter behind its panes; square it on the sides Dia rounded.
     Class platterCls = objc_getClass(DPDiaWorkspacePlatter), dropCls = objc_getClass(DPDiaDropContainer);
@@ -256,7 +276,8 @@ static void DPSquarePaneCorners(NSView *container, CGFloat left, CGFloat right, 
     for (NSView *platter in drop.subviews) {
         CALayer *layer = platter.layer;
         if (![platter isKindOfClass:platterCls] || !layer.masksToBounds) continue;
-        if (restore || platter.hidden || (left == 0 && right == 0)) {
+        DPSquareness square = restore ? DPSquareSides(0, 0) : DPSquarenessOf(platter, container, left, right, right);
+        if (restore || platter.hidden || DPAllRound(square)) {
             DPRestorePaneCorners(layer);
             continue;
         }
@@ -264,8 +285,9 @@ static void DPSquarePaneCorners(NSView *container, CGFloat left, CGFloat right, 
         CACornerMask diaMask = saved ? saved.unsignedIntegerValue : layer.maskedCorners;
         if (!saved) DPSet(layer, &DPPaneCornersKey, @(diaMask));
         DPUseContinuousCurve(layer);
-        CGFloat pl = (diaMask & DPLeftCorners) ? left : 1, pr = (diaMask & DPRightCorners) ? right : 1;
-        DPMaskCorners(container, layer, pl, pr);
+        if (!(diaMask & DPLeftCorners)) square.topLeft = square.bottomLeft = 1;
+        if (!(diaMask & DPRightCorners)) square.topRight = square.bottomRight = 1;
+        DPMaskCorners(container, layer, square);
     }
 }
 
@@ -335,7 +357,7 @@ void DPApplySquareCorners(NSView *container) {
     DPWithoutAnimation(^{
         DPUseContinuousCurve(layer);
         DPUseContinuousCurve(DPChatCard(container).layer);
-        if (!paneIsContent) DPMaskCorners(container, layer, left, right);
+        if (!paneIsContent) DPMaskCorners(container, layer, DPSquarenessOf(DPRoundedContent(container), container, left, right, right));
         DPSquarePaneCorners(container, left, right, NO);
         DPReshapePaths(container, base, grow, left, right);
     });
@@ -388,6 +410,7 @@ void DPEdgeClips(NSView *container, CALayer **left, CALayer **right) {
 }
 
 static NSString *DPVerifySquareCorners(DPPatch *patch) {
+    if (DPSquareInnerCorners.on) return nil;  // It decides these corners too.
     for (NSView *container in DPFindViews(DPDiaContentContainer)) {
         if (!DPRoundedContent(container).layer) return @"no rounded web content found";
         if (!DPSidebarPage(container)) continue;
@@ -412,4 +435,38 @@ DP_PATCH(DPSquareSidebarCorners) {
     .requires = @"edgeToEdge",
     .relayout = DPRelayoutContainers,
     .verify = DPVerifySquareCorners,
+};
+
+static NSString *DPVerifyInnerCorners(DPPatch *patch) {
+    if (!patch->on) return nil;  // The other corner checks cover it.
+    for (NSView *container in DPFindViews(DPDiaContentContainer)) {
+        NSView *subject = DPPageViewIn(container) ?: container;
+        if (DPEdgeToEdgeAmount(subject) < 0.99 || DPWindowCorners.on || DPChatCard(subject)) continue;
+        CGFloat fullScreen = DPFullScreen(subject) ? 1 : 0;
+        __block BOOL wrong = NO;
+        DPEachPaneClip(subject, objc_getClass(DPDiaPaneFrame), ^(NSView *frame, CALayer *clip) {
+            if (!DPUsesCornerRadii(clip)) return;
+            DPSquareness square = DPSquarenessOf(frame, subject, 0, 0, fullScreen);
+            CACornerRadii radii = clip.cornerRadii;
+            BOOL flipped = clip.contentsAreFlipped;
+            CGFloat top[] = { flipped ? radii.bottomLeft.width : radii.topLeft.width, flipped ? radii.bottomRight.width : radii.topRight.width };
+            CGFloat bottom[] = { flipped ? radii.topLeft.width : radii.bottomLeft.width, flipped ? radii.topRight.width : radii.bottomRight.width };
+            wrong |= (top[0] < 0.5) != (square.topLeft == 1) || (top[1] < 0.5) != (square.topRight == 1)
+                || (bottom[0] < 0.5) != (square.bottomLeft == 1) || (bottom[1] < 0.5) != (square.bottomRight == 1);
+        });
+        if (wrong) return @"page corners don’t match the window’s";
+    }
+    return nil;
+}
+
+DP_PATCH(DPSquareInnerCorners) {
+    .key = @"squareInnerCorners",
+    .order = 21,
+    .title = @"Square Corners Inside Window",
+    .detail = @"Round web pages only where the window itself is round. They get square corners where they meet the sidebar, the tab bar or another pane of a split.",
+    .symbol = @"square.split.2x1.fill",
+    .tint = @"systemBlueColor",
+    .requires = @"edgeToEdge",
+    .relayout = DPRelayoutContainers,
+    .verify = DPVerifyInnerCorners,
 };

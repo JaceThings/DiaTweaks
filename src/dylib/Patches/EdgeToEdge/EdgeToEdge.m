@@ -414,7 +414,7 @@ static NSString *DPVerifyEdgeToEdge(DPPatch *patch) {
         CALayer *left = nil, *right = nil;
         DPEdgeClips(container, &left, &right);
         BOOL square = (patch->on && DPFullScreen(container)) || (DPWindowCorners.on && right && right.cornerRadius < 0.5);
-        if (left && right && (DPCornersRound(right, YES) == square || (!DPSidebarPage(container) && DPCornersRound(left, NO) == square)))
+        if (!DPSquareInnerCorners.on && left && right && (DPCornersRound(right, YES) == square || (!DPSidebarPage(container) && DPCornersRound(left, NO) == square)))
             return square ? @"corners stay round in full screen" : @"corners are square out of full screen";
         if (!patch->on || DPEdgeToEdgeAmount(subject) == 0 || DPChatCard(subject)) {
             if (!NSEqualRects(subject.frame, requested.rectValue)) return @"web content isn't where Dia put it";
@@ -472,6 +472,7 @@ static void DPInstallEdgeToEdge(void) {
     DPInstallCornerGap();
     DPInstallRestyle();
     DPInstallPopover();
+    DPInstallPaneShadow();
 }
 
 DP_PATCH(DPEdgeToEdge) {
