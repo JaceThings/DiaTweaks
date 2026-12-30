@@ -233,6 +233,7 @@ static void Check(BOOL ok, NSString *msg) {
 @interface DPTestCoalescedController : NSObject {
 @public
     id paneControllers;
+    uint8_t pinnedTabCloseButtonAction;
 }
 @property (nonatomic, copy) NSString *tabID;
 @end
@@ -286,6 +287,7 @@ static void Check(BOOL ok, NSString *msg) {
 @property (nonatomic, strong) DPTestCoalescedController *retainedCoalesced;
 @property (nonatomic) NSInteger closeClicks;
 @property (nonatomic) uint8_t styleAtClose;
+@property (nonatomic) uint8_t actionAtClose;
 @end
 @implementation _TtC5TabUI14TabContentView
 - (id)safeSwiftValueForKey:(NSString *)key { return [key isEqualToString:@"viewModel"] ? viewModel : nil; }
@@ -295,6 +297,8 @@ static void Check(BOOL ok, NSString *msg) {
     id ctrl = tab ? DPViewModelDelegate(tab) : nil;
     uint8_t *style = DPIvar(ctrl, "requestedCloseButtonStyle");
     self.styleAtClose = style ? *style : 0;
+    uint8_t *action = DPIvar(DPViewModelDelegate(self), "pinnedTabCloseButtonAction");
+    self.actionAtClose = action ? *action : 255;
 }
 @end
 
@@ -1643,6 +1647,16 @@ static void TestDia162CoalescedPaneControllers(_TtC3ADK18WebContentChromium *chr
     Check(err == nil, [NSString stringWithFormat:@"1.62 verifies with dock tiles (got: %@)", err]);
 
     Check(dockSplitPage.discardCount == 0, @"1.62 split dock tiles' pages are left alone");
+
+    _TtC5TabUI14TabContentView *keepPane = nil;
+    MakeCoalescedTabView(win, @"keep-tab", @[ @"keep-pane" ], @[ @"https://keep.example/" ], YES, @"none", &keepPane);
+    Check(DPCloseKeepingTab(keepPane) && keepPane.closeClicks == 1 && keepPane.actionAtClose == 1, @"1.63 closing a pinned tab's page keeps the tab");
+    Check(keepPane.retainedCoalesced->pinnedTabCloseButtonAction == 0, @"1.63 keep-tab close puts Dia's pinned tab setting back");
+    keepPane.retainedCoalesced->pinnedTabCloseButtonAction = 1;
+    DPClickWithCloseStyle(keepPane, 0, ^{ [keepPane closeButtonClicked]; });
+    Check(keepPane.closeClicks == 2 && keepPane.actionAtClose == 0, @"1.63 the close button still deletes a pinned tab");
+    Check(keepPane.retainedCoalesced->pinnedTabCloseButtonAction == 1, @"1.63 close puts Dia's pinned tab setting back");
+
     for (ArcWebContents *page in @[ onePage, splitPageA, splitPageB, dockOnePage, dockWrappedPage, dockSplitPage ]) [chromium webContents:page didCloseWithSessionID:@60];
     NSApp.delegate = nil;
     win.mockVisible = NO;
