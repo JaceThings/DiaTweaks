@@ -149,20 +149,22 @@ static BOOL DPApplyGradientInSpace(NSView *gradient, NSString *spaceID) {
     BOOL dark = [[gradient.effectiveAppearance bestMatchFromAppearancesWithNames:@[ NSAppearanceNameAqua, NSAppearanceNameDarkAqua ]]
         isEqual:NSAppearanceNameDarkAqua];
     double intensity = DPTintIntensityOf(gradient.superview);
-    NSArray *ours = DPProfileGradientColorsForHex(hex, dark, intensity);
+    DPProfileColorStyle style = DPProfileStyleForSpace(spaceID);
+    NSArray *ours = DPProfileGradientColorsForHex(hex, dark, intensity, style);
     if (!ours) return DPRestoreGradient(gradient, layer, spaceID);
     DPSet(gradient, &DPOverrideSpaceKey, spaceID);
     id dia = DPDiaValue(layer, &DPColorsKey, layer.colors ?: NSNull.null);
     DPOverride(layer, &DPColorsKey, dia, ours);
     BOOL changed = DPSetLayerColors(layer, ours);
-    if (gradient.alphaValue < 0.01 || DPGet(gradient, &DPAlphaKey)) {
+    if (style.exact || gradient.alphaValue < 0.01 || DPGet(gradient, &DPAlphaKey)) {
         NSNumber *diaAlpha = DPDiaValue(gradient, &DPAlphaKey, @(gradient.alphaValue));
-        if (diaAlpha.doubleValue < 0.01) {
-            CGFloat targetAlpha = DPNeutralFallbackAlpha(dark, intensity);
+        if (style.exact || diaAlpha.doubleValue < 0.01) {
+            CGFloat targetAlpha = style.exact ? 1.0 : DPNeutralFallbackAlpha(dark, intensity);
             DPOverride(gradient, &DPAlphaKey, diaAlpha, @(targetAlpha));
             gradient.alphaValue = targetAlpha;
         } else {
             DPSet(gradient, &DPAlphaKey, nil);
+            gradient.alphaValue = diaAlpha.doubleValue;
         }
     }
     return changed;

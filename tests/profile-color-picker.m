@@ -523,6 +523,14 @@ static void TestHexParsingAndFormatting(void) {
     Check(aMax > aStd && fabs(aMax - 1.0) < 0.01, @"max intensity boosts alpha to 1.0");
     Check(DPColorsMatchHex(lightStd, @"#FF5733"), @"gradient bottom matches chosen hex");
 
+    NSArray *solid = DPProfileGradientColorsForHex(@"#000000", YES, 0.0, (DPProfileColorStyle){.solid = YES});
+    NSArray *exact = DPProfileGradientColorsForHex(@"#000000", YES, -1.0, (DPProfileColorStyle){.exact = YES});
+    NSArray *both = DPProfileGradientColorsForHex(@"#000000", YES, -1.0, (DPProfileColorStyle){.solid = YES, .exact = YES});
+    Check([solid[0] isEqual:solid[1]] && fabs(CGColorGetAlpha((__bridge CGColorRef)solid[1]) - 0.58) < 0.01, @"solid drops the gradient and keeps the tint alpha");
+    Check(![exact[0] isEqual:exact[1]] && CGColorGetAlpha((__bridge CGColorRef)exact[1]) == 1.0, @"exact keeps the gradient at full alpha");
+    Check([both[0] isEqual:both[1]] && DPColorsMatchHex(both, @"#000000") && CGColorGetAlpha((__bridge CGColorRef)both[0]) == 1.0, @"solid and exact black is opaque black at any intensity");
+    Check([DPProfileGradientColorsForHex(@"#FF5733", NO, 0.0, (DPProfileColorStyle){0}) isEqual:lightStd], @"default style is unchanged after styled lookups of the cache");
+
     Check([DPNormalizedSpaceID(@"space-1") isEqualToString:@"space-1"], @"plain spaceID");
     Check([DPNormalizedSpaceID(@"Optional(ABC-123)") isEqualToString:@"ABC-123"], @"unwrap Optional(spaceID)");
     Check([DPNormalizedSpaceID(@"SpaceID(rawValue: \"DEF-456\")") isEqualToString:@"DEF-456"], @"unwrap SpaceID(rawValue:)");
@@ -717,6 +725,33 @@ static void TestTint(void) {
     DPSetProfileHexForSpace(@"space-A", @"#22AA44");
     DPRefreshProfileColorForWindow(winA);
     Check(fabs(gradA.alphaValue - 0.75) < 0.01, @"Neutral+Custom re-enabled with alpha 0.75");
+
+    DPProfileColorStyle exactStyle = {.solid = YES, .exact = YES};
+    DPSetProfileStyleForSpace(@"space-A", exactStyle);
+    DPRefreshProfileColorForWindow(winA);
+    Check(gradA.alphaValue == 1.0 && [gradA.gradientLayer.colors[0] isEqual:gradA.gradientLayer.colors[1]], @"exact and solid covers the window with one color");
+    [tintA updateLayer];
+    Check(gradA.alphaValue == 1.0, @"exact survives Dia repainting the tint");
+    DPSetProfileStyleForSpace(@"space-A", (DPProfileColorStyle){0});
+    DPRefreshProfileColorForWindow(winA);
+    Check(fabs(gradA.alphaValue - 0.75) < 0.01, @"exact off returns Neutral to its fallback alpha");
+    tintA.diaAlpha = 0.6;
+    [tintA updateLayer];
+    DPSetProfileStyleForSpace(@"space-A", exactStyle);
+    DPRefreshProfileColorForWindow(winA);
+    Check(gradA.alphaValue == 1.0, @"exact overrides a colored preset's alpha");
+    DPSetProfileStyleForSpace(@"space-A", (DPProfileColorStyle){0});
+    DPRefreshProfileColorForWindow(winA);
+    Check(fabs(gradA.alphaValue - 0.6) < 0.01, @"exact off returns a colored preset's alpha");
+    DPSetProfileStyleForSpace(@"space-A", exactStyle);
+    DPRefreshProfileColorForWindow(winA);
+    indicator.focusedSpaceID = @"space-B";
+    [tintA updateLayer];
+    Check(fabs(gradA.alphaValue - 0.6) < 0.01, @"exact doesn't leak into another space");
+    indicator.focusedSpaceID = @"space-A";
+    tintA.diaAlpha = 0.0;
+    [tintA updateLayer];
+    Check(gradA.alphaValue == 1.0, @"exact returns with its space");
     DPProfileColorPicker.on = NO;
     DPProfileColorPicker.apply(&DPProfileColorPicker);
     Check(fabs(gradA.alphaValue - 0.0) < 0.01, @"turning tweak OFF restores Neutral space-A alpha to 0.0");
@@ -905,6 +940,30 @@ static void TestPopover(void) {
     Check(popoverView.fittingSize.height >= 38, @"popover content leaves room for the wheel and focus ring");
     DPProfileHexField *builtField = [circle valueForKey:@"hexField"];
     Check(builtField.alignment == NSTextAlignmentLeft, @"hex field is left-aligned so the caret clears the placeholder");
+
+    NSString *space = circle.spaceID;
+    NSButton *gradientBox = [circle valueForKey:@"gradientBox"], *exactBox = [circle valueForKey:@"exactBox"];
+    DPProfileColorPicker.on = YES;
+    DPSetProfileHexForSpace(space, nil);
+    [circle syncFromDefaults];
+    Check(!gradientBox.enabled && !exactBox.enabled, @"style boxes are off limits without a custom color");
+    [circle applyHex:@"#000000" fromField:NO];
+    Check(gradientBox.enabled && gradientBox.state == NSControlStateValueOn && exactBox.enabled && exactBox.state == NSControlStateValueOff, @"a new custom color starts as a gradient tint");
+    [gradientBox performClick:nil];
+    [exactBox performClick:nil];
+    DPProfileColorStyle style = DPProfileStyleForSpace(space);
+    Check(style.solid && style.exact, @"both boxes save");
+    [circle applyHex:@"#112233" fromField:NO];
+    style = DPProfileStyleForSpace(space);
+    Check(style.solid && style.exact && gradientBox.state == NSControlStateValueOff && exactBox.state == NSControlStateValueOn, @"changing the color keeps its style");
+    [circle clearColor];
+    style = DPProfileStyleForSpace(space);
+    Check(!style.solid && !style.exact && ![DPSettingsDefaults() objectForKey:@"profileColorStyles"], @"clearing the color clears its style");
+    [DPSettingsDefaults() setObject:@{ space : @"bad" } forKey:@"profileColorStyles"];
+    style = DPProfileStyleForSpace(space);
+    Check(!style.solid && !style.exact, @"a malformed style reads as the default");
+    [DPSettingsDefaults() removeObjectForKey:@"profileColorStyles"];
+    DPProfileColorPicker.on = NO;
     [settingsWin close];
 }
 
