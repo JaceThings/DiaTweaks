@@ -10,7 +10,8 @@ void DPRestoreStack(NSWindow *little, NSDictionary *noted) {
     [gRestoreCounts setObject:@(n + 1) forKey:little];
 }
 NSArray<NSDictionary *> *DPWindowStack(void) { return @[]; }
-void DPReturnToSource(pid_t pid, NSWindow *little, NSArray<NSDictionary *> *stack) {}
+static int gReturns;
+void DPReturnToSource(pid_t pid, NSWindow *little, NSArray<NSDictionary *> *stack) { gReturns++; }
 void DPBringBackPutAway(NSWindow *little) {}
 BOOL DPHideAgain(void) { return NO; }
 void DPInstallLittleDiaBar(void) {}
@@ -80,13 +81,15 @@ static _TtC5Popup19PlatformPopupWindow *DPNewPopup(void) {
     return window;
 }
 
-static _TtC5Popup19PlatformPopupWindow *DPClaimedPopup(BOOL key) {
+static _TtC5Popup19PlatformPopupWindow *DPClaimedPopupFrom(BOOL key, NSDictionary *noted) {
     _TtC5Popup19PlatformPopupWindow *window = DPNewPopup();
     window.fakeKey = key;
-    DPExpectLittleDiaWindow(window.frame, @{}, ^{}, nil);
+    DPExpectLittleDiaWindow(window.frame, noted, ^{}, nil);
     [window.contentView addSubview:[[_TtC5Popup22PopupNavigationBarView alloc] initWithFrame:NSMakeRect(0, 260, 400, 40)]];
     return window;
 }
+
+static _TtC5Popup19PlatformPopupWindow *DPClaimedPopup(BOOL key) { return DPClaimedPopupFrom(key, @{}); }
 
 static int failures;
 #define CHECK(cond, msg) do { if (!(cond)) { printf("FAIL: %s\n", msg); failures++; } } while (0)
@@ -258,6 +261,23 @@ int main(void) {
             survived = NO;
         }
         CHECK(survived, "expecting a Little Dia window with no stack, no fallback and no claim neither throws nor crashes when it lapses");
+
+        // Closing one of several Little Dia windows opened from another app stays in Dia; closing the last one goes back.
+        _TtC5Popup19PlatformPopupWindow *fromA = DPClaimedPopupFrom(YES, @{@"source" : @1234});
+        _TtC5Popup19PlatformPopupWindow *fromB = DPClaimedPopupFrom(YES, @{@"source" : @1234});
+        [fromA orderFront:nil];
+        [fromB orderFront:nil];
+        DPDrainMainQueue(0.35);
+        gReturns = 0;
+        [NSNotificationCenter.defaultCenter postNotificationName:NSWindowWillCloseNotification object:fromA];
+        [fromA orderOut:nil];
+        DPDrainMainQueue(0.05);
+        CHECK(gReturns == 0, "closing a Little Dia window while another is showing doesn't go back to the app the link came from");
+        gReturns = 0;
+        [NSNotificationCenter.defaultCenter postNotificationName:NSWindowWillCloseNotification object:fromB];
+        [fromB orderOut:nil];
+        DPDrainMainQueue(0.05);
+        CHECK(gReturns == 1, "closing the last Little Dia window goes back to the app the link came from");
 
         if (failures) return 1;
         puts("PASS: Little Dia focuses the page view without stealing existing focus");
