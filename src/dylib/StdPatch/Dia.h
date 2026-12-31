@@ -53,6 +53,7 @@
 #define DPDiaColorView          "_TtC5ARCUI19BackgroundColorView"
 #define DPDiaGradientView       "_TtC5ARCUI12GradientView"
 #define DPDiaBrowser            "ArcBrowser"
+#define DPDiaAutocompleteMatch  "ArcAutocompleteMatch"
 #define DPDiaAppDelegate       "_TtC15BoostBrowserMac11AppDelegate"
 #define DPDiaBrowserDelegate    "_TtC3ADK15ChromiumBrowser"
 #define DPDiaWebContents        "ArcWebContents"

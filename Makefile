@@ -233,6 +233,17 @@ check-dia-chat-model: build/dia-chat-model
 check: check-dia-chat-model
 .PHONY: check-dia-chat-model
 
+BAR_PROFILES := $(call OBJSAN,$(addprefix src/dylib/Patches/CommandBarProfiles/,CommandBarProfiles.m Matches.m Pick.m Rows.m Run.m)) $(S_BARTABS) $(S_HOOK) $(S_VIEWS)
+
+build/command-bar-profiles: tests/command-bar-profiles.m tests/runloop.h $(BAR_PROFILES) | build
+	clang $(CFLAGS) $(SANITIZE) -MMD -MP -Isrc/dylib -framework AppKit -framework QuartzCore -o $@ tests/command-bar-profiles.m $(BAR_PROFILES)
+
+.PHONY: check-command-bar-profiles
+check-command-bar-profiles: build/command-bar-profiles
+	build/command-bar-profiles
+
+check: check-command-bar-profiles
+
 check-agent-transport:
 	tests/agent-transport
 
